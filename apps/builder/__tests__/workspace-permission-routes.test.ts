@@ -12,6 +12,7 @@ describe("workspace permission routes", () => {
   test("maps guarded workspace routes to their permission flags", () => {
     expect(PERMISSION_NAV).toEqual({
       dashboard: "analytics",
+      processes: "flows",
       flows: "flows",
       contacts: "contacts",
       broadcasts: "broadcast",
@@ -58,9 +59,9 @@ describe("hasContactsAccess", () => {
 })
 
 describe("resolveWorkspaceLandingSegment", () => {
-  test("lands super admins on the dashboard", () => {
+  test("lands super admins on the processes", () => {
     expect(resolveWorkspaceLandingSegment({ superAdmin: true })).toBe(
-      "dashboard",
+      "processes",
     )
   })
 
@@ -70,14 +71,14 @@ describe("resolveWorkspaceLandingSegment", () => {
     ).toBe("dashboard")
   })
 
-  test("skips the dashboard and lands on flows without analytics", () => {
+  test("lands flows members on the processes", () => {
     expect(
       resolveWorkspaceLandingSegment({
         superAdmin: false,
         analytics: false,
         flows: true,
       }),
-    ).toBe("flows")
+    ).toBe("processes")
   })
 
   test("lands contacts members on the inbox in nav priority order", () => {
@@ -97,10 +98,10 @@ describe("resolveWorkspaceLandingSegment", () => {
     )
   })
 
-  test("prefers the inbox over flows for contacts members", () => {
+  test("prefers the processes over the inbox for flows members", () => {
     expect(
       resolveWorkspaceLandingSegment({ flows: true, contacts: true }),
-    ).toBe("inbox")
+    ).toBe("processes")
   })
 
   test("lands ecommerce-only members on products", () => {
