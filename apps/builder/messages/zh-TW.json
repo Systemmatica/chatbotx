@@ -3307,7 +3307,11 @@
     "signUpTitle": "註冊 {name}",
     "changePasswordTitle": "更改密碼",
     "changePasswordDescription": "在繼續之前設定新密碼。",
-    "passwordChangeSuccess": "密碼已更改"
+    "passwordChangeSuccess": "密碼已更改",
+    "accountNotFound": "No account with this email",
+    "accountNotFoundDescription": "There is no account with this email on this platform yet. Sign up first, then sign in. A password reset email is not sent for unknown addresses.",
+    "invalidEmailOrPassword": "Wrong password. Try again or reset it via «Forgot password?».",
+    "emailNotVerified": "Email is not confirmed yet. Open the confirmation email and follow the link."
   },
   "emailTopics": {
     "title": "電子郵件主題"

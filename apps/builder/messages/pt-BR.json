@@ -3253,7 +3253,11 @@
     "signUpTitle": "Cadastre-se em {name}",
     "changePasswordTitle": "Altere sua senha",
     "changePasswordDescription": "Defina uma nova senha antes de continuar.",
-    "passwordChangeSuccess": "Senha alterada"
+    "passwordChangeSuccess": "Senha alterada",
+    "accountNotFound": "No account with this email",
+    "accountNotFoundDescription": "There is no account with this email on this platform yet. Sign up first, then sign in. A password reset email is not sent for unknown addresses.",
+    "invalidEmailOrPassword": "Wrong password. Try again or reset it via «Forgot password?».",
+    "emailNotVerified": "Email is not confirmed yet. Open the confirmation email and follow the link."
   },
   "emailTopics": {
     "title": "Tópicos de e-mail"

@@ -1483,7 +1483,11 @@
     "signUpTitle": "הרשמה אל {name}",
     "changePasswordTitle": "שינוי הסיסמה",
     "changePasswordDescription": "הגדירו סיסמה חדשה לפני שתמשיכו.",
-    "passwordChangeSuccess": "הסיסמה שונתה"
+    "passwordChangeSuccess": "הסיסמה שונתה",
+    "accountNotFound": "No account with this email",
+    "accountNotFoundDescription": "There is no account with this email on this platform yet. Sign up first, then sign in. A password reset email is not sent for unknown addresses.",
+    "invalidEmailOrPassword": "Wrong password. Try again or reset it via «Forgot password?».",
+    "emailNotVerified": "Email is not confirmed yet. Open the confirmation email and follow the link."
   },
   "emailTopics": {
     "title": "נושאי דוא\"ל"

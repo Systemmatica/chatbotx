@@ -20,6 +20,7 @@ import { useTranslations } from "next-intl"
 import { useState } from "react"
 import { useForm } from "react-hook-form"
 import { toast } from "sonner"
+import { useAuthErrorToast } from "@/features/auth/lib/use-auth-error-toast"
 import { authClient } from "@/lib/auth/auth-client"
 import { AuthHeader } from "./components/shared"
 import {
@@ -29,6 +30,7 @@ import {
 
 export const ForgotPassword = () => {
   const t = useTranslations()
+  const showAuthError = useAuthErrorToast()
 
   const [isSent, setIsSent] = useState(false)
 
@@ -47,7 +49,7 @@ export const ForgotPassword = () => {
     })
 
     if (error) {
-      toast.error(error.message)
+      showAuthError(error)
       return
     }
 

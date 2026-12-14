@@ -9,6 +9,7 @@ import { redirect, useSearchParams } from "next/navigation"
 import { useTranslations } from "next-intl"
 import { useForm } from "react-hook-form"
 import { toast } from "sonner"
+import { useAuthErrorToast } from "@/features/auth/lib/use-auth-error-toast"
 import { authClient } from "@/lib/auth/auth-client"
 import { resolveSafeCallbackUrl } from "@/lib/safe-callback-url"
 import { type MagicLinkRequest, magicLinkRequest } from "../schemas/action"
@@ -16,6 +17,7 @@ import { type MagicLinkRequest, magicLinkRequest } from "../schemas/action"
 export const MagicLinkSignIn = () => {
   const t = useTranslations()
   const searchParams = useSearchParams()
+  const showAuthError = useAuthErrorToast()
 
   const magicLinkForm = useForm<MagicLinkRequest>({
     resolver: zodResolver(magicLinkRequest),
@@ -39,7 +41,7 @@ export const MagicLinkSignIn = () => {
       toast.success("We sent verification URL to your email")
       redirect("/auth/magic-link-sent")
     } else {
-      toast.error(error.message)
+      showAuthError(error)
     }
   }
   return (

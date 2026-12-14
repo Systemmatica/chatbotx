@@ -548,7 +548,11 @@
     "signUpSuccess": "注册成功。请检查您的电子邮件以进行验证。",
     "signUpTitle": "注册 {name}",
     "termsOfService": "服务条款",
-    "trySigningInAgain": "您也可以尝试改用其他电子邮件再次登录。"
+    "trySigningInAgain": "您也可以尝试改用其他电子邮件再次登录。",
+    "accountNotFound": "No account with this email",
+    "accountNotFoundDescription": "There is no account with this email on this platform yet. Sign up first, then sign in. A password reset email is not sent for unknown addresses.",
+    "invalidEmailOrPassword": "Wrong password. Try again or reset it via «Forgot password?».",
+    "emailNotVerified": "Email is not confirmed yet. Open the confirmation email and follow the link."
   },
   "autoAssignConversation": {
     "rule": {

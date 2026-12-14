@@ -23,6 +23,7 @@ import type { SmtpTransportOptions } from "@chatbotx.io/mail/transport"
 import { createId, getPublicOriginFromRequest } from "@chatbotx.io/utils"
 import { APIError, betterAuth } from "better-auth"
 import { drizzleAdapter } from "better-auth/adapters/drizzle"
+import { createAuthMiddleware } from "better-auth/api"
 import { nextCookies } from "better-auth/next-js"
 import { anonymous, magicLink, oneTimeToken } from "better-auth/plugins"
 import { PHASE_PRODUCTION_BUILD } from "next/constants"
@@ -81,6 +82,59 @@ const resolveSmtpForTenant = async (): Promise<SmtpResolution> => {
     },
   }
 }
+
+/**
+ * Match the tenant's users by email, plus the reseller-owner on their own
+ * custom domain (the owner's account lives in the root tenant, so the owner arm
+ * is constrained to it). Mirrors the findOne reseller-owner fallback above
+ * (`ownerRootClauses`).
+ */
+const findTenantUserByEmail = async (email: string) => {
+  const tenantId = getTenantId()
+  const ownerId = await resolveTenantOwnerId(tenantId)
+  return db.query.userModel.findFirst({
+    where: {
+      email: email.trim().toLowerCase(),
+      OR: [
+        { tenantId },
+        ...(ownerId ? [{ id: ownerId, tenantId: ROOT_TENANT_ID }] : []),
+      ],
+    },
+  })
+}
+
+/**
+ * Systemmatica: a missing account is reported explicitly instead of the generic
+ * "invalid email or password" / a silent "email sent". Sign-up is restricted to
+ * our own domain, so this only reveals which colleagues have an account, and
+ * it saves people from waiting for a reset email that will never come (e.g.
+ * after the platform was reinstalled with an empty database).
+ */
+const ACCOUNT_NOT_FOUND = "ACCOUNT_NOT_FOUND"
+const accountNotFoundError = (brandName?: string) =>
+  new APIError("BAD_REQUEST", {
+    code: ACCOUNT_NOT_FOUND,
+    message: `Your email is not registered with ${brandName ?? "this platform"}`,
+  })
+
+const ACCOUNT_REQUIRED_PATHS = new Set([
+  "/sign-in/email",
+  "/request-password-reset",
+  "/forget-password",
+])
+
+const requireExistingAccount = createAuthMiddleware(async (ctx) => {
+  if (!ACCOUNT_REQUIRED_PATHS.has(ctx.path)) {
+    return
+  }
+  const email = (ctx.body as { email?: unknown } | undefined)?.email
+  if (typeof email !== "string" || !email) {
+    return
+  }
+  if (!(await findTenantUserByEmail(email))) {
+    throw accountNotFoundError()
+  }
+})
 
 type AdapterFactory = ReturnType<typeof drizzleAdapter>
 type AuthAdapter = ReturnType<AdapterFactory>
@@ -502,6 +556,7 @@ export function createAuth(config: AuthConfig) {
   )
 
   return betterAuth({
+    hooks: { before: requireExistingAccount },
     databaseHooks: buildDatabaseHooks({
       onUserCreated: config.onUserCreated,
       upgradeOAuthAccount: config.upgradeOAuthAccount,
@@ -694,12 +749,6 @@ export function createAuth(config: AuthConfig) {
             magicLinkEmailTemplate,
           } = platformInfo
 
-          const tenantId = getTenantId()
-          // Match the tenant's users by email, plus the reseller-owner on their
-          // own custom domain (the owner's account lives in the root tenant, so
-          // the owner arm is constrained to it). Mirrors the findOne
-          // reseller-owner fallback above (`ownerRootClauses`).
-          //
           // NOTE: this only gates whether a link is *sent*. The token better-auth
           // stores in `Verification` carries no tenant, so a token issued in one
           // tenant and replayed (with the host rewritten) against another tenant's
@@ -707,20 +756,9 @@ export function createAuth(config: AuthConfig) {
           // tenant-scoped verification lookup, which better-auth doesn't expose as a
           // hook today. Practical exploit requires intercepting the victim's email.
           // See docs/tenancy.md → "Residual security considerations".
-          const ownerId = await resolveTenantOwnerId(tenantId)
-          const user = await db.query.userModel.findFirst({
-            where: {
-              email,
-              OR: [
-                { tenantId },
-                ...(ownerId ? [{ id: ownerId, tenantId: ROOT_TENANT_ID }] : []),
-              ],
-            },
-          })
+          const user = await findTenantUserByEmail(email)
           if (!user) {
-            throw new APIError(400, {
-              message: `Your email is not registered with ${brandName}`,
-            })
+            throw accountNotFoundError(brandName)
           }
 
           const props = {

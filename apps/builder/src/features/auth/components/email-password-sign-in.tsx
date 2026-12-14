@@ -16,6 +16,7 @@ import { useSearchParams } from "next/navigation"
 import { useTranslations } from "next-intl"
 import { useForm } from "react-hook-form"
 import { toast } from "sonner"
+import { useAuthErrorToast } from "@/features/auth/lib/use-auth-error-toast"
 import { authClient } from "@/lib/auth/auth-client"
 import { resolveSafeCallbackUrl } from "@/lib/safe-callback-url"
 import {
@@ -26,6 +27,7 @@ import {
 export const EmailPasswordSignIn = () => {
   const t = useTranslations()
   const searchParams = useSearchParams()
+  const showAuthError = useAuthErrorToast()
 
   const emailPasswordForm = useForm<EmailPasswordSignInRequest>({
     resolver: zodResolver(emailPasswordSignInRequest),
@@ -56,7 +58,7 @@ export const EmailPasswordSignIn = () => {
         ),
       )
     } else {
-      toast.error(error.message)
+      showAuthError(error)
     }
   }
   return (
