@@ -111,6 +111,7 @@ import { minigameRelations } from "./minigame"
 import { minigameContactRelations } from "./minigame-contact"
 import { minigamePlayRelations } from "./minigame-play"
 import { pinnedFlowRelations } from "./pinned-flow"
+import { processRelations } from "./process"
 import { productRelations } from "./product"
 import { productCategoryRelations } from "./product-category"
 import { questionnaireRelations } from "./questionnaire"
@@ -260,6 +261,7 @@ export const relations = {
   ...analyticsSequenceEventRelations,
   ...analyticsFlowNodeEventRelations,
   ...pinnedFlowRelations,
+  ...processRelations,
   ...productRelations,
   ...productCategoryRelations,
   ...metaCatalogRelations,

@@ -5871,5 +5871,104 @@
   },
   "relativeTime": {
     "justNow": "just now"
+  },
+  "processes": {
+    "title": "Processes",
+    "description": "A process puts everything that serves one business task in one place: where people come from, what the bot answers, how you follow up and where you see who is at which stage.",
+    "create": "New process",
+    "all": "All processes",
+    "open": "Open",
+    "settings": "Process settings",
+    "objects": "{count, plural, one {# object} other {# objects}}",
+    "notFound": "Process not found. It may have been deleted.",
+    "empty": {
+      "title": "No processes yet",
+      "description": "Start with a task the bot already handles, like “Website leads” or “Consultation booking”. Then add the flows, broadcasts and boards that serve it."
+    },
+    "dialog": {
+      "createTitle": "New process",
+      "editTitle": "Process settings",
+      "name": "Name",
+      "namePlaceholder": "For example, Website leads",
+      "description": "What the process does",
+      "descriptionPlaceholder": "Who it is for and what result you need",
+      "color": "Color",
+      "save": "Save",
+      "create": "Create"
+    },
+    "delete": {
+      "action": "Delete process",
+      "title": "Delete the process “{name}”?",
+      "description": "Only the process itself is deleted. Flows, broadcasts, boards and everything else stay.",
+      "confirm": "Delete"
+    },
+    "stages": {
+      "entry": {
+        "title": "Where people come from",
+        "hint": "Channels, lead magnets, triggers, keywords and webhooks that bring a person into the process"
+      },
+      "reply": {
+        "title": "What answers",
+        "hint": "Flows and AI agents that run the conversation"
+      },
+      "nurture": {
+        "title": "Follow-up",
+        "hint": "Sequences and broadcasts that bring a person back to the conversation"
+      },
+      "track": {
+        "title": "Where you track",
+        "hint": "Kanban boards that show who is at which stage"
+      }
+    },
+    "kinds": {
+      "inbox": "Channel",
+      "leadMagnet": "Lead magnet",
+      "trigger": "Trigger",
+      "keyword": "Keywords",
+      "webhook": "Webhook",
+      "flow": "Flow",
+      "aiAgent": "AI agent",
+      "sequence": "Sequence",
+      "broadcast": "Broadcast",
+      "kanbanBoard": "Kanban board"
+    },
+    "stepEmpty": "Nothing here yet",
+    "add": "Add",
+    "picker": {
+      "title": "Add to “{stage}”",
+      "search": "Search by name",
+      "empty": "No such objects yet",
+      "nothingFound": "Nothing found",
+      "inProcess": "Already in the process",
+      "createNew": "Create new"
+    },
+    "linked": "via flow",
+    "linkedHint": "Shown automatically: it works with a flow of this process. Click to pin it.",
+    "pin": "Pin to the process",
+    "remove": "Remove from the process",
+    "state": {
+      "on": "On",
+      "off": "Off"
+    },
+    "broadcastStatus": {
+      "scheduled": "Scheduled",
+      "sent": "Sent",
+      "sending": "Sending",
+      "cancelled": "Cancelled"
+    },
+    "toast": {
+      "added": "Added to the process",
+      "removed": "Removed from the process",
+      "saved": "Saved",
+      "created": "Process created",
+      "deleted": "Process deleted",
+      "error": "Could not save. Please try again."
+    },
+    "nav": {
+      "processes": "Processes",
+      "people": "Working with people",
+      "builder": "Builder details",
+      "more": "{count} more"
+    }
   }
 }

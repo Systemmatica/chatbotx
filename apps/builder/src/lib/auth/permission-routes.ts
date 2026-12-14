@@ -2,6 +2,7 @@ import type { WorkspaceMemberPermissions } from "@chatbotx.io/database/partials"
 
 export const PERMISSION_NAV = {
   dashboard: "analytics",
+  processes: "flows",
   flows: "flows",
   contacts: "contacts",
   broadcasts: "broadcast",
@@ -39,6 +40,7 @@ export function hasContactsAccess(permissions: PermissionsInput): boolean {
 // gates from PERMISSION_NAV keeps a new section added there from silently
 // missing landing resolution.
 const WORKSPACE_LANDING_SEGMENTS = [
+  "processes",
   "dashboard",
   "inbox",
   "flows",

@@ -63,6 +63,11 @@ export const router = {
       default: m.leadMagnetsAPI,
     })),
   ),
+  processesAPI: lazy(() =>
+    import("@/features/processes/api").then((m) => ({
+      default: m.processesAPI,
+    })),
+  ),
   staffNotificationsAPI: lazy(() =>
     import("@/features/staff-notifications/api").then((m) => ({
       default: m.staffNotificationsAPI,

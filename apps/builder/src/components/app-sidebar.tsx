@@ -12,10 +12,14 @@ import {
   BrainIcon,
   ChartPieIcon,
   ChevronsRight,
+  CircleIcon,
+  EllipsisIcon,
+  LayoutGridIcon,
   LightbulbIcon,
   type LucideIcon,
   MagnetIcon,
   MessageCircleMoreIcon,
+  PlusIcon,
   RadioIcon,
   SlidersHorizontalIcon,
   SquareKanbanIcon,
@@ -37,6 +41,8 @@ import { NavUser } from "@/components/nav-user"
 import { SidebarToggleButton } from "@/components/sidebar-toggle-button"
 import { WorkspaceSwitcher } from "@/components/workspace-switcher"
 import { usePinnedFlows } from "@/features/flows/hooks/use-pinned-flows"
+import { useProcesses } from "@/features/processes/hooks/use-processes"
+import { colorClassesOf } from "@/features/processes/lib/kinds"
 import { SidebarSearchTrigger } from "@/features/workspace-search/components/search-trigger"
 import type { WorkspaceResource } from "@/features/workspaces/schema/resource"
 import { authClient } from "@/lib/auth/auth-client"
@@ -48,6 +54,7 @@ import {
 } from "@/lib/auth/permission-routes"
 
 type SidebarNavItem = {
+  group: "people" | "builder" | "settings"
   id: string
   title: string
   url: string
@@ -56,6 +63,9 @@ type SidebarNavItem = {
 }
 
 const SETTINGS_GENERAL_URL_SEGMENT = "/settings/general"
+
+/** How many processes the sidebar lists before "N more". */
+const SIDEBAR_PROCESSES_LIMIT = 8
 
 export function AppSidebar({
   workspaceId,
@@ -87,6 +97,7 @@ export function AppSidebar({
     !(scheduledForDeletion || hiddenFeatures.includes("flows")) &&
     hasWorkspacePermission(permissions, PERMISSION_NAV.flows)
   const { pinnedFlows } = usePinnedFlows(workspaceId, canSeeFlows)
+  const { processes } = useProcesses(workspaceId, canSeeFlows)
 
   const data = {
     user: {
@@ -96,6 +107,7 @@ export function AppSidebar({
     },
     navMain: [
       {
+        group: "people",
         id: "dashboard",
         title: t("fields.analytics.label"),
         url: `/space/${workspaceId}/dashboard`,
@@ -103,6 +115,7 @@ export function AppSidebar({
         permission: PERMISSION_NAV.dashboard,
       },
       {
+        group: "people",
         id: "inbox",
         title: t("fields.inbox.label"),
         url: `/space/${workspaceId}/inbox`,
@@ -110,6 +123,7 @@ export function AppSidebar({
         permission: PERMISSION_NAV.contacts,
       },
       {
+        group: "builder",
         id: "flows",
         title: t("fields.flows.label"),
         url: `/space/${workspaceId}/flows`,
@@ -117,6 +131,7 @@ export function AppSidebar({
         permission: PERMISSION_NAV.flows,
       },
       {
+        group: "people",
         id: "contacts",
         title: t("fields.contacts.label"),
         url: `/space/${workspaceId}/contacts`,
@@ -124,6 +139,7 @@ export function AppSidebar({
         permission: PERMISSION_NAV.contacts,
       },
       {
+        group: "builder",
         id: "lead-magnets",
         title: t("leadMagnets.title"),
         url: `/space/${workspaceId}/lead-magnets`,
@@ -131,6 +147,7 @@ export function AppSidebar({
         permission: PERMISSION_NAV.contacts,
       },
       {
+        group: "people",
         id: "kanban",
         title: t("kanban.title"),
         url: `/space/${workspaceId}/kanban`,
@@ -138,6 +155,7 @@ export function AppSidebar({
         permission: PERMISSION_NAV.contacts,
       },
       {
+        group: "builder",
         id: "ai-agents",
         title: t("aiAgent.title"),
         url: `/space/${workspaceId}/ai-agents`,
@@ -145,6 +163,7 @@ export function AppSidebar({
         permission: PERMISSION_NAV.flows,
       },
       {
+        group: "builder",
         id: "keywords",
         title: t("keywords.title"),
         url: `/space/${workspaceId}/automated-responses`,
@@ -152,6 +171,7 @@ export function AppSidebar({
         permission: "superAdmin",
       },
       {
+        group: "builder",
         id: "broadcasts",
         title: t("broadcasts.title"),
         url: `/space/${workspaceId}/broadcasts`,
@@ -159,6 +179,7 @@ export function AppSidebar({
         permission: PERMISSION_NAV.broadcasts,
       },
       {
+        group: "builder",
         id: "sequences",
         title: t("sequences.title"),
         url: `/space/${workspaceId}/sequences`,
@@ -166,6 +187,7 @@ export function AppSidebar({
         permission: PERMISSION_NAV.sequences,
       },
       {
+        group: "builder",
         id: "triggers",
         title: t("triggers.title"),
         url: `/space/${workspaceId}/triggers`,
@@ -173,6 +195,7 @@ export function AppSidebar({
         permission: "superAdmin",
       },
       {
+        group: "builder",
         id: "webhooks",
         title: t("webhooks.title"),
         url: `/space/${workspaceId}/webhooks`,
@@ -180,6 +203,7 @@ export function AppSidebar({
         permission: "superAdmin",
       },
       {
+        group: "builder",
         id: "tools",
         title: t("tools.title"),
         url: `/space/${workspaceId}/tools`,
@@ -187,6 +211,7 @@ export function AppSidebar({
         permission: PERMISSION_NAV.flows,
       },
       {
+        group: "settings",
         id: "settings",
         title: t("settings.title"),
         url: `/space/${workspaceId}/settings/general`,
@@ -196,7 +221,7 @@ export function AppSidebar({
     ] satisfies SidebarNavItem[],
   }
 
-  const navMain = data.navMain
+  const navItems = data.navMain
     .filter((item) => !hiddenFeatures.includes(item.id))
     .filter((item) =>
       // Items gated on the `contacts` flag (Contacts, Inbox) use the shared
@@ -221,6 +246,45 @@ export function AppSidebar({
           : undefined,
     }))
 
+  const peopleOrder = ["inbox", "contacts", "kanban", "dashboard"]
+  const peopleItems = navItems
+    .filter((item) => item.group === "people")
+    .sort((a, b) => peopleOrder.indexOf(a.id) - peopleOrder.indexOf(b.id))
+  const builderItems = navItems.filter((item) => item.group === "builder")
+  const settingsItems = navItems.filter((item) => item.group === "settings")
+
+  const processesUrl = `/space/${workspaceId}/processes`
+  const processItems = canSeeFlows
+    ? [
+        {
+          title: t("processes.all"),
+          url: processesUrl,
+          icon: LayoutGridIcon,
+          exact: true,
+          disabled: scheduledForDeletion,
+        },
+        ...processes.slice(0, SIDEBAR_PROCESSES_LIMIT).map((process) => ({
+          title: process.name,
+          url: `${processesUrl}/${process.id}`,
+          icon: CircleIcon,
+          iconClassName: `size-2.5 mx-[5px] ${colorClassesOf(process.color).dot} rounded-full text-transparent`,
+          disabled: scheduledForDeletion,
+        })),
+        ...(processes.length > SIDEBAR_PROCESSES_LIMIT
+          ? [
+              {
+                title: t("processes.nav.more", {
+                  count: processes.length - SIDEBAR_PROCESSES_LIMIT,
+                }),
+                url: `${processesUrl}?all=1`,
+                icon: EllipsisIcon,
+                disabled: scheduledForDeletion,
+              },
+            ]
+          : []),
+      ]
+    : []
+
   return (
     <Sidebar collapsible="icon" {...props}>
       <SidebarHeader className="gap-0 px-0 py-0">
@@ -243,10 +307,43 @@ export function AppSidebar({
         )}
       </SidebarHeader>
       <SidebarContent>
-        <NavMain
-          disabledTooltip={t("workspace.deletion.navDisabledTooltip")}
-          items={navMain}
-        />
+        {processItems.length > 0 ? (
+          <NavMain
+            action={
+              scheduledForDeletion
+                ? undefined
+                : {
+                    title: t("processes.create"),
+                    url: `${processesUrl}?new=1`,
+                    icon: PlusIcon,
+                  }
+            }
+            disabledTooltip={t("workspace.deletion.navDisabledTooltip")}
+            items={processItems}
+            label={t("processes.nav.processes")}
+          />
+        ) : null}
+        {peopleItems.length > 0 ? (
+          <NavMain
+            disabledTooltip={t("workspace.deletion.navDisabledTooltip")}
+            items={peopleItems}
+            label={t("processes.nav.people")}
+          />
+        ) : null}
+        {builderItems.length > 0 ? (
+          <NavMain
+            collapsibleKey={`builder-details:${workspaceId}`}
+            disabledTooltip={t("workspace.deletion.navDisabledTooltip")}
+            items={builderItems}
+            label={t("processes.nav.builder")}
+          />
+        ) : null}
+        {settingsItems.length > 0 ? (
+          <NavMain
+            disabledTooltip={t("workspace.deletion.navDisabledTooltip")}
+            items={settingsItems}
+          />
+        ) : null}
       </SidebarContent>
       <SidebarFooter>
         <NavUsage

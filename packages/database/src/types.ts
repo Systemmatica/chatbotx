@@ -154,6 +154,8 @@ export type KanbanBoardModel = typeof schema.kanbanBoardModel.$inferSelect
 export type ContactViewModel = typeof schema.contactViewModel.$inferSelect
 export type LeadMagnetModel = typeof schema.leadMagnetModel.$inferSelect
 export type PinnedFlowModel = typeof schema.pinnedFlowModel.$inferSelect
+export type ProcessModel = typeof schema.processModel.$inferSelect
+export type ProcessItemModel = typeof schema.processItemModel.$inferSelect
 export type MinigameModel = typeof schema.minigameModel.$inferSelect
 export type MinigameContactModel =
   typeof schema.minigameContactModel.$inferSelect
