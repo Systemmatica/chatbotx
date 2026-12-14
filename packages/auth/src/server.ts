@@ -110,10 +110,9 @@ const findTenantUserByEmail = async (email: string) => {
  * it saves people from waiting for a reset email that will never come (e.g.
  * after the platform was reinstalled with an empty database).
  */
-const ACCOUNT_NOT_FOUND = "ACCOUNT_NOT_FOUND"
 const accountNotFoundError = (brandName?: string) =>
   new APIError("BAD_REQUEST", {
-    code: ACCOUNT_NOT_FOUND,
+    code: "ACCOUNT_NOT_FOUND",
     message: `Your email is not registered with ${brandName ?? "this platform"}`,
   })
 
