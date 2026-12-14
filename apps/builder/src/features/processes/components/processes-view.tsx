@@ -4,7 +4,6 @@ import { Button } from "@chatbotx.io/ui/components/ui/button"
 import { cn } from "@chatbotx.io/ui/lib/utils"
 import {
   ArrowRightIcon,
-  ChevronRightIcon,
   Loader2Icon,
   PlusIcon,
   WorkflowIcon,
@@ -21,32 +20,26 @@ import { ProcessDialog } from "./process-dialog"
 function StageStrip({ process }: { process: ProcessSummaryResource }) {
   const t = useTranslations("processes")
   return (
-    <div className="flex items-center gap-1">
-      {process.stages.map((stage, index) => {
+    <div className="grid grid-cols-4 gap-1.5">
+      {process.stages.map((stage) => {
         const Icon = stageIcons[stage.stage]
         return (
           <div
-            className="flex min-w-0 flex-1 items-center gap-1"
+            className={cn(
+              "flex flex-col gap-1 rounded-md border px-2 py-1.5",
+              stage.count === 0 && "border-dashed text-muted-foreground",
+            )}
             key={stage.stage}
           >
-            <div
-              className={cn(
-                "flex min-w-0 flex-1 items-center gap-1.5 rounded-md border px-2 py-1.5 text-xs",
-                stage.count === 0 && "border-dashed text-muted-foreground",
-              )}
-              title={t(`stages.${stage.stage}.title`)}
-            >
+            <div className="flex items-center justify-between gap-1">
               <Icon className="size-3.5 shrink-0" />
-              <span className="truncate">
-                {t(`stages.${stage.stage}.title`)}
-              </span>
-              <span className="ml-auto font-semibold tabular-nums">
+              <span className="font-semibold text-sm tabular-nums">
                 {stage.count}
               </span>
             </div>
-            {index < process.stages.length - 1 ? (
-              <ChevronRightIcon className="size-3.5 shrink-0 text-muted-foreground/60" />
-            ) : null}
+            <span className="text-[11px] leading-tight">
+              {t(`stages.${stage.stage}.title`)}
+            </span>
           </div>
         )
       })}
