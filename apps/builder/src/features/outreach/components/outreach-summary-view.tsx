@@ -5,7 +5,6 @@ import { AlertTriangleIcon, CheckIcon, ClockIcon } from "lucide-react"
 import Link from "next/link"
 import { useFormatter, useTranslations } from "next-intl"
 import useSWR from "swr"
-import { getLabelColorStyle } from "@/lib/label-colors"
 import { client } from "@/lib/orpc/orpc"
 import type { OutreachSummaryResource } from "../schemas"
 import { ViewSwitch } from "./view-switch"
@@ -56,12 +55,16 @@ function Statuses({
       <div className="flex flex-wrap gap-2">
         {statuses.map((status) => (
           <div
-            className={cn(
-              "flex items-baseline gap-2 rounded-lg px-3 py-2",
-              getLabelColorStyle(status.color).chip,
-            )}
+            className="flex items-center gap-2 rounded-lg bg-muted px-3 py-2"
             key={status.name}
           >
+            {/* stage colors are stored as hex, like the kanban columns */}
+            <span
+              className="size-2.5 shrink-0 rounded-full"
+              style={{
+                backgroundColor: status.color ?? "var(--muted-foreground)",
+              }}
+            />
             <span className="font-semibold text-xl tabular-nums">
               {status.count}
             </span>
