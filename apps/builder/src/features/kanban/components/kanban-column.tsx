@@ -10,6 +10,8 @@ import type { KanbanColumnResource } from "../schemas/resource"
 import { KanbanCard, type KanbanCardDisplay } from "./kanban-card"
 
 type KanbanColumnProps = {
+  /** Enables the hover preview of the last messages on cards. */
+  workspaceId?: string
   column: KanbanColumnResource
   /** Contact open in the side peek. */
   activeContactId?: string | null
@@ -20,6 +22,7 @@ type KanbanColumnProps = {
 }
 
 export function KanbanColumn({
+  workspaceId,
   column,
   activeContactId,
   onOpenCard,
@@ -84,6 +87,7 @@ export function KanbanColumn({
               display={display}
               key={card.contactId}
               onOpen={onOpenCard}
+              workspaceId={workspaceId}
             />
           ))
         )}

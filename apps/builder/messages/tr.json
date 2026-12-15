@@ -5833,7 +5833,10 @@
     "recentMessages": "Recent messages",
     "noMessages": "No messages yet",
     "noConversation": "The contact has no chat yet",
-    "attachments": "{count, plural, one {# attachment} other {# attachments}}"
+    "attachments": "{count, plural, one {# attachment} other {# attachments}}",
+    "conversation": "Conversation",
+    "reference": "All fields and history",
+    "resize": "Drag to change the width"
   },
   "contactViews": {
     "title": "Contact views",
@@ -6004,6 +6007,10 @@
       "label": "View",
       "chats": "Chats",
       "kanban": "Kanban"
-    }
+    },
+    "nextMessage": "Next message",
+    "who": "Who and what",
+    "nextStep": "Next step",
+    "openTelegram": "Open in Telegram"
   }
 }

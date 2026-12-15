@@ -10,10 +10,16 @@ import {
   AvatarFallback,
   AvatarImage,
 } from "@chatbotx.io/ui/components/ui/avatar"
+import {
+  HoverCard,
+  HoverCardContent,
+  HoverCardTrigger,
+} from "@chatbotx.io/ui/components/ui/hover-card"
 import { cn } from "@chatbotx.io/ui/lib/utils"
 import { getPublicFileUrl } from "@chatbotx.io/utils"
 import { useDraggable } from "@dnd-kit/core"
 import { useTranslations } from "next-intl"
+import { ContactRecentMessages } from "@/features/contacts/components/contact-recent-messages"
 import { isInteractiveClickTarget } from "@/features/contacts/lib/peek-navigation"
 import { InboxIcon } from "@/features/inboxes/components/inbox-icon"
 import { useTenantSettings } from "@/features/tenant"
@@ -36,7 +42,11 @@ const DEFAULT_DISPLAY: KanbanCardDisplay = {
   customFieldsById: NO_CUSTOM_FIELDS,
 }
 
+/** Hover a card this long to see the last messages. */
+const PREVIEW_DELAY_MS = 600
+
 type KanbanCardProps = {
+  workspaceId?: string
   card: KanbanCardResource
   /** Opens the contact in the side peek (a click, not the end of a drag). */
   onOpen?: (contactId: string) => void
@@ -107,6 +117,7 @@ export function KanbanCardContent({
 }
 
 export function KanbanCard({
+  workspaceId,
   card,
   onOpen,
   active,
@@ -128,6 +139,18 @@ export function KanbanCard({
       />
     )
   }
+
+  const content = (
+    <KanbanCardContent
+      card={card}
+      className={cn(
+        "cursor-grab transition-colors hover:bg-accent active:cursor-grabbing",
+        active && "border-primary ring-1 ring-primary",
+        isDragging && "opacity-40",
+      )}
+      display={display}
+    />
+  )
 
   // dnd-kit only starts a drag after the pointer moves 6px, so a plain click
   // reaches onClick; the view also ignores clicks right after a drop.
@@ -159,15 +182,27 @@ export function KanbanCard({
       tabIndex={0}
       title={t("kanban.openContact")}
     >
-      <KanbanCardContent
-        card={card}
-        className={cn(
-          "cursor-grab transition-colors hover:bg-accent active:cursor-grabbing",
-          active && "border-primary ring-1 ring-primary",
-          isDragging && "opacity-40",
-        )}
-        display={display}
-      />
+      {workspaceId && card.conversationId && !isDragging ? (
+        <HoverCard>
+          <HoverCardTrigger
+            closeDelay={100}
+            delay={PREVIEW_DELAY_MS}
+            render={<div />}
+          >
+            {content}
+          </HoverCardTrigger>
+          <HoverCardContent align="start" className="w-80 p-3" side="right">
+            <ContactRecentMessages
+              conversationId={card.conversationId}
+              limit={3}
+              title={null}
+              workspaceId={workspaceId}
+            />
+          </HoverCardContent>
+        </HoverCard>
+      ) : (
+        content
+      )}
     </div>
   )
 }

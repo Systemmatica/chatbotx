@@ -31,6 +31,7 @@ export const OUTREACH_FIELDS = {
   nextStep: "Следующий шаг",
   who: "Кто и что",
   notion: "Карточка в Notion",
+  telegramId: "Telegram ID",
 } as const
 export type OutreachFieldKey = keyof typeof OUTREACH_FIELDS
 
@@ -54,6 +55,7 @@ export type OutreachState = {
   nextStep: string | null
   who: string | null
   notionUrl: string | null
+  telegramId: string | null
 }
 
 export type ContactBoardBadge = {
@@ -186,6 +188,7 @@ class OutreachService {
       nextStep: pick("nextStep")?.value ?? null,
       who: pick("who")?.value ?? null,
       notionUrl: pick("notion")?.value ?? null,
+      telegramId: pick("telegramId")?.value ?? null,
     }
   }
 

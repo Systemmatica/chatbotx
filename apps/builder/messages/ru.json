@@ -5833,7 +5833,10 @@
     "recentMessages": "Последние сообщения",
     "noMessages": "Сообщений пока нет",
     "noConversation": "У контакта ещё нет чата",
-    "attachments": "{count, plural, one {# вложение} few {# вложения} many {# вложений} other {# вложения}}"
+    "attachments": "{count, plural, one {# вложение} few {# вложения} many {# вложений} other {# вложения}}",
+    "conversation": "Переписка",
+    "reference": "Все поля и история",
+    "resize": "Потяните, чтобы изменить ширину"
   },
   "contactViews": {
     "title": "Виды контактов",
@@ -6004,6 +6007,10 @@
       "label": "Вид",
       "chats": "Чаты",
       "kanban": "Канбан"
-    }
+    },
+    "nextMessage": "Следующее сообщение",
+    "who": "Кто и что",
+    "nextStep": "Следующий шаг",
+    "openTelegram": "Открыть в Telegram"
   }
 }

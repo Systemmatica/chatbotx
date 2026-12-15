@@ -32,6 +32,7 @@ export const outreachStateResource = z.object({
   nextStep: z.string().nullable(),
   who: z.string().nullable(),
   notionUrl: z.string().nullable(),
+  telegramId: z.string().nullable(),
 })
 export type OutreachStateResource = z.infer<typeof outreachStateResource>
 

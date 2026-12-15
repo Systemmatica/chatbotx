@@ -630,6 +630,7 @@ export function KanbanView({
                   loadingMore={loadingMoreColumnId === column.id}
                   onLoadMore={handleLoadMore}
                   onOpenCard={handleOpenCard}
+                  workspaceId={workspaceId}
                 />
               ))}
             </div>

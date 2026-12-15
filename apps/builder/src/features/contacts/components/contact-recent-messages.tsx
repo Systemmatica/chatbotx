@@ -17,11 +17,12 @@ type RecentMessage = ListMessagesResponse["data"][number]
 const fetchRecentMessages = async (
   workspaceId: string,
   conversationId: string,
+  limit: number = RECENT_MESSAGES_LIMIT,
 ): Promise<RecentMessage[]> => {
   const { data } = await client.messagesAPI.listMessagesAuthenticatedAPI({
     workspaceId,
     conversationId,
-    perPage: RECENT_MESSAGES_LIMIT,
+    perPage: limit,
   })
   return data.toSorted(
     (a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime(),
@@ -32,9 +33,21 @@ const fetchRecentMessages = async (
 export function ContactRecentMessages({
   workspaceId,
   conversationId,
+  limit = RECENT_MESSAGES_LIMIT,
+  title,
+  listClassName,
+  fullText = false,
 }: {
   workspaceId: string
   conversationId: string | null | undefined
+  /** How many of the latest messages to show. */
+  limit?: number
+  /** Section heading; `null` hides it. */
+  title?: string | null
+  /** e.g. a max height: the list then scrolls and starts at the newest. */
+  listClassName?: string
+  /** Show whole messages instead of four lines. */
+  fullText?: boolean
 }) {
   const t = useTranslations()
   const [messages, setMessages] = useState<RecentMessage[] | null>(null)
@@ -47,7 +60,7 @@ export function ContactRecentMessages({
       return
     }
     let ignore = false
-    fetchRecentMessages(workspaceId, conversationId)
+    fetchRecentMessages(workspaceId, conversationId, limit)
       .then((data) => {
         if (!ignore) {
           setMessages(data)
@@ -61,7 +74,7 @@ export function ContactRecentMessages({
     return () => {
       ignore = true
     }
-  }, [workspaceId, conversationId])
+  }, [workspaceId, conversationId, limit])
 
   // Background refresh once loaded: no spinner, and a response for a chat no
   // longer shown is dropped.
@@ -71,17 +84,28 @@ export function ContactRecentMessages({
     if (!conversationId) {
       return
     }
-    const data = await fetchRecentMessages(workspaceId, conversationId)
+    const data = await fetchRecentMessages(workspaceId, conversationId, limit)
     if (shownConversationIdRef.current !== conversationId) {
       return
     }
     setMessages((previous) =>
       previous === null ? previous : reconcileList(previous, data, (m) => m.id),
     )
-  }, [workspaceId, conversationId])
+  }, [workspaceId, conversationId, limit])
   useVisibleInterval(refresh, undefined, {
     enabled: Boolean(conversationId) && messages !== null && !failed,
   })
+
+  // A scrollable list opens at the newest message.
+  const listRef = useRef<HTMLOListElement>(null)
+  const lastId = messages?.at(-1)?.id
+  // biome-ignore lint/correctness/useExhaustiveDependencies: scroll when the newest message changes
+  useEffect(() => {
+    const list = listRef.current
+    if (list) {
+      list.scrollTop = list.scrollHeight
+    }
+  }, [lastId])
 
   let body: React.ReactNode
   if (!conversationId) {
@@ -98,7 +122,10 @@ export function ContactRecentMessages({
     body = <Empty>{t("contactPeek.noMessages")}</Empty>
   } else {
     body = (
-      <ol className="flex flex-col gap-1.5">
+      <ol
+        className={cn("flex flex-col gap-1.5 overflow-y-auto", listClassName)}
+        ref={listRef}
+      >
         {messages.map((message) => (
           <li
             className={cn(
@@ -119,7 +146,12 @@ export function ContactRecentMessages({
               )}
             >
               {message.text ? (
-                <p className="line-clamp-4 whitespace-pre-line break-words">
+                <p
+                  className={cn(
+                    "whitespace-pre-line break-words",
+                    !fullText && "line-clamp-4",
+                  )}
+                >
                   {message.text}
                 </p>
               ) : null}
@@ -144,7 +176,11 @@ export function ContactRecentMessages({
 
   return (
     <section className="flex flex-col gap-2">
-      <h3 className="font-medium text-sm">{t("contactPeek.recentMessages")}</h3>
+      {title === null ? null : (
+        <h3 className="font-medium text-sm">
+          {title ?? t("contactPeek.recentMessages")}
+        </h3>
+      )}
       {body}
     </section>
   )

@@ -36,7 +36,7 @@ type StageField = "status" | "turn"
 const SEND_WAITING = "Ждёт отправки"
 const COLLAPSE_KEY = "outreach-panel:collapsed"
 
-function StageMenu({
+export function StageMenu({
   label,
   value,
   options,
@@ -91,9 +91,14 @@ function StageMenu({
 export function OutreachPanel({
   workspaceId,
   contactId,
+  variant = "chat",
+  className,
 }: {
   workspaceId: string
   contactId: string | null | undefined
+  /** `card`: a standalone block in the contact card (status shown elsewhere). */
+  variant?: "chat" | "card"
+  className?: string
 }) {
   const t = useTranslations("outreach")
   const { state, reload } = useOutreach(workspaceId, contactId ?? null)
@@ -116,6 +121,7 @@ export function OutreachPanel({
     return null
   }
 
+  const isCard = variant === "card"
   const run = async (
     action: () => Promise<unknown>,
     success: string,
@@ -161,9 +167,26 @@ export function OutreachPanel({
   return (
     <section
       aria-label={t("title")}
-      className="mx-3 mb-2 rounded-xl border bg-card shadow-xs"
+      className={cn(
+        "rounded-xl border bg-card shadow-xs",
+        isCard
+          ? "border-violet-200 bg-violet-50/40 dark:border-violet-900 dark:bg-violet-950/20"
+          : "mx-3 mb-2",
+        className,
+      )}
     >
-      <header className="flex flex-wrap items-center gap-2 px-3 py-2">
+      {isCard ? (
+        <header className="flex items-center gap-1.5 px-3 pt-2.5 font-semibold text-sm">
+          <SparklesIcon className="size-4 text-violet-500" />
+          {t("nextMessage")}
+        </header>
+      ) : null}
+      <header
+        className={cn(
+          "flex flex-wrap items-center gap-2 px-3 py-2",
+          isCard && "hidden",
+        )}
+      >
         <StageMenu
           label={t("status")}
           onChange={(value) => setStage("status", value)}
@@ -213,8 +236,8 @@ export function OutreachPanel({
         </button>
       </header>
 
-      {collapsed ? null : (
-        <div className="space-y-2 border-t px-3 py-2.5">
+      {collapsed && !isCard ? null : (
+        <div className={cn("space-y-2 px-3 py-2.5", !isCard && "border-t")}>
           {waiting ? (
             <div className="flex items-start gap-2 rounded-lg bg-blue-50 p-2.5 text-blue-900 text-sm dark:bg-blue-950/40 dark:text-blue-100">
               <ClockIcon className="mt-0.5 size-4 shrink-0" />
@@ -256,17 +279,24 @@ export function OutreachPanel({
 
           {state.draft && !waiting && mode !== "edit" ? (
             <div>
-              <p className="mb-1 flex items-center gap-1.5 font-medium text-muted-foreground text-xs">
-                <SparklesIcon className="size-3.5 text-violet-500" />
-                {t("draft")}
-              </p>
+              {isCard ? null : (
+                <p className="mb-1 flex items-center gap-1.5 font-medium text-muted-foreground text-xs">
+                  <SparklesIcon className="size-3.5 text-violet-500" />
+                  {t("draft")}
+                </p>
+              )}
               {state.draftStale ? (
                 <p className="mb-1.5 flex items-center gap-1.5 text-amber-700 text-xs dark:text-amber-300">
                   <AlertTriangleIcon className="size-3.5" />
                   {t("stale")}
                 </p>
               ) : null}
-              <p className="max-h-40 overflow-y-auto whitespace-pre-wrap rounded-lg bg-muted/60 p-2.5 text-sm">
+              <p
+                className={cn(
+                  "overflow-y-auto whitespace-pre-wrap rounded-lg p-2.5 text-sm",
+                  isCard ? "max-h-72 bg-background" : "max-h-40 bg-muted/60",
+                )}
+              >
                 {state.draft}
               </p>
             </div>
