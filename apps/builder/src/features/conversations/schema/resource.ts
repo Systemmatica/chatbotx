@@ -30,6 +30,17 @@ export type ConversationFlowStageResource = z.infer<
   typeof conversationFlowStageResource
 >
 
+/** Stage of the contact on a board that is not tied to a flow (status boards). */
+export const conversationBoardBadgeResource = z.object({
+  boardId: z.string(),
+  boardName: z.string(),
+  name: z.string(),
+  color: z.string().nullable(),
+})
+export type ConversationBoardBadgeResource = z.infer<
+  typeof conversationBoardBadgeResource
+>
+
 export const listConversationsItemResource = conversationResource.and(
   z.object({
     contactInboxes: z.array(contactInboxResource),
@@ -40,6 +51,7 @@ export const listConversationsItemResource = conversationResource.and(
     // Optional: realtime/partial conversation payloads do not carry it.
     currentFlowStep: currentFlowStepResource.nullable().optional(),
     flowStage: conversationFlowStageResource.nullable().optional(),
+    boardBadges: z.array(conversationBoardBadgeResource).optional(),
   }),
 )
 export type ListConversationItemResource = z.infer<

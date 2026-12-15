@@ -68,6 +68,11 @@ export const router = {
       default: m.processesAPI,
     })),
   ),
+  outreachAPI: lazy(() =>
+    import("@/features/outreach/api").then((m) => ({
+      default: m.outreachAPI,
+    })),
+  ),
   staffNotificationsAPI: lazy(() =>
     import("@/features/staff-notifications/api").then((m) => ({
       default: m.staffNotificationsAPI,

@@ -29,6 +29,7 @@ import {
 import { MessageInput } from "../messages/components/message-input"
 import MessageHead from "../messages/message-head"
 import { MessageList } from "../messages/message-list"
+import { OutreachPanel } from "../outreach/components/outreach-panel"
 import { ChatRealtime } from "./chat-realtime"
 import { useChatStore } from "./store/chat-store-provider"
 
@@ -145,6 +146,10 @@ export const ChatLayout = (props: ChatLayoutProps) => {
               </Button>
             )}
             <MessageList />
+            <OutreachPanel
+              contactId={activeConversation.contactId}
+              workspaceId={workspaceId}
+            />
             <MessageInput />
           </div>
         )}

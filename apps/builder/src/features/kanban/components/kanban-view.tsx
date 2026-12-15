@@ -50,6 +50,7 @@ import { useContactPeek } from "@/features/contacts/hooks/use-contact-peek"
 import { uniqueInOrder } from "@/features/contacts/lib/peek-navigation"
 import { useCustomFieldStore } from "@/features/custom-fields/provider/custom-field-store-context"
 import { flowChatsHref } from "@/features/flows/components/flow-hub-tabs"
+import { ViewSwitch } from "@/features/outreach/components/view-switch"
 import { useTagSelectOptions } from "@/features/tags/provider/tag-hook"
 import { useVisibleInterval } from "@/hooks/use-visible-interval"
 import { client } from "@/lib/orpc/orpc"
@@ -494,6 +495,9 @@ export function KanbanView({
         <div className="flex min-w-0 items-center gap-2">
           {hideTitle ? null : (
             <h4 className="font-bold text-xl">{t("kanban.title")}</h4>
+          )}
+          {hideTitle ? null : (
+            <ViewSwitch active="kanban" workspaceId={workspaceId} />
           )}
           {boards.length > 1 ? (
             <Select

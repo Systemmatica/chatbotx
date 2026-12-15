@@ -5970,5 +5970,40 @@
       "builder": "Builder details",
       "more": "{count} more"
     }
+  },
+  "outreach": {
+    "title": "Reply to contact",
+    "status": "Status",
+    "turn": "Whose turn",
+    "notion": "Notion card",
+    "expand": "Expand",
+    "collapse": "Collapse",
+    "draft": "Suggested reply",
+    "stale": "A new message arrived after this draft: check the reply still fits",
+    "noDraft": "No draft yet. Leave a comment and the assistant will prepare a reply.",
+    "waiting": "Goes out from your Telegram within a minute or two",
+    "send": "Send",
+    "sendEdited": "Send edited",
+    "edit": "Edit",
+    "comment": "Comment to assistant",
+    "commentSubmit": "Send to assistant",
+    "commentPlaceholder": "What to change in the reply or in the approach to this person",
+    "commentHint": "The assistant takes it into account next time. If it applies to everyone, say so and the rule changes everywhere.",
+    "comments": "Your instructions ({count})",
+    "cancel": "Cancel",
+    "dismiss": "Remove draft",
+    "toast": {
+      "queued": "Reply queued for sending",
+      "saved": "Saved",
+      "cancelled": "Sending cancelled",
+      "commented": "Comment sent",
+      "dismissed": "Draft removed",
+      "failed": "Something went wrong, try again"
+    },
+    "views": {
+      "label": "View",
+      "chats": "Chats",
+      "kanban": "Kanban"
+    }
   }
 }

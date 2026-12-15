@@ -22,6 +22,7 @@ import { useVisibleInterval } from "@/hooks/use-visible-interval"
 import type { ConversationFilters } from "../chat/store/chat-store"
 import { useChatStore } from "../chat/store/chat-store-provider"
 import { CreateContactDialog } from "../contacts/create-contact-dialog"
+import { ViewSwitch } from "../outreach/components/view-switch"
 import { ConversationFilter } from "./conversation-filter"
 import ConversationItem from "./conversation-item"
 
@@ -125,6 +126,11 @@ export default function ConversationList({
   return (
     <Form {...form}>
       <form className="flex h-full flex-col">
+        <ViewSwitch
+          active="chats"
+          className="mb-2 self-start"
+          workspaceId={workspaceId}
+        />
         <div className="mb-2 flex items-center gap-1">
           <SelectField
             name="botCategory"

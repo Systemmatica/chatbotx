@@ -4,6 +4,7 @@ import {
   conversationService,
   currentFlowStepService,
   kanbanBoardService,
+  outreachService,
   pickLatestCurrentFlowNode,
 } from "@chatbotx.io/business"
 import { notFoundException } from "@chatbotx.io/business/errors"
@@ -132,6 +133,12 @@ export const listWorkspaceConversations = async (
     })),
   })
 
+  // Status boards without a flow (e.g. «Статус», «Чей ход») as colored chips.
+  const boardBadges = await outreachService.boardBadges({
+    workspaceId,
+    contactIds: [...new Set(page.map((c) => c.contactId))],
+  })
+
   const lastMessagesByConversationId = new Map(
     page.map((c, index) => [c.id, lastMessagesResults[index]?.[0] ?? null]),
   )
@@ -165,6 +172,7 @@ export const listWorkspaceConversations = async (
         messages: lastMessage ? [lastMessage] : [],
         currentFlowStep: currentSteps[index] ?? null,
         flowStage: flowStages[index] ?? null,
+        boardBadges: boardBadges.get(c.contactId) ?? [],
       }
     }),
     nextCursor,

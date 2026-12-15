@@ -30,6 +30,7 @@ import { useChatStore } from "../chat/store/chat-store-provider"
 import { useAvatarUrl } from "../contacts/utils"
 import { FlowStageBadges } from "../flow-steps/components/flow-stage-badges"
 import { InboxIcon } from "../inboxes/components/inbox-icon"
+import { BoardBadges } from "../outreach/components/board-badges"
 import { readConversationAction } from "./actions/read-conversation.action"
 import { resolveLastMessagePreview } from "./queries/resolve-last-message-preview"
 import type { ListConversationItemResource } from "./schema/resource"
@@ -228,6 +229,7 @@ export default function ConversationItem({
           >
             {previewText}
           </div>
+          <BoardBadges badges={conversation.boardBadges} className="mt-1" />
           <FlowStageBadges
             className="mt-1"
             stage={conversation.flowStage}
