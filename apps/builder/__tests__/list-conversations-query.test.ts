@@ -37,6 +37,9 @@ vi.mock("@chatbotx.io/business", () => ({
     resolveFlowStages: async (input: { refs: unknown[] }) =>
       input.refs.map(() => null),
   },
+  outreachService: {
+    boardBadges: async () => new Map(),
+  },
   pickLatestCurrentFlowNode: () => null,
 }))
 
