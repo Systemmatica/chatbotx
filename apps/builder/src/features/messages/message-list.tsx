@@ -11,6 +11,7 @@ import {
 } from "react-virtuoso"
 import { toast } from "sonner"
 import { useWorkspaceId } from "@/hooks/routing"
+import { useVisibleInterval } from "@/hooks/use-visible-interval"
 import { useChatStore } from "../chat/store/chat-store-provider"
 import { ConversationInfo } from "../conversations/components/conversation-info"
 import { changeMessageAttributesAction } from "./actions/change-message-attributes.action"
@@ -31,6 +32,7 @@ export function MessageList() {
     messages,
     conversations,
     loadMoreMessages,
+    refreshActiveMessages,
     isLoadMoreMessage,
     hasNextMessagePage,
     activeConversationId,
@@ -210,6 +212,14 @@ export function MessageList() {
       hidden: !current.hidden,
     })
   }
+
+  // Messages can land in the database without a realtime event (outside
+  // syncs such as the Telegram bridge): pick them up while the chat is open.
+  useVisibleInterval(
+    () => refreshActiveMessages(workspaceId, MESSAGE_LIST_PER_PAGE),
+    undefined,
+    { enabled: Boolean(activeConversationId) },
+  )
 
   const [firstItemIndex, setFirstItemIndex] = useState(START_INDEX)
   const prevLengthRef = useRef(0)

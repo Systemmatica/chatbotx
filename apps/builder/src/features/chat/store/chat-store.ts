@@ -19,6 +19,7 @@ import type {
   MessageResourceWithRelations,
 } from "@/features/messages/schema/resource"
 import { mergeFreshHead } from "@/lib/merge-fresh"
+import { mergeFreshMessages } from "@/lib/merge-fresh-messages"
 import { client } from "@/lib/orpc/orpc"
 
 export type ConversationFilters = {
@@ -86,6 +87,12 @@ export type ChatActions = {
    * the scroll position and the selection.
    */
   refreshConversations: (workspaceId: string) => Promise<void>
+  /**
+   * Background refresh of the open chat: refetches its newest page and merges
+   * it in. Catches messages written straight to the database by outside
+   * syncs (no realtime event), plus their later edits and read ticks.
+   */
+  refreshActiveMessages: (workspaceId: string, perPage: number) => Promise<void>
   setActiveConversationId: (activeConversationId: string | null) => void
   updateConversation: (
     conversationId: string,
@@ -633,6 +640,24 @@ export const createChatStore = (initialFilters: ConversationFilters = {}) => {
           }
           return base
         }),
+      }))
+    },
+
+    refreshActiveMessages: async (workspaceId: string, perPage: number) => {
+      const conversationId = get().activeConversationId
+      if (!conversationId || get().messages.length === 0) {
+        return
+      }
+      const { data } = await ky
+        .get<ListMessagesResponse>(`/api/workspaces/${workspaceId}/messages`, {
+          searchParams: { perPage, cursor: "", conversationId },
+        })
+        .json()
+      if (get().activeConversationId !== conversationId) {
+        return
+      }
+      set((state) => ({
+        messages: mergeFreshMessages(state.messages, data),
       }))
     },
 
