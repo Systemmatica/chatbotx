@@ -1,18 +1,23 @@
 "use client"
 
 import { cn } from "@chatbotx.io/ui/lib/utils"
-import { KanbanSquareIcon, MessagesSquareIcon } from "lucide-react"
+import {
+  ChartColumnIcon,
+  KanbanSquareIcon,
+  MessagesSquareIcon,
+  TableIcon,
+} from "lucide-react"
 import Link from "next/link"
 import { useTranslations } from "next-intl"
 
-/** Two views of the same people: chat list or Kanban board. */
+/** Views of the same people: chats, Kanban board, table, and the funnel summary. */
 export function ViewSwitch({
   workspaceId,
   active,
   className,
 }: {
   workspaceId: string
-  active: "chats" | "kanban"
+  active: "chats" | "kanban" | "table" | "summary"
   className?: string
 }) {
   const t = useTranslations("outreach.views")
@@ -26,6 +31,16 @@ export function ViewSwitch({
       key: "kanban",
       href: `/space/${workspaceId}/kanban`,
       icon: KanbanSquareIcon,
+    },
+    {
+      key: "table",
+      href: `/space/${workspaceId}/contacts`,
+      icon: TableIcon,
+    },
+    {
+      key: "summary",
+      href: `/space/${workspaceId}/outreach`,
+      icon: ChartColumnIcon,
     },
   ] as const
   return (

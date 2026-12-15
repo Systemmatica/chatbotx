@@ -7,7 +7,7 @@ const MAX_FILE_SIZE = 5 * 1000 * 1000
 export const createMessageRequest = z
   .union([
     z.object({
-      text: z.string().trim().min(1).max(1000),
+      text: z.string().trim().min(1).max(4096),
       files: z
         .array(
           z.instanceof(File).refine((file) => file.size <= MAX_FILE_SIZE, {
@@ -17,7 +17,7 @@ export const createMessageRequest = z
         .min(1),
     }),
     z.object({
-      text: z.string().trim().min(1).max(1000),
+      text: z.string().trim().min(1).max(4096),
     }),
     z.object({
       files: z
@@ -45,6 +45,13 @@ export const createMessageRequest = z
       clientId: zodBigintAsString().optional(),
       replyToMessageId: z.string().optional(),
       replyToMessageCreatedAt: z.coerce.date().optional(),
+      /**
+       * "message": a chat reply (Telegram-style quote above the text);
+       * "comment" (default): a reply to a social-media comment.
+       */
+      replyMode: z.enum(["comment", "message"]).optional(),
+      /** Fragment of the replied-to message quoted in a chat reply. */
+      replyQuote: z.string().trim().max(1024).optional(),
     }),
   )
 export type CreateMessageRequest = z.infer<typeof createMessageRequest>

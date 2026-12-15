@@ -46,8 +46,11 @@ import { QuickRepliesPopover } from "@/features/saved-replies/quick-replies-popo
 import { authClient } from "@/lib/auth/auth-client"
 import { useChatStore } from "../../chat/store/chat-store-provider"
 import { createMessageAction } from "../actions/create-message.action"
+import { readChatMeta } from "../lib/chat-meta"
+import { formattedTextToPlainText } from "../lib/formatted-text"
 import { createMessageRequest } from "../schema/mutation"
 import { FileUploadPreview } from "./file-upload"
+import { FormatToolbar, useFormatShortcuts } from "./format-toolbar"
 import { InputMenu } from "./input-menu"
 
 const CHANNEL_WINDOW_SECONDS: Record<ChannelType, number> = {
@@ -78,9 +81,11 @@ export const MessageInput = () => {
     conversations,
     updateConversation,
     replyToMessage,
+    replyQuote,
     setReplyToMessage,
     messages,
   } = useChatStore((state) => state)
+  const isChatReply = !!replyToMessage && replyToMessage.type !== "comment"
 
   const lastContactComment = useMemo(() => {
     for (let i = messages.length - 1; i >= 0; i--) {
@@ -150,7 +155,10 @@ export const MessageInput = () => {
                 sourceId: null,
                 contactInboxId: "",
                 conversationId: conversation?.id ?? "",
-                contentAttributes: null,
+                contentAttributes: chatReplySnapshot(
+                  replyToMessage,
+                  replyQuote,
+                ),
                 messageType: "outgoing",
                 contentType: "text",
                 senderType: "user",
@@ -184,6 +192,8 @@ export const MessageInput = () => {
             clientId: createId(),
             replyToMessageId: undefined,
             replyToMessageCreatedAt: undefined,
+            replyMode: undefined,
+            replyQuote: undefined,
           },
         },
         errorMapProps: {},
@@ -197,10 +207,16 @@ export const MessageInput = () => {
       "replyToMessageCreatedAt",
       replyToMessage?.createdAt ?? undefined,
     )
+    let replyMode: "message" | "comment" | undefined
+    if (replyToMessage) {
+      replyMode = isChatReply ? "message" : "comment"
+    }
+    form.setValue("replyMode", replyMode)
+    form.setValue("replyQuote", (isChatReply && replyQuote) || undefined)
     if (replyToMessage) {
       textareaRef.current?.focus()
     }
-  }, [form, replyToMessage])
+  }, [form, replyToMessage, replyQuote, isChatReply])
 
   // Memoize emoji selection handler
   const setContent = useCallback(
@@ -247,10 +263,19 @@ export const MessageInput = () => {
     handleSubmitWithAction()
   }, [replyToMessage, lastContactComment, form, handleSubmitWithAction])
 
+  const setText = useCallback(
+    (value: string) => form.setValue("text", value, { shouldValidate: true }),
+    [form],
+  )
+  const onFormatShortcut = useFormatShortcuts(textareaRef, setText)
+
   // Memoize keyboard handler
   const onKeyDown = useCallback(
-    (e: KeyboardEvent) => {
+    (e: KeyboardEvent<HTMLTextAreaElement>) => {
       if (e.nativeEvent.isComposing || e.key === "Process") {
+        return
+      }
+      if (onFormatShortcut(e)) {
         return
       }
       if (e.key === "Enter" && e.shiftKey === false) {
@@ -258,7 +283,7 @@ export const MessageInput = () => {
         sendMessage()
       }
     },
-    [sendMessage],
+    [sendMessage, onFormatShortcut],
   )
 
   const isInstagramPostComment =
@@ -447,9 +472,25 @@ export const MessageInput = () => {
           {replyToMessage && (
             <div className="mx-2.5 mb-1 flex items-start gap-2 rounded-lg border-primary bg-muted px-3 py-2 text-sm">
               <ReplyIcon className="mt-0.5 size-3.5 shrink-0 text-primary" />
-              <span className="flex-1 truncate text-muted-foreground">
-                {replyToMessage.text || t("messages.facebookComment")}
-              </span>
+              {isChatReply ? (
+                <span className="flex min-w-0 flex-1 flex-col">
+                  <span className="font-medium text-bubble-accent text-xs">
+                    {replyQuote
+                      ? t("messages.tg.quotingTo")
+                      : t("messages.tg.replyingTo")}
+                  </span>
+                  <span className="truncate text-muted-foreground">
+                    {replyQuote
+                      ? `«${replyQuote}»`
+                      : plainText(replyToMessage) ||
+                        t("messages.tg.attachment")}
+                  </span>
+                </span>
+              ) : (
+                <span className="flex-1 truncate text-muted-foreground">
+                  {replyToMessage.text || t("messages.facebookComment")}
+                </span>
+              )}
               <Button
                 aria-label="Clear reply"
                 className="size-4 shrink-0 p-0"
@@ -474,7 +515,7 @@ export const MessageInput = () => {
                   <Textarea
                     aria-label={t("actions.typeMessage")}
                     autoComplete="off"
-                    className="h-16 resize-none border-0 px-1.5 py-1 shadow-none focus:ring-0 focus-visible:ring-0 dark:bg-neutral-900"
+                    className="field-sizing-content max-h-60 min-h-16 resize-none border-0 px-1.5 py-1 text-[15px] shadow-none focus:ring-0 focus-visible:ring-0 dark:bg-neutral-900"
                     placeholder={t("actions.messagePlaceholder")}
                     {...field}
                     onKeyDown={onKeyDown}
@@ -500,6 +541,7 @@ export const MessageInput = () => {
             </div>
 
             <div className="message-toolbar flex items-center gap-2">
+              <FormatToolbar onChange={setText} textareaRef={textareaRef} />
               {!hasFiles && <InputMenu setContent={setContent} />}
               {!isInstagramPostComment && (
                 <Button
@@ -534,3 +576,37 @@ export const MessageInput = () => {
     </div>
   )
 }
+
+const plainText = (message: {
+  text: string | null
+  contentAttributes: unknown
+}) => {
+  const text = message.text ?? ""
+  return readChatMeta(message.contentAttributes).formatted
+    ? formattedTextToPlainText(text)
+    : text
+}
+
+/** What the optimistic bubble shows above a chat reply until the server echoes. */
+const chatReplySnapshot = (
+  replyTo: {
+    id: string
+    createdAt: Date
+    type: string
+    messageType: string
+    text: string | null
+    contentAttributes: unknown
+  } | null,
+  quote: string | null,
+) =>
+  replyTo && replyTo.type !== "comment"
+    ? {
+        replyTo: {
+          id: replyTo.id,
+          createdAt: new Date(replyTo.createdAt).toISOString(),
+          text: plainText(replyTo).slice(0, 300),
+          out: replyTo.messageType === "outgoing",
+        },
+        ...(quote ? { replyQuote: quote } : {}),
+      }
+    : null

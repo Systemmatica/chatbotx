@@ -1,12 +1,17 @@
 import { outreachService } from "@chatbotx.io/business"
 import z from "zod"
 import { requireContactPermissionScope } from "@/features/contacts/permissions"
+import { withWorkspaceIdSchema } from "@/features/workspaces/schema/resource"
 import { workspaceAuthorizedMidddleware } from "@/middlewares/auth"
 import { authorizedAPI } from "@/orpc"
 import {
+  outreachCardTagsRequest,
+  outreachCardTagsResponse,
   outreachContactRequest,
+  outreachSendRequest,
   outreachStageRequest,
   outreachStateResponse,
+  outreachSummaryResponse,
   outreachTextRequest,
 } from "../schemas"
 
@@ -37,13 +42,44 @@ export const outreachAPI = {
       summary: "Queue a reply for sending",
       tags,
     })
-    .input(outreachTextRequest)
+    .input(outreachSendRequest)
     .use(workspaceAuthorizedMidddleware, (input) => input.workspaceId)
-    .output(ok)
+    .output(z.object({ ok: z.literal(true), sendAt: z.date().nullable() }))
     .handler(async ({ input }) => {
       await requireContactPermissionScope(input.workspaceId)
-      await outreachService.requestSend(input)
-      return { ok: true as const }
+      const { sendAt } = await outreachService.requestSend(input)
+      return { ok: true as const, sendAt }
+    }),
+
+  outreachCardTagsAPI: authorizedAPI
+    .route({
+      method: "POST",
+      path: "/workspaces/{workspaceId}/outreach/card-tags",
+      summary: "Kanban card tags of outreach contacts",
+      tags,
+    })
+    .input(outreachCardTagsRequest)
+    .use(workspaceAuthorizedMidddleware, (input) => input.workspaceId)
+    .output(outreachCardTagsResponse)
+    .handler(async ({ input }) => {
+      await requireContactPermissionScope(input.workspaceId)
+      const tagsByContact = await outreachService.cardTags(input)
+      return { data: Object.fromEntries(tagsByContact) }
+    }),
+
+  outreachSummaryAPI: authorizedAPI
+    .route({
+      method: "GET",
+      path: "/workspaces/{workspaceId}/outreach/summary",
+      summary: "Outreach funnel by week, statuses and the send journal",
+      tags,
+    })
+    .input(withWorkspaceIdSchema)
+    .use(workspaceAuthorizedMidddleware, (input) => input.workspaceId)
+    .output(outreachSummaryResponse)
+    .handler(async ({ input }) => {
+      await requireContactPermissionScope(input.workspaceId)
+      return { data: await outreachService.summary(input) }
     }),
 
   cancelOutreachSendAPI: authorizedAPI

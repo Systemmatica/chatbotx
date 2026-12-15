@@ -34,6 +34,7 @@ import {
   useSensors,
 } from "@dnd-kit/core"
 import {
+  ListTodoIcon,
   Loader2Icon,
   PencilIcon,
   PlusIcon,
@@ -51,6 +52,10 @@ import { uniqueInOrder } from "@/features/contacts/lib/peek-navigation"
 import { useCustomFieldStore } from "@/features/custom-fields/provider/custom-field-store-context"
 import { flowChatsHref } from "@/features/flows/components/flow-hub-tabs"
 import { ViewSwitch } from "@/features/outreach/components/view-switch"
+import {
+  needsAction,
+  useOutreachCardTags,
+} from "@/features/outreach/hooks/use-outreach-card-tags"
 import { useTagSelectOptions } from "@/features/tags/provider/tag-hook"
 import { useVisibleInterval } from "@/hooks/use-visible-interval"
 import { client } from "@/lib/orpc/orpc"
@@ -150,8 +155,31 @@ export function KanbanView({
     [boards, selectedBoardId],
   )
   const customFields = useCustomFieldStore((state) => state.customFields)
+  const boardContactIds = useMemo(
+    () =>
+      uniqueInOrder(
+        columns.flatMap((column) => column.cards.map((card) => card.contactId)),
+      ),
+    [columns],
+  )
+  const outreachTags = useOutreachCardTags(workspaceId, boardContactIds)
+  const [actionOnly, setActionOnly] = useState(false)
+  const hasOutreachTags = Object.keys(outreachTags).length > 0
+  const shownColumns = useMemo(
+    () =>
+      actionOnly
+        ? columns.map((column) => ({
+            ...column,
+            cards: column.cards.filter((card) =>
+              needsAction(outreachTags[card.contactId]),
+            ),
+          }))
+        : columns,
+    [actionOnly, columns, outreachTags],
+  )
   const cardDisplay = useMemo<KanbanCardDisplay>(
     () => ({
+      outreachTags,
       properties: resolveKanbanCardProperties(selectedBoard?.cardProperties),
       customFieldsById: new Map(
         customFields.map((field) => [
@@ -160,7 +188,7 @@ export function KanbanView({
         ]),
       ),
     }),
-    [selectedBoard?.cardProperties, customFields],
+    [selectedBoard?.cardProperties, customFields, outreachTags],
   )
 
   const applySearch = useDebouncedCallback((value: string) => {
@@ -606,6 +634,17 @@ export function KanbanView({
                 ))}
               </SelectContent>
             </Select>
+            {hasOutreachTags ? (
+              <Button
+                aria-pressed={actionOnly}
+                onClick={() => setActionOnly((value) => !value)}
+                size="sm"
+                variant={actionOnly ? "default" : "outline"}
+              >
+                <ListTodoIcon />
+                {t("outreach.tags.actionOnly")}
+              </Button>
+            ) : null}
             {isLoadingCards ? (
               <Loader2Icon className="size-4 animate-spin text-muted-foreground" />
             ) : null}
@@ -621,7 +660,7 @@ export function KanbanView({
             sensors={sensors}
           >
             <div className="flex min-h-0 flex-1 gap-3 overflow-x-auto pb-2">
-              {columns.map((column) => (
+              {shownColumns.map((column) => (
                 <KanbanColumn
                   activeContactId={peekContactId}
                   column={column}

@@ -61,3 +61,44 @@
   --label-red-bg: oklch(0.39 0.09 25);
   --label-red-fg: oklch(0.93 0.03 25);
 }
+
+/**
+ * Chat look modelled on Telegram: tinted backdrop, white incoming bubbles,
+ * light green outgoing ones. Every chat view (inbox, contact card, hover
+ * preview) reads these tokens, so the palette lives in one place.
+ */
+:root {
+  --chat-bg: oklch(0.93 0.025 145);
+  --bubble-in: oklch(1 0 0);
+  --bubble-in-fg: oklch(0.2 0 0);
+  --bubble-out: oklch(0.96 0.06 135);
+  --bubble-out-fg: oklch(0.2 0 0);
+  --bubble-meta: oklch(0.55 0.04 150);
+  --bubble-accent: oklch(0.55 0.13 245);
+  --bubble-quote-bg: oklch(0.55 0.13 245 / 0.08);
+  --bubble-date-bg: oklch(0.45 0.04 150 / 0.45);
+}
+
+.dark {
+  --chat-bg: oklch(0.2 0.02 250);
+  --bubble-in: oklch(0.29 0.02 250);
+  --bubble-in-fg: oklch(0.96 0 0);
+  --bubble-out: oklch(0.42 0.08 250);
+  --bubble-out-fg: oklch(0.98 0 0);
+  --bubble-meta: oklch(0.75 0.03 250);
+  --bubble-accent: oklch(0.78 0.1 230);
+  --bubble-quote-bg: oklch(0.78 0.1 230 / 0.12);
+  --bubble-date-bg: oklch(0.3 0.02 250 / 0.8);
+}
+
+@theme inline {
+  --color-chat-bg: var(--chat-bg);
+  --color-bubble-in: var(--bubble-in);
+  --color-bubble-in-fg: var(--bubble-in-fg);
+  --color-bubble-out: var(--bubble-out);
+  --color-bubble-out-fg: var(--bubble-out-fg);
+  --color-bubble-meta: var(--bubble-meta);
+  --color-bubble-accent: var(--bubble-accent);
+  --color-bubble-quote-bg: var(--bubble-quote-bg);
+  --color-bubble-date-bg: var(--bubble-date-bg);
+}

@@ -22,7 +22,7 @@ import {
   SparklesIcon,
   XIcon,
 } from "lucide-react"
-import { useTranslations } from "next-intl"
+import { useFormatter, useTranslations } from "next-intl"
 import { useEffect, useState } from "react"
 import { toast } from "sonner"
 import { client } from "@/lib/orpc/orpc"
@@ -101,6 +101,7 @@ export function OutreachPanel({
   className?: string
 }) {
   const t = useTranslations("outreach")
+  const format = useFormatter()
   const { state, reload } = useOutreach(workspaceId, contactId ?? null)
   const [mode, setMode] = useState<Mode>("view")
   const [text, setText] = useState("")
@@ -141,10 +142,16 @@ export function OutreachPanel({
   }
 
   const ids = { workspaceId, contactId }
-  const send = (body: string) =>
+  const send = (body: string, when: SendWhen = "now") =>
     run(
-      () => client.outreachAPI.sendOutreachAPI({ ...ids, text: body }),
-      t("toast.queued"),
+      () =>
+        client.outreachAPI.sendOutreachAPI({
+          ...ids,
+          text: body,
+          when: when === "tomorrow" || when === "hour" ? "at" : when,
+          at: sendMomentOf(when),
+        }),
+      when === "now" ? t("toast.queued") : t("toast.scheduled"),
       () => setMode("view"),
     )
   const setStage = (field: StageField | "nextStep", value: string) =>
@@ -242,7 +249,18 @@ export function OutreachPanel({
             <div className="flex items-start gap-2 rounded-lg bg-blue-50 p-2.5 text-blue-900 text-sm dark:bg-blue-950/40 dark:text-blue-100">
               <ClockIcon className="mt-0.5 size-4 shrink-0" />
               <div className="min-w-0 flex-1">
-                <p className="font-medium">{t("waiting")}</p>
+                <p className="font-medium">
+                  {state.sendAt && new Date(state.sendAt) > new Date()
+                    ? t("scheduledFor", {
+                        at: format.dateTime(new Date(state.sendAt), {
+                          day: "numeric",
+                          month: "long",
+                          hour: "2-digit",
+                          minute: "2-digit",
+                        }),
+                      })
+                    : t("waiting")}
+                </p>
                 <p className="mt-1 whitespace-pre-wrap text-xs opacity-80">
                   {state.outbox}
                 </p>
@@ -352,14 +370,21 @@ export function OutreachPanel({
           >
             {mode === "view" && state.draft ? (
               <>
-                <Button
-                  disabled={busy}
-                  onClick={() => send(state.draft as string)}
-                  size="sm"
-                >
-                  <SendIcon />
-                  {t("send")}
-                </Button>
+                <div className="flex">
+                  <Button
+                    className="rounded-e-none"
+                    disabled={busy}
+                    onClick={() => send(state.draft as string)}
+                    size="sm"
+                  >
+                    <SendIcon />
+                    {t("send")}
+                  </Button>
+                  <SendLaterMenu
+                    disabled={busy}
+                    onPick={(when) => send(state.draft as string, when)}
+                  />
+                </div>
                 <Button
                   disabled={busy}
                   onClick={() => {
@@ -376,14 +401,21 @@ export function OutreachPanel({
             ) : null}
             {mode === "edit" ? (
               <>
-                <Button
-                  disabled={busy || !text.trim()}
-                  onClick={() => send(text)}
-                  size="sm"
-                >
-                  <SendIcon />
-                  {t("sendEdited")}
-                </Button>
+                <div className="flex">
+                  <Button
+                    className="rounded-e-none"
+                    disabled={busy || !text.trim()}
+                    onClick={() => send(text)}
+                    size="sm"
+                  >
+                    <SendIcon />
+                    {t("sendEdited")}
+                  </Button>
+                  <SendLaterMenu
+                    disabled={busy || !text.trim()}
+                    onPick={(when) => send(text, when)}
+                  />
+                </div>
                 <Button
                   disabled={busy}
                   onClick={() => setMode("view")}
@@ -455,5 +487,58 @@ export function OutreachPanel({
         </div>
       )}
     </section>
+  )
+}
+
+type SendWhen = "now" | "workHours" | "hour" | "tomorrow"
+
+const HOUR_MS = 60 * 60 * 1000
+const TOMORROW_HOUR = 10
+
+const sendMomentOf = (when: SendWhen): Date | undefined => {
+  if (when === "hour") {
+    return new Date(Date.now() + HOUR_MS)
+  }
+  if (when === "tomorrow") {
+    const at = new Date()
+    at.setDate(at.getDate() + 1)
+    at.setHours(TOMORROW_HOUR, 0, 0, 0)
+    return at
+  }
+  return
+}
+
+/** «Send later» choices next to the send button. */
+function SendLaterMenu(props: {
+  disabled: boolean
+  onPick: (when: SendWhen) => void
+}) {
+  const t = useTranslations("outreach.later")
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger
+        render={
+          <Button
+            aria-label={t("label")}
+            className="rounded-s-none border-s border-s-primary-foreground/20 px-1.5"
+            disabled={props.disabled}
+            size="sm"
+          />
+        }
+      >
+        <ChevronDownIcon />
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="start">
+        <DropdownMenuItem onClick={() => props.onPick("workHours")}>
+          {t("workHours")}
+        </DropdownMenuItem>
+        <DropdownMenuItem onClick={() => props.onPick("hour")}>
+          {t("hour")}
+        </DropdownMenuItem>
+        <DropdownMenuItem onClick={() => props.onPick("tomorrow")}>
+          {t("tomorrow")}
+        </DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
   )
 }

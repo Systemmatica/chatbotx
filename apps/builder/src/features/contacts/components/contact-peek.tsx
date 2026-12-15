@@ -263,7 +263,7 @@ export function ContactPeek({
               conversationId={conversationId}
               fullText
               limit={50}
-              listClassName="max-h-[45vh] rounded-lg border bg-muted/20 p-2"
+              listClassName="max-h-[55vh] border"
               title={t("contactPeek.conversation")}
               workspaceId={workspaceId}
             />

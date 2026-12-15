@@ -22,6 +22,8 @@ import { useTranslations } from "next-intl"
 import { ContactRecentMessages } from "@/features/contacts/components/contact-recent-messages"
 import { isInteractiveClickTarget } from "@/features/contacts/lib/peek-navigation"
 import { InboxIcon } from "@/features/inboxes/components/inbox-icon"
+import { OutreachCardTags } from "@/features/outreach/components/outreach-card-tags"
+import type { OutreachCardTagResource } from "@/features/outreach/schemas"
 import { useTenantSettings } from "@/features/tenant"
 import type { KanbanCardResource } from "../schemas/resource"
 import {
@@ -35,6 +37,8 @@ const NO_CUSTOM_FIELDS = new Map<string, CardCustomField>()
 export type KanbanCardDisplay = {
   properties: readonly KanbanCardProperty[]
   customFieldsById: Map<string, CardCustomField>
+  /** Outreach hints by contact id (drafts, whose turn, silence). */
+  outreachTags?: Record<string, OutreachCardTagResource[]>
 }
 
 const DEFAULT_DISPLAY: KanbanCardDisplay = {
@@ -110,6 +114,7 @@ export function KanbanCardContent({
             customFieldsById={display.customFieldsById}
             properties={display.properties}
           />
+          <OutreachCardTags tags={display.outreachTags?.[card.contactId]} />
         </div>
       </div>
     </div>

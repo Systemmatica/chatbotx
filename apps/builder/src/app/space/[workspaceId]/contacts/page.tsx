@@ -18,6 +18,7 @@ import { listContactsRequest } from "@/features/contacts/schemas/query"
 import { CustomFieldStoreProvider } from "@/features/custom-fields/provider/custom-field-store-context"
 import { FlowStoreProvider } from "@/features/flows/provider/flow-store-context"
 import { InboxStoreProvider } from "@/features/inboxes/provider/inbox-store-context"
+import { ViewSwitch } from "@/features/outreach/components/view-switch"
 import { SequenceStoreProvider } from "@/features/sequences/provider/sequence-store-context"
 import { TagStoreProvider } from "@/features/tags/provider/tag-store-context"
 import { UserStoreProvider } from "@/features/users/provider/user-store-context"
@@ -69,7 +70,10 @@ export default async function ContactsPage(props: {
   return (
     <div className="space-y-4">
       <div className="flex items-center justify-between gap-2">
-        <h4 className="font-bold text-xl">{t("contacts.title")}</h4>
+        <div className="flex items-center gap-3">
+          <h4 className="font-bold text-xl">{t("contacts.title")}</h4>
+          <ViewSwitch active="table" workspaceId={workspaceId} />
+        </div>
         <div className="flex items-center gap-2">
           <Link
             className={buttonVariants({ variant: "outline" })}

@@ -22,9 +22,7 @@ import {
   PlusIcon,
   RadioIcon,
   SlidersHorizontalIcon,
-  SquareKanbanIcon,
   StarIcon,
-  UsersIcon,
   WebhookIcon,
   WorkflowIcon,
   WrenchIcon,
@@ -60,6 +58,7 @@ type SidebarNavItem = {
   url: string
   icon: LucideIcon
   permission: WorkspacePermissionKey
+  alsoActive?: string[]
 }
 
 const SETTINGS_GENERAL_URL_SEGMENT = "/settings/general"
@@ -117,10 +116,16 @@ export function AppSidebar({
       {
         group: "people",
         id: "inbox",
-        title: t("fields.inbox.label"),
+        title: t("outreach.views.chats"),
         url: `/space/${workspaceId}/inbox`,
         icon: MessageCircleMoreIcon,
         permission: PERMISSION_NAV.contacts,
+        // Chats, Kanban, the contacts table and the summary are one place with a switch.
+        alsoActive: [
+          `/space/${workspaceId}/kanban`,
+          `/space/${workspaceId}/contacts`,
+          `/space/${workspaceId}/outreach`,
+        ],
       },
       {
         group: "builder",
@@ -131,27 +136,11 @@ export function AppSidebar({
         permission: PERMISSION_NAV.flows,
       },
       {
-        group: "people",
-        id: "contacts",
-        title: t("fields.contacts.label"),
-        url: `/space/${workspaceId}/contacts`,
-        icon: UsersIcon,
-        permission: PERMISSION_NAV.contacts,
-      },
-      {
         group: "builder",
         id: "lead-magnets",
         title: t("leadMagnets.title"),
         url: `/space/${workspaceId}/lead-magnets`,
         icon: MagnetIcon,
-        permission: PERMISSION_NAV.contacts,
-      },
-      {
-        group: "people",
-        id: "kanban",
-        title: t("kanban.title"),
-        url: `/space/${workspaceId}/kanban`,
-        icon: SquareKanbanIcon,
         permission: PERMISSION_NAV.contacts,
       },
       {
@@ -246,7 +235,7 @@ export function AppSidebar({
           : undefined,
     }))
 
-  const peopleOrder = ["inbox", "contacts", "kanban", "dashboard"]
+  const peopleOrder = ["inbox", "dashboard"]
   const peopleItems = navItems
     .filter((item) => item.group === "people")
     .sort((a, b) => peopleOrder.indexOf(a.id) - peopleOrder.indexOf(b.id))

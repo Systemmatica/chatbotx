@@ -59,6 +59,8 @@ export type ChatState = {
 
   // message reply selection
   replyToMessage: MessageResourceWithRelations | null
+  /** Fragment of `replyToMessage` quoted in the reply (Telegram quote). */
+  replyQuote: string | null
 
   // active facebook post (for comment conversations)
   activePost: PostDetails | null
@@ -131,7 +133,10 @@ export type ChatActions = {
   ) => void
   loadMoreMessages: (workspaceId: string, perPage: number) => Promise<void>
   handleNewMessage: (message: MessageResourceWithRelations) => void
-  setReplyToMessage: (message: MessageResourceWithRelations | null) => void
+  setReplyToMessage: (
+    message: MessageResourceWithRelations | null,
+    quote?: string | null,
+  ) => void
 
   // Post actions
   loadActivePost: (workspaceId: string) => Promise<void>
@@ -215,6 +220,7 @@ export const createChatStore = (initialFilters: ConversationFilters = {}) => {
     isLoadMoreMessage: false,
     hasNextMessagePage: true,
     replyToMessage: null,
+    replyQuote: null,
     activePost: null,
     contactTagsChange: null,
 
@@ -396,6 +402,7 @@ export const createChatStore = (initialFilters: ConversationFilters = {}) => {
           hasNextMessagePage: true,
           isLoadMoreMessage: false,
           replyToMessage: null,
+          replyQuote: null,
           activePost: null,
         })
       }
@@ -492,7 +499,8 @@ export const createChatStore = (initialFilters: ConversationFilters = {}) => {
       }
     },
 
-    setReplyToMessage: (message) => set({ replyToMessage: message }),
+    setReplyToMessage: (message, quote = null) =>
+      set({ replyToMessage: message, replyQuote: message ? quote : null }),
 
     appendMessage: (message: MessageResourceWithRelations) => {
       const { updateConversationViaMessage } = get()

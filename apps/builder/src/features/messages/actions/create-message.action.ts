@@ -24,6 +24,7 @@ import {
   integrationQueue,
 } from "@chatbotx.io/worker-config"
 import { workspaceActionClient } from "@/lib/safe-action"
+import { formattedTextToPlainText } from "../lib/formatted-text"
 import {
   type CreateMessageRequest,
   createMessageRequest,
@@ -106,6 +107,38 @@ export const createMessage = async (props: {
   const repository = await createMessageRepository()
 
   const parentId = parsedInput.replyToMessageId ?? null
+  const isChatReply = parsedInput.replyMode === "message" && !!parentId
+
+  // A chat reply keeps a snapshot of the message it answers, so the bubble
+  // can show the quote without loading that message (it may be far above).
+  let replyContent: Record<string, unknown> | null = null
+  if (isChatReply && parsedInput.replyToMessageCreatedAt) {
+    const parent = await repository.findById({
+      id: parentId,
+      createdAt: new Date(parsedInput.replyToMessageCreatedAt),
+      workspaceId: conversation.workspaceId,
+    })
+    if (parent) {
+      const parentAttrs = (parent.contentAttributes ?? {}) as {
+        format?: string
+      }
+      const parentText = parent.text ?? ""
+      replyContent = {
+        replyTo: {
+          id: parent.id,
+          createdAt: new Date(parent.createdAt).toISOString(),
+          text: (parentAttrs.format === "html"
+            ? formattedTextToPlainText(parentText)
+            : parentText
+          ).slice(0, 300),
+          out: parent.messageType === "outgoing",
+        },
+        ...(parsedInput.replyQuote
+          ? { replyQuote: parsedInput.replyQuote }
+          : {}),
+      }
+    }
+  }
 
   const now = new Date()
   const messageInput = {
@@ -118,11 +151,12 @@ export const createMessage = async (props: {
     contactInboxId: contactInbox.id,
     contentType: "text" as const,
     createdAt: now,
-    type: parsedInput.replyToMessageId
-      ? ("comment" as const)
-      : ("message" as const),
+    type:
+      parsedInput.replyToMessageId && !isChatReply
+        ? ("comment" as const)
+        : ("message" as const),
     parentId,
-    contentAttributes: null,
+    contentAttributes: replyContent,
   }
 
   const attachmentInputs = uploadedFiles.map((file) => ({

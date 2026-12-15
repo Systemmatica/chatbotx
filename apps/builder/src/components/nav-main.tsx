@@ -26,6 +26,8 @@ type NavItem = {
   isActive?: boolean
   /** Active only on this exact path, not on its children. */
   exact?: boolean
+  /** Other paths that also light this item up (views of the same thing). */
+  alsoActive?: string[]
   /** Quick links nested under the item (hidden while the sidebar is collapsed). */
   items?: { title: string; url: string; icon?: LucideIcon }[]
   crossZone?: boolean
@@ -80,8 +82,12 @@ function NavItemContent({
   )
 }
 
+const matchesPath = (pathname: string, url: string) =>
+  pathname === url || pathname.startsWith(`${url}/`)
+
 const isItemActive = (pathname: string, item: NavItem) =>
   item.isActive ||
+  (item.alsoActive ?? []).some((url) => matchesPath(pathname, url)) ||
   (item.exact
     ? pathname === item.url
     : pathname === item.url || pathname.startsWith(`${item.url}/`))

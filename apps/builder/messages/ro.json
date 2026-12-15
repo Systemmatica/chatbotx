@@ -3023,7 +3023,41 @@
     "waTemplateMpmTooManySections": "Un buton multi-produs poate avea cel mult 10 secțiuni. Elimină câteva secțiuni înainte de publicare.",
     "waTemplateMpmTooManyProducts": "Un buton multi-produs poate avea în total cel mult 30 de produse. Elimină câteva produse înainte de publicare.",
     "waTemplateLtoExpirationRequired": "Alege o dată de expirare pentru oferta pe timp limitat înainte de a trimite.",
-    "waTemplateMpmIncompleteProducts": "Fiecare secțiune are nevoie de cel puțin un produs selectat — elimină rândurile goale sau alege un produs."
+    "waTemplateMpmIncompleteProducts": "Fiecare secțiune are nevoie de cel puțin un produs selectat — elimină rândurile goale sau alege un produs.",
+    "tg": {
+      "copied": "Text copied",
+      "forwardedFrom": "Forwarded from {name}",
+      "deleted": "Message deleted",
+      "edited": "edited",
+      "reply": "Reply",
+      "quoteReply": "Reply quoting the selection",
+      "copy": "Copy text",
+      "pending": "Waiting to be sent to Telegram",
+      "read": "Read",
+      "sent": "Sent",
+      "you": "You",
+      "contact": "Contact",
+      "attachment": "Attachment",
+      "file": "File",
+      "sizeMb": "{value} MB",
+      "sizeKb": "{value} KB",
+      "today": "Today",
+      "yesterday": "Yesterday",
+      "notLoaded": "The message is further up, scroll up",
+      "quotingTo": "Reply with a quote",
+      "replyingTo": "Reply to message"
+    },
+    "format": {
+      "b": "Bold",
+      "i": "Italic",
+      "u": "Underline",
+      "s": "Strikethrough",
+      "code": "Monospace",
+      "blockquote": "Quote",
+      "link": "Link",
+      "linkPrompt": "Link URL",
+      "linkText": "link"
+    }
   },
   "instagram": {
     "description": "Această integrare îți permite să creezi boți Instagram.",
@@ -6001,16 +6035,59 @@
       "cancelled": "Sending cancelled",
       "commented": "Comment sent",
       "dismissed": "Draft removed",
-      "failed": "Something went wrong, try again"
+      "failed": "Something went wrong, try again",
+      "scheduled": "Scheduled"
     },
     "views": {
       "label": "View",
       "chats": "Chats",
-      "kanban": "Kanban"
+      "kanban": "Kanban",
+      "table": "Table",
+      "summary": "Summary"
     },
     "nextMessage": "Next message",
     "who": "Who and what",
     "nextStep": "Next step",
-    "openTelegram": "Open in Telegram"
+    "openTelegram": "Open in Telegram",
+    "tags": {
+      "draft": "Draft ready",
+      "draftStale": "Draft outdated",
+      "waiting": "Waiting to send",
+      "scheduled": "Sending {at}",
+      "failed": "Not sent",
+      "meeting": "Meeting",
+      "ourTurn": "Our turn",
+      "ourTurnDays": "Our turn {days} d",
+      "silent": "Silent {days} d",
+      "stepToday": "Step due today",
+      "stepOverdue": "Step overdue",
+      "actionOnly": "Needs action"
+    },
+    "later": {
+      "label": "Send later",
+      "workHours": "During the contact's working hours",
+      "hour": "In an hour",
+      "tomorrow": "Tomorrow at 10:00"
+    },
+    "scheduledFor": "Goes out {at}",
+    "nextDate": "Step date",
+    "summary": {
+      "title": "Outreach summary",
+      "empty": "This workspace has no outreach fields, so there is nothing to summarize.",
+      "byStatus": "Now by status",
+      "byWeek": "By week",
+      "week": "Week of",
+      "contacted": "Contacted first",
+      "replied": "Replied",
+      "agreed": "Agreed",
+      "journal": "Latest sends",
+      "journalEmpty": "Nothing sent yet.",
+      "noName": "No name",
+      "state": {
+        "sent": "Delivered to Telegram",
+        "pending": "Waiting to be sent",
+        "failed": "Not sent"
+      }
+    }
   }
 }

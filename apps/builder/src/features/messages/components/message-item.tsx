@@ -45,6 +45,7 @@ import type { MessageResourceWithRelations } from "../schema/resource"
 import { FormattedMessageText } from "./formatted-message-text"
 import { MessageActions, MessageActionsEditor } from "./message-actions"
 import { MessageBubble } from "./message-bubble"
+import { TgBubble } from "./tg-bubble"
 
 type MessageItemProps = {
   message: MessageResourceWithRelations
@@ -72,6 +73,10 @@ type MessageItemProps = {
   }) => void
   onPostback?: (button: MessageButtonTemplate) => void
   onReply?: (comment: { commentId: string; text: string }) => void
+  /** Telegram-style chat: contact name for quotes, reply and jump handlers. */
+  contactName?: string
+  onReplyMessage?: (quote?: string) => void
+  onJumpTo?: (messageId: string) => void
 }
 
 export const MessageItem = (props: MessageItemProps) => {
@@ -117,6 +122,30 @@ export const MessageItem = (props: MessageItemProps) => {
   const isHidden = attributes?.hidden === true
   const hasAttachments = !!message.attachments?.length
   const storyReply = getStoryReplyEntity(message.contentAttributes)
+  const hasRichTemplate =
+    !!message.contentAttributes &&
+    typeof message.contentAttributes === "object" &&
+    "type" in message.contentAttributes
+
+  // Direct messages in the agent inbox look like Telegram; comments, rich
+  // bot templates, system lines and the guest widget keep the classic look.
+  if (!(guestDisplay || isComment || hasRichTemplate) && variant !== "full") {
+    return (
+      <TgBubble
+        contactName={props.contactName}
+        message={message}
+        onJumpTo={props.onJumpTo}
+        onQuoteReply={
+          props.onReplyMessage
+            ? (quote) => props.onReplyMessage?.(quote)
+            : undefined
+        }
+        onReply={
+          props.onReplyMessage ? () => props.onReplyMessage?.() : undefined
+        }
+      />
+    )
+  }
 
   return (
     <MessageBubble

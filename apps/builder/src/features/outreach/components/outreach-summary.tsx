@@ -2,7 +2,7 @@
 
 import { buttonVariants } from "@chatbotx.io/ui/components/ui/button"
 import { cn } from "@chatbotx.io/ui/lib/utils"
-import { ExternalLinkIcon, SendIcon } from "lucide-react"
+import { CalendarIcon, ExternalLinkIcon, SendIcon } from "lucide-react"
 import { useTranslations } from "next-intl"
 import { toast } from "sonner"
 import { client } from "@/lib/orpc/orpc"
@@ -32,7 +32,10 @@ export function OutreachSummary({
   const t = useTranslations("outreach")
   const { reload } = useOutreach(workspaceId, contactId)
 
-  const setStage = async (field: "status" | "turn", value: string) => {
+  const setStage = async (
+    field: "status" | "turn" | "nextDate",
+    value: string,
+  ) => {
     try {
       await client.outreachAPI.setOutreachStageAPI({
         workspaceId,
@@ -61,6 +64,18 @@ export function OutreachSummary({
           options={state.turnOptions}
           value={state.turn}
         />
+        <label className="inline-flex h-8 items-center gap-1.5 rounded-md border px-2 text-xs">
+          <CalendarIcon className="size-3.5 text-muted-foreground" />
+          <span className="text-muted-foreground">{t("nextDate")}</span>
+          <input
+            aria-label={t("nextDate")}
+            className="bg-transparent text-xs outline-none"
+            defaultValue={state.nextDate ?? ""}
+            key={state.nextDate ?? "none"}
+            onChange={(event) => setStage("nextDate", event.target.value)}
+            type="date"
+          />
+        </label>
         <span className="flex-1" />
         {state.telegramId ? (
           <a

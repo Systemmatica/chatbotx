@@ -1,10 +1,14 @@
 "use client"
 
 import { cn } from "@chatbotx.io/ui/lib/utils"
-import { Loader2Icon, PaperclipIcon } from "lucide-react"
+import { Loader2Icon } from "lucide-react"
 import { useTranslations } from "next-intl"
 import { useCallback, useEffect, useRef, useState } from "react"
-import { RelativeTime } from "@/components/relative-time"
+import {
+  isOtherDay,
+  TgBubble,
+  TgDateSeparator,
+} from "@/features/messages/components/tg-bubble"
 import type { ListMessagesResponse } from "@/features/messages/schema/query"
 import { useVisibleInterval } from "@/hooks/use-visible-interval"
 import { reconcileList } from "@/lib/merge-fresh"
@@ -37,6 +41,7 @@ export function ContactRecentMessages({
   title,
   listClassName,
   fullText = false,
+  contactName,
 }: {
   workspaceId: string
   conversationId: string | null | undefined
@@ -48,6 +53,8 @@ export function ContactRecentMessages({
   listClassName?: string
   /** Show whole messages instead of four lines. */
   fullText?: boolean
+  /** Name shown on quotes of the contact's messages. */
+  contactName?: string
 }) {
   const t = useTranslations()
   const [messages, setMessages] = useState<RecentMessage[] | null>(null)
@@ -123,51 +130,30 @@ export function ContactRecentMessages({
   } else {
     body = (
       <ol
-        className={cn("flex flex-col gap-1.5 overflow-y-auto", listClassName)}
+        className={cn(
+          "flex flex-col gap-1 overflow-y-auto rounded-lg bg-chat-bg p-2",
+          listClassName,
+        )}
         ref={listRef}
       >
-        {messages.map((message) => (
-          <li
-            className={cn(
-              "flex flex-col",
-              message.messageType === "outgoing" && "items-end",
-              message.messageType === "activity" && "items-center",
-            )}
-            key={message.id}
-          >
-            <div
-              className={cn(
-                "max-w-[85%] rounded-lg px-2.5 py-1.5 text-xs",
-                message.messageType === "incoming" && "bg-muted",
-                message.messageType === "outgoing" &&
-                  "bg-primary/10 text-foreground",
-                message.messageType === "activity" &&
-                  "bg-transparent text-muted-foreground italic",
+        {messages.map((message, index) => (
+          <li className="flex flex-col" key={message.id}>
+            {fullText &&
+              isOtherDay(messages[index - 1]?.createdAt, message.createdAt) && (
+                <TgDateSeparator date={message.createdAt} />
               )}
-            >
-              {message.text ? (
-                <p
-                  className={cn(
-                    "whitespace-pre-line break-words",
-                    !fullText && "line-clamp-4",
-                  )}
-                >
-                  {message.text}
-                </p>
-              ) : null}
-              {message.attachments.length > 0 ? (
-                <p className="flex items-center gap-1 text-muted-foreground">
-                  <PaperclipIcon className="size-3" />
-                  {t("contactPeek.attachments", {
-                    count: message.attachments.length,
-                  })}
-                </p>
-              ) : null}
-            </div>
-            <RelativeTime
-              className="px-1 text-[10px] text-muted-foreground"
-              value={message.createdAt}
-            />
+            {message.messageType === "activity" ? (
+              <p className="self-center px-2 text-muted-foreground text-xs italic">
+                {message.text}
+              </p>
+            ) : (
+              <TgBubble
+                clamp={!fullText}
+                contactName={contactName}
+                message={message}
+                size={fullText ? "md" : "sm"}
+              />
+            )}
           </li>
         ))}
       </ol>

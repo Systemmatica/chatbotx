@@ -4,7 +4,11 @@ import { Skeleton } from "@chatbotx.io/ui/components/ui/skeleton"
 import { useTranslations } from "next-intl"
 import { useAction } from "next-safe-action/hooks"
 import { useEffect, useRef, useState } from "react"
-import { type GridComponents, Virtuoso } from "react-virtuoso"
+import {
+  type GridComponents,
+  Virtuoso,
+  type VirtuosoHandle,
+} from "react-virtuoso"
 import { toast } from "sonner"
 import { useWorkspaceId } from "@/hooks/routing"
 import { useChatStore } from "../chat/store/chat-store-provider"
@@ -13,6 +17,7 @@ import { changeMessageAttributesAction } from "./actions/change-message-attribut
 import { deleteMessageAction } from "./actions/delete-message.action"
 import { editMessageAction } from "./actions/edit-message.action"
 import { MessageItem } from "./components/message-item"
+import { isOtherDay, TgDateSeparator } from "./components/tg-bubble"
 import type { MessageResourceWithRelations } from "./schema/resource"
 
 const MESSAGE_LIST_PER_PAGE = 20
@@ -24,6 +29,7 @@ export function MessageList() {
 
   const {
     messages,
+    conversations,
     loadMoreMessages,
     isLoadMoreMessage,
     hasNextMessagePage,
@@ -102,6 +108,43 @@ export function MessageList() {
       },
     },
   )
+
+  const activeContact = conversations.find(
+    (c) => c.id === activeConversationId,
+  )?.contact
+  const contactName =
+    [activeContact?.firstName, activeContact?.lastName]
+      .filter(Boolean)
+      .join(" ") || undefined
+  const virtuosoRef = useRef<VirtuosoHandle>(null)
+
+  // Jump to the message a reply points at and flash it, like Telegram.
+  const jumpTo = (messageId: string) => {
+    const index = messages.findIndex((m) => m.id === messageId)
+    if (index < 0) {
+      toast.info(t("messages.tg.notLoaded"))
+      return
+    }
+    const flash = () => {
+      const element = document.getElementById(`msg-${messageId}`)
+      if (!element) {
+        return false
+      }
+      element.scrollIntoView({ block: "center", behavior: "smooth" })
+      element.animate(
+        [
+          { backgroundColor: "var(--bubble-quote-bg)" },
+          { backgroundColor: "transparent" },
+        ],
+        { duration: 1400 },
+      )
+      return true
+    }
+    if (!flash()) {
+      virtuosoRef.current?.scrollToIndex({ index, align: "center" })
+      setTimeout(flash, 350)
+    }
+  }
 
   const handleReplyComment = (comment: { commentId: string; text: string }) => {
     const message = messages.find((m) => m.sourceId === comment.commentId)
@@ -226,7 +269,7 @@ export function MessageList() {
   }
 
   return (
-    <div className="flex flex-1 flex-col px-3">
+    <div className="flex flex-1 flex-col bg-chat-bg px-3">
       <Virtuoso
         alignToBottom={true}
         components={{
@@ -237,22 +280,34 @@ export function MessageList() {
         firstItemIndex={firstItemIndex}
         followOutput
         initialTopMostItemIndex={{ index: "LAST" }}
-        itemContent={(_, message) => (
-          <MessageItem
-            key={message.id}
-            message={message}
-            onChangeHide={() => handleChangeHideState(message)}
-            onChangeLike={() => handleChangeLikeState(message)}
-            onDelete={() => {
-              handleDeleteComment({
-                id: message.id,
-                createdAt: message.createdAt,
-              })
-            }}
-            onEdit={handleEditMessage}
-            onReply={handleReplyComment}
-          />
-        )}
+        itemContent={(index, message) => {
+          const previous = messages[index - firstItemIndex - 1]
+          return (
+            <>
+              {isOtherDay(previous?.createdAt, message.createdAt) && (
+                <TgDateSeparator date={message.createdAt} />
+              )}
+              <MessageItem
+                contactName={contactName}
+                key={message.id}
+                message={message}
+                onChangeHide={() => handleChangeHideState(message)}
+                onChangeLike={() => handleChangeLikeState(message)}
+                onDelete={() => {
+                  handleDeleteComment({
+                    id: message.id,
+                    createdAt: message.createdAt,
+                  })
+                }}
+                onEdit={handleEditMessage}
+                onJumpTo={jumpTo}
+                onReply={handleReplyComment}
+                onReplyMessage={(quote) => setReplyToMessage(message, quote)}
+              />
+            </>
+          )
+        }}
+        ref={virtuosoRef}
         startReached={loadMoreItems}
       />
     </div>
@@ -280,7 +335,7 @@ const MessageComponentList: GridComponents["List"] = ({
 }) => (
   <div
     {...props}
-    className="virtuoso-item-list flex flex-col gap-1.5 [&>div:first-child]:mt-3"
+    className="virtuoso-item-list flex flex-col gap-1 pb-2 [&>div:first-child]:mt-3"
   >
     {children}
   </div>
