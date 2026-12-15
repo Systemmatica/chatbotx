@@ -60,7 +60,11 @@ jobs:
       # repo, so turbo.json declares no `dependsOn` — see the comment there).
       # Each is single-threaded, so concurrency can fill all 4 vCPUs.
       - name: Type-check
-        run: pnpm turbo run check-types --concurrency=4
+        # builder's tsc outgrew the 4 GB default heap (OOM 15.12.2026): give it
+        # 6 GB and run two at a time so the 7 GB runner still fits.
+        env:
+          NODE_OPTIONS: --max-old-space-size=6144
+        run: pnpm turbo run check-types --concurrency=2
 
   lint:
     name: Lint

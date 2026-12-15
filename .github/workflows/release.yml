@@ -70,7 +70,11 @@ jobs:
       # Same concurrency caps as ci.yml: the default (10) OOM-kills tsc on the
       # 7 GB runner (exit 137, seen 29.09.2026 on integration-webchat).
       - name: Type-check
-        run: pnpm turbo run check-types --concurrency=4
+        # builder's tsc outgrew the 4 GB default heap (OOM 15.12.2026): give it
+        # 6 GB and run two at a time so the 7 GB runner still fits.
+        env:
+          NODE_OPTIONS: --max-old-space-size=6144
+        run: pnpm turbo run check-types --concurrency=2
 
       - name: Test
         run: pnpm turbo run test --concurrency=2
