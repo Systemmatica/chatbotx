@@ -5,7 +5,7 @@ import { AppBreadcrumb } from "@/components/app-breadcrumb"
 import { EditAppointmentCalendarForm } from "@/features/appointment-calendars/components/edit-appointment-calendar-form"
 import { getAppointmentCalendar } from "@/features/appointment-calendars/queries"
 import { listExternalCalendarsForSelect } from "@/features/external-calendars/queries"
-import { FlowStoreProvider } from "@/features/flows/provider/flow-store-context"
+import { LockedEditorGuard } from "@/features/templates/components/locked-editor-guard"
 
 export default async function EditAppointmentCalendarPage({
   params,
@@ -35,7 +35,11 @@ export default async function EditAppointmentCalendarPage({
           { label: calendar.name, href: "" },
         ]}
       />
-      <FlowStoreProvider workspaceId={workspaceId}>
+      <LockedEditorGuard
+        resourceId={id}
+        resourceKind="calendar"
+        workspaceId={workspaceId}
+      >
         <EditAppointmentCalendarForm
           calendar={calendar}
           externalCalendarOptions={externalCalendars.map((connection) => ({
@@ -44,7 +48,7 @@ export default async function EditAppointmentCalendarPage({
           }))}
           workspaceId={workspaceId}
         />
-      </FlowStoreProvider>
+      </LockedEditorGuard>
     </div>
   )
 }

@@ -21,10 +21,7 @@ const collectTokenModules = (dir: string, found: string[] = []): string[] => {
     const path = join(dir, entry)
     if (statSync(path).isDirectory()) {
       collectTokenModules(path, found)
-    } else if (
-      path.endsWith("/api/workspace-token.ts") ||
-      path.endsWith("/api/token-auth.ts")
-    ) {
+    } else if (path.endsWith("/api/public-fork.ts")) {
       found.push(path)
     }
   }
@@ -60,11 +57,11 @@ const exportedBody = (source: string, name: string): string | null => {
   return end === -1 ? rest : rest.slice(0, end)
 }
 
-describe("workspace-token routes", () => {
+describe("fork public routes", () => {
   const modules = collectTokenModules(SRC)
 
   test("are discovered", () => {
-    expect(modules.length).toBeGreaterThan(10)
+    expect(modules.length).toBeGreaterThan(5)
   })
 
   test.each(

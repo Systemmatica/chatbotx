@@ -8,7 +8,7 @@ import {
   type SQL,
   sql,
 } from "../../client"
-import { labelColorForName } from "../../partials/label-color"
+import { labelColorHexForName } from "../../partials/label-color"
 import type { LeadMagnetKind } from "../../partials/lead-magnet"
 import {
   contactsToTagsModel,
@@ -243,7 +243,12 @@ class LeadMagnetRepository {
     const { workspaceId, name, folderId, tx = db } = input
     const [inserted] = await tx
       .insert(tagModel)
-      .values({ workspaceId, name, folderId, color: labelColorForName(name) })
+      .values({
+        workspaceId,
+        name,
+        folderId,
+        color: labelColorHexForName(name),
+      })
       .onConflictDoNothing({
         target: [tagModel.workspaceId, tagModel.name],
         where: isNull(tagModel.deletedAt),

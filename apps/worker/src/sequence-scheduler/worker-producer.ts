@@ -1,18 +1,47 @@
-import { db } from "@chatbotx.io/database/client"
+import { sequenceDispatchRepository } from "@chatbotx.io/database/repositories"
 import { sequenceConnections } from "@chatbotx.io/redis"
 import { SchedulerClient } from "@chatbotx.io/scheduler"
 import {
-  type MessagingProducer,
-  SEQUENCE_SCHEDULER_QUEUE_NAME,
+  getSequenceSchedulerQueue,
+  type SequenceSchedulerJobData,
+  type SequenceSchedulerQueue,
 } from "@chatbotx.io/worker-config"
-import { createProducer } from "@chatbotx.io/worker-config/message-queue/factory"
-import { ensureBootstrapped } from "../lib/bootstrap"
+import {
+  DEFAULT_SCHEDULER_TICK_INTERVAL_MS,
+  env,
+  MAX_SCHEDULER_TICK_INTERVAL_MS,
+  MIN_SCHEDULER_TICK_INTERVAL_MS,
+} from "../env"
 import { logger } from "../lib/logger"
+import { isShutdownRequested, onShutdown, runWorker } from "../lib/shutdown"
 
-const TOTAL_BUCKETS = 256
+import { getAssignedBuckets } from "./buckets"
+
 const CLAIM_LIMIT = 100
 const LOCK_TTL_MS = 30_000
-const TICK_INTERVAL_MS = 500
+
+/**
+ * The only place that decides the poll interval. An explicit `configValue`
+ * (constructor option, used by tests) wins as-is. The env value is clamped
+ * here as well as in the env schema because `SKIP_ENV_CHECK=true` makes
+ * `createEnv` return raw strings with no default or bounds: "0", "abc" or
+ * undefined would reach `setTimeout` and turn every bucket loop into a 1 ms
+ * busy-poll, and so would anything above 2^31-1 ms.
+ */
+export function resolveTickIntervalMs(
+  configValue: number | undefined,
+  envValue: number | string | undefined,
+): number {
+  if (configValue) {
+    return configValue
+  }
+  const candidate = Number(envValue)
+  const isInRange =
+    Number.isInteger(candidate) &&
+    candidate >= MIN_SCHEDULER_TICK_INTERVAL_MS &&
+    candidate <= MAX_SCHEDULER_TICK_INTERVAL_MS
+  return isInRange ? candidate : DEFAULT_SCHEDULER_TICK_INTERVAL_MS
+}
 
 interface SchedulerConfig {
   buckets: number[]
@@ -21,12 +50,23 @@ interface SchedulerConfig {
   tickIntervalMs: number
 }
 
+type DispatchSource = "schedule" | "retry"
+
+type ClaimedDispatch = {
+  dispatchId: string
+  source: DispatchSource
+}
+
 export class SchedulerWorker {
   private readonly config: SchedulerConfig
   private _scheduler: SchedulerClient | null = null
-  private _producer: MessagingProducer | null = null
+  private _queue: SequenceSchedulerQueue | null = null
   private running = false
   private readonly timers = new Map<number, NodeJS.Timeout>()
+  // Ticks still running. stop() waits for them: a tick removes dispatches from
+  // the ZSET before publishing them, so exiting mid-tick loses them until the
+  // hourly reconcile.
+  private readonly runningTicks = new Set<Promise<void>>()
 
   private get scheduler(): SchedulerClient {
     if (!this._scheduler) {
@@ -35,17 +75,22 @@ export class SchedulerWorker {
     return this._scheduler
   }
 
-  private get producer(): MessagingProducer {
-    if (!this._producer) {
-      throw new Error("Producer not initialized. Call start() first.")
+  private get queue(): SequenceSchedulerQueue {
+    if (!this._queue) {
+      throw new Error(
+        "Sequence scheduler queue not initialized. Call start() first.",
+      )
     }
-    return this._producer
+    return this._queue
   }
 
   constructor(config: Partial<SchedulerConfig> = {}) {
     this.config = {
-      buckets: config.buckets || this.getAssignedBuckets(),
-      tickIntervalMs: config.tickIntervalMs || TICK_INTERVAL_MS,
+      buckets: config.buckets || getAssignedBuckets(),
+      tickIntervalMs: resolveTickIntervalMs(
+        config.tickIntervalMs,
+        env.SCHEDULER_TICK_INTERVAL_MS,
+      ),
       claimLimit: config.claimLimit || CLAIM_LIMIT,
       lockTtlMs: config.lockTtlMs || LOCK_TTL_MS,
     }
@@ -78,12 +123,28 @@ export class SchedulerWorker {
 
     const redisClient = await sequenceConnections.useExisting()
     this._scheduler = new SchedulerClient(redisClient)
-    this._producer = await createProducer({
-      topic: SEQUENCE_SCHEDULER_QUEUE_NAME,
-      clientId: "sequence-scheduler",
-    })
+    const queue = await getSequenceSchedulerQueue()
+    if (!queue) {
+      throw new Error("Sequence scheduler queue is unavailable")
+    }
+    // Shutdown may have run stop() while Redis was connecting; it returned
+    // early (not running yet), so ticks started now would never be awaited.
+    if (isShutdownRequested()) {
+      logger.warn(
+        "Shutdown requested during startup; not starting scheduler worker",
+      )
+      return
+    }
+    this._queue = queue
 
     this.running = true
+    logger.info(
+      {
+        tickIntervalMs: this.config.tickIntervalMs,
+        bucketCount: this.config.buckets.length,
+      },
+      "Starting sequence producer bucket polling",
+    )
 
     for (const bucket of this.config.buckets) {
       this.startBucketScheduler(bucket)
@@ -99,16 +160,21 @@ export class SchedulerWorker {
       try {
         await this.processBucket(bucket)
       } catch (error) {
-        logger.error(error, `Error processing bucket ${bucket}`)
+        logger.error({ err: error, bucket }, "Error processing bucket")
       }
 
       if (this.running) {
-        const timer = setTimeout(tick, this.config.tickIntervalMs)
+        const timer = setTimeout(run, this.config.tickIntervalMs)
         this.timers.set(bucket, timer)
       }
     }
 
-    tick()
+    const run = () => {
+      const running = tick().finally(() => this.runningTicks.delete(running))
+      this.runningTicks.add(running)
+    }
+
+    run()
   }
 
   async processBucket(bucket: number) {
@@ -131,92 +197,158 @@ export class SchedulerWorker {
       return
     }
 
-    const claimed: { dispatchId: string; bucket: number }[] = []
-
-    await Promise.all([
-      ...scheduleCandidates.map(async (dispatchId) => {
-        try {
-          await this.scheduler.withLock(
-            bucket,
-            dispatchId,
-            this.config.lockTtlMs / 1000,
-            async () => {
-              await this.scheduler.removeFromSchedule(bucket, dispatchId)
-              claimed.push({
-                dispatchId,
-                bucket,
-              })
-            },
-          )
-        } catch {
-          // Lock not acquired, skip this dispatch
-        }
+    const [scheduledClaims, retryClaims] = await Promise.all([
+      this.claimCandidates({
+        bucket,
+        ids: scheduleCandidates,
+        source: "schedule",
+        remove: (dispatchId) =>
+          this.scheduler.removeFromSchedule(bucket, dispatchId),
       }),
-      ...retryCandidates.map(async (dispatchId) => {
-        try {
-          await this.scheduler.withLock(
-            bucket,
-            dispatchId,
-            this.config.lockTtlMs / 1000,
-            async () => {
-              await this.scheduler.removeFromRetry(bucket, dispatchId)
-              claimed.push({
-                dispatchId,
-                bucket,
-              })
-            },
-          )
-        } catch {
-          // Lock not acquired, skip this dispatch
-        }
+      this.claimCandidates({
+        bucket,
+        ids: retryCandidates,
+        source: "retry",
+        remove: (dispatchId) =>
+          this.scheduler.removeFromRetry(bucket, dispatchId),
       }),
     ])
+    const claimed = [...scheduledClaims, ...retryClaims]
 
-    if (claimed.length > 0) {
-      await this.publishDispatches(claimed)
+    if (claimed.length === 0) {
+      return
+    }
+
+    try {
+      await this.publishDispatches(bucket, claimed)
+    } catch (err) {
+      logger.error(
+        { err, bucket, count: claimed.length },
+        "Failed to publish claimed dispatches; re-inserting for retry on next tick",
+      )
+      await this.reinsertClaimed(bucket, claimed)
+    }
+  }
+
+  private async claimCandidates({
+    bucket,
+    ids,
+    source,
+    remove,
+  }: {
+    bucket: number
+    ids: string[]
+    source: DispatchSource
+    remove: (dispatchId: string) => Promise<void>
+  }): Promise<ClaimedDispatch[]> {
+    const claims = await Promise.all(
+      ids.map(async (dispatchId) => {
+        try {
+          await this.scheduler.withLock(
+            bucket,
+            dispatchId,
+            this.config.lockTtlMs / 1000,
+            () => remove(dispatchId),
+          )
+          return { dispatchId, source }
+        } catch (error) {
+          logger.debug(
+            { err: error, dispatchId, bucket },
+            "Dispatch claim skipped",
+          )
+          return
+        }
+      }),
+    )
+
+    return claims.flatMap((claim) => (claim ? [claim] : []))
+  }
+
+  private async reinsertClaimed(
+    bucket: number,
+    claimed: ClaimedDispatch[],
+  ): Promise<void> {
+    const nowRetryMs = Date.now()
+    const scheduleEntries = claimed
+      .filter((entry) => entry.source === "schedule")
+      .map((entry) => ({
+        bucket,
+        dispatchId: entry.dispatchId,
+        runAtMs: nowRetryMs,
+      }))
+    const retryEntries = claimed.filter((entry) => entry.source === "retry")
+    const reinsertions = [
+      {
+        dispatchIds: scheduleEntries.map((entry) => entry.dispatchId),
+        promise: this.scheduler.batchAddToSchedule(scheduleEntries),
+      },
+      ...retryEntries.map((entry) => ({
+        dispatchIds: [entry.dispatchId],
+        promise: this.scheduler.addToRetry(
+          bucket,
+          entry.dispatchId,
+          nowRetryMs,
+        ),
+      })),
+    ]
+    const results = await Promise.allSettled(
+      reinsertions.map((reinsertion) => reinsertion.promise),
+    )
+    const failed = results.flatMap((result, index) =>
+      result.status === "rejected"
+        ? [{ err: result.reason, dispatchIds: reinsertions[index].dispatchIds }]
+        : [],
+    )
+
+    if (failed.length > 0) {
+      logger.error(
+        {
+          err: failed[0].err,
+          bucket,
+          dispatchIds: failed.flatMap((failure) => failure.dispatchIds),
+        },
+        "Failed to re-insert claimed dispatches after publish failure; these dispatches are lost from scheduling until the hourly reconcile timer recovers them",
+      )
     }
   }
 
   async publishDispatches(
-    dispatches: { dispatchId: string; bucket: number }[],
+    bucket: number,
+    dispatches: Pick<ClaimedDispatch, "dispatchId">[],
   ) {
     const dispatchIds = dispatches.map((dispatch) => dispatch.dispatchId)
-    const pendingDispatches = await db.query.sequenceDispatchModel.findMany({
-      where: {
-        id: { in: dispatchIds },
-        status: "pending",
-      },
-      columns: {
-        id: true,
-        workspaceId: true,
-      },
-    })
+    const pendingDispatches =
+      await sequenceDispatchRepository.listPendingWorkspaceIds({
+        ids: dispatchIds,
+      })
     const workspaceByDispatchId = new Map(
       pendingDispatches.map((dispatch) => [dispatch.id, dispatch.workspaceId]),
     )
 
-    const messages = dispatches.flatMap((dispatch) => {
+    const jobs = dispatches.flatMap((dispatch) => {
       const workspaceId = workspaceByDispatchId.get(dispatch.dispatchId)
       if (!workspaceId) {
         return []
       }
 
+      const data: SequenceSchedulerJobData = {
+        dispatchId: dispatch.dispatchId,
+        claimedAt: Date.now(),
+        bucket,
+        workspaceId,
+      }
       return {
-        key: dispatch.dispatchId,
-        value: JSON.stringify({
-          dispatchId: dispatch.dispatchId,
-          claimedAt: Date.now(),
-          bucket: dispatch.bucket,
-          workspaceId,
-        }),
+        name: dispatch.dispatchId,
+        data,
+        opts: { jobId: `sequence-${dispatch.dispatchId}` },
       }
     })
 
-    if (messages.length === 0) {
+    if (jobs.length === 0) {
       return
     }
 
-    await this.producer.send(messages)
+    await this.queue.addBulk(jobs)
   }
 
   async stop() {
@@ -231,91 +363,23 @@ export class SchedulerWorker {
     }
     this.timers.clear()
 
-    await this.producer.close()
-  }
+    await Promise.allSettled([...this.runningTicks])
 
-  private getAssignedBuckets(): number[] {
-    const bucketRange = process.env.SCHEDULER_BUCKET_RANGE
-
-    if (bucketRange) {
-      if (bucketRange.includes(",")) {
-        return bucketRange.split(",").map(Number)
-      }
-
-      const [start, end] = bucketRange.split("-").map(Number)
-      return Array.from({ length: end - start + 1 }, (_, i) => start + i)
-    }
-
-    return Array.from({ length: TOTAL_BUCKETS }, (_, i) => i)
+    this._queue = null
   }
 }
 
 const scheduler = new SchedulerWorker()
 const shouldAutoStart = process.env.NODE_ENV !== "test" && !process.env.VITEST
 
-let isShuttingDown = false
-
 async function startSchedulerWorker() {
   logger.info("Starting scheduler worker")
 
-  try {
-    await ensureBootstrapped()
-    await scheduler.start()
-    logger.info("Scheduler worker fully operational")
-  } catch (error) {
-    logger.error(error, "Error starting scheduler worker")
-    throw error
-  }
-}
-
-async function stopSchedulerWorker() {
-  logger.info("Stopping scheduler worker")
-
-  try {
-    await scheduler.stop()
-    logger.info("Scheduler worker stopped")
-  } catch (error) {
-    logger.error(error, "Error stopping scheduler worker")
-    throw error
-  }
+  await scheduler.start()
+  logger.info("Scheduler worker fully operational")
 }
 
 if (shouldAutoStart) {
-  startSchedulerWorker().catch((error) => {
-    logger.error(error, "Error starting scheduler worker")
-    process.exitCode = 1
-  })
-}
-
-const handleShutdownSignal = async (signal: "SIGINT" | "SIGTERM") => {
-  if (isShuttingDown) {
-    return
-  }
-  isShuttingDown = true
-
-  logger.info({ signal }, "Shutdown signal received")
-
-  try {
-    await stopSchedulerWorker()
-    process.exit(0)
-  } catch (error) {
-    logger.error(error, "Error during scheduler worker shutdown")
-    process.exit(1)
-  }
-}
-
-if (shouldAutoStart) {
-  process.on("SIGINT", () => {
-    handleShutdownSignal("SIGINT").catch((error) => {
-      logger.error(error, "Unhandled SIGINT shutdown error")
-      process.exit(1)
-    })
-  })
-
-  process.on("SIGTERM", () => {
-    handleShutdownSignal("SIGTERM").catch((error) => {
-      logger.error(error, "Unhandled SIGTERM shutdown error")
-      process.exit(1)
-    })
-  })
+  runWorker("sequence-producer", startSchedulerWorker)
+  onShutdown("sequence-producer", () => scheduler.stop())
 }

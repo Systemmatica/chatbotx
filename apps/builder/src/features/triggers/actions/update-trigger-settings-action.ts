@@ -1,17 +1,16 @@
 "use server"
 
-import { notFoundException } from "@chatbotx.io/business/errors"
-import { db, eq } from "@chatbotx.io/database/client"
-import { triggerModel } from "@chatbotx.io/database/schema"
-import { updateTriggerCache } from "@chatbotx.io/events"
+import { triggerService } from "@chatbotx.io/business"
 import { zodBigintAsString } from "@chatbotx.io/utils"
-import { workspaceActionClient } from "@/lib/safe-action"
-import {
-  type UpdateTriggerSettingsSchema,
-  updateTriggerSettingsSchema,
-} from "../schema/mutation"
+import { z } from "zod"
+import { triggersActionClient } from "@/lib/safe-action"
 
-export const updateTriggerSettingsAction = workspaceActionClient
+const updateTriggerSettingsSchema = z.object({
+  name: z.optional(z.string().trim().min(1).max(255)),
+  active: z.optional(z.boolean()),
+})
+
+export const updateTriggerSettingsAction = triggersActionClient
   .bindArgsSchemas([zodBigintAsString(), zodBigintAsString()])
   .inputSchema(updateTriggerSettingsSchema)
   .action(async (props) => {
@@ -20,39 +19,9 @@ export const updateTriggerSettingsAction = workspaceActionClient
       parsedInput,
     } = props
 
-    return await updateTriggerSettings(
-      {
-        workspaceId,
-        id,
-      },
-      parsedInput,
-    )
+    await triggerService.updateSettings({
+      workspaceId,
+      id,
+      ...parsedInput,
+    })
   })
-
-export const updateTriggerSettings = async (
-  ctx: {
-    workspaceId: string
-    id: string
-  },
-  parsedInput: UpdateTriggerSettingsSchema,
-) => {
-  const trigger = await db.query.triggerModel.findFirst({
-    where: {
-      id: ctx.id,
-      workspaceId: ctx.workspaceId,
-    },
-  })
-
-  if (!trigger) {
-    throw notFoundException("Trigger not found")
-  }
-
-  await db
-    .update(triggerModel)
-    .set(parsedInput)
-    .where(eq(triggerModel.id, trigger.id))
-
-  // The trigger cache answers "does this workspace have an active trigger for
-  // event X", so an activation change must refresh it like any other edit.
-  await updateTriggerCache(ctx.workspaceId)
-}

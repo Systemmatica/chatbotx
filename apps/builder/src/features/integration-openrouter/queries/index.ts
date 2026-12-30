@@ -1,9 +1,11 @@
 import { integrationOpenRouterService } from "@chatbotx.io/business"
-import type { IntegrationOpenrouterResource } from "../schemas/resource"
+import type { IntegrationOpenrouterResource } from "../schema/resource"
 
 export const findIntegrationOpenRouter = async ({
   workspaceId,
 }: {
   workspaceId: string
-}): Promise<IntegrationOpenrouterResource | null> =>
-  (await integrationOpenRouterService.findByWorkspaceId(workspaceId)) ?? null
+}): Promise<IntegrationOpenrouterResource | null> => {
+  const row = await integrationOpenRouterService.findByWorkspaceId(workspaceId)
+  return row ? { id: row.id, autoReply: row.autoReply } : null
+}

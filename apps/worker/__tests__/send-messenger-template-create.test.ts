@@ -8,8 +8,6 @@ const {
   mockRepositoryCreate,
   mockRepositoryUpdateSourceId,
   mockCreateMessageRepository,
-  mockDbInsert,
-  mockDbUpdate,
   mockBroadcast,
   mockEmit,
   mockValidateTemplate,
@@ -17,21 +15,13 @@ const {
   mockContactVariables,
   mockSendFlowStep,
   mockRecordSendFailure,
-  mockDbSet,
+  mockRecordOutboundMessageActivity,
+  mockInvalidateTracking,
+  mockFindAnyActiveFlow,
+  mockEnqueueIntegrationJob,
+  mockFindSendableBroadcast,
+  mockResolveSendAfterBroadcastStop,
 } = vi.hoisted(() => {
-  const insertChain = {
-    values: vi.fn(),
-    returning: vi.fn().mockResolvedValue([]),
-  }
-  insertChain.values.mockReturnValue(insertChain)
-  const mockDbInsert = vi.fn().mockReturnValue(insertChain)
-
-  const mockDbSet = vi.fn()
-  const updateChain = { set: mockDbSet, where: vi.fn() }
-  updateChain.set.mockReturnValue(updateChain)
-  updateChain.where.mockResolvedValue(undefined)
-  const mockDbUpdate = vi.fn().mockReturnValue(updateChain)
-
   const mockRepositoryCreate = vi.fn().mockResolvedValue({
     id: "msg-created",
     contactInboxId: "ci-1",
@@ -57,11 +47,10 @@ const {
     mockRepositoryCreate,
     mockRepositoryUpdateSourceId,
     mockCreateMessageRepository,
-    mockDbInsert,
-    mockDbUpdate,
     mockBroadcast: vi.fn(),
     mockEmit: vi.fn().mockResolvedValue(undefined),
     mockValidateTemplate: vi.fn().mockResolvedValue({
+      inbox: { id: "inbox-1", integrationMessenger: { id: "intg-1" } },
       template: {
         id: "tmpl-1",
         name: "my-template",
@@ -70,13 +59,20 @@ const {
         components: [],
       },
     }),
+    mockEnqueueIntegrationJob: vi.fn().mockResolvedValue(undefined),
     mockReplaceVariables: vi.fn().mockResolvedValue([]),
     mockContactVariables: vi.fn().mockResolvedValue([]),
     mockSendFlowStep: vi
       .fn()
       .mockResolvedValue({ messageIds: ["provider-msg-1"] }),
     mockRecordSendFailure: vi.fn().mockResolvedValue(undefined),
-    mockDbSet,
+    mockRecordOutboundMessageActivity: vi
+      .fn()
+      .mockResolvedValue({ cacheTags: ["contacts:contact-1:contact-inboxes"] }),
+    mockInvalidateTracking: vi.fn().mockResolvedValue(undefined),
+    mockFindAnyActiveFlow: vi.fn().mockResolvedValue(null),
+    mockFindSendableBroadcast: vi.fn().mockResolvedValue({ id: "broadcast-1" }),
+    mockResolveSendAfterBroadcastStop: vi.fn().mockResolvedValue(false),
   }
 })
 
@@ -88,37 +84,76 @@ vi.mock("@chatbotx.io/database/repositories", () => ({
   createMessageRepository: mockCreateMessageRepository,
 }))
 
-vi.mock("@chatbotx.io/database/client", () => ({
-  db: {
-    insert: mockDbInsert,
-    update: mockDbUpdate,
-    transaction: vi
-      .fn()
-      .mockImplementation((fn: (tx: unknown) => unknown) =>
-        fn({ update: mockDbUpdate }),
-      ),
-    query: {
-      flowModel: { findFirst: vi.fn().mockResolvedValue(null) },
-    },
-  },
-  eq: vi.fn((col: unknown, val: unknown) => ({ __eq: [col, val] })),
-}))
-
 vi.mock("@chatbotx.io/database/schema", () => ({
   messageModel: { id: "id", sourceId: "sourceId" },
   contactInboxModel: { id: "id" },
   conversationModel: { id: "id", lastActivityAt: "lastActivityAt" },
 }))
 
+// No template here has a Mini App button, so the Mini App lookup is never
+// reached; mocked only to keep its DB-backed module out of the import.
+vi.mock("@chatbotx.io/business/mini-app", () => ({
+  miniAppService: { findUnscoped: vi.fn() },
+}))
 vi.mock("@chatbotx.io/business", () => ({
-  broadcastToWorkspaceParty: mockBroadcast,
+  recordStoredMessageWebhookEventBestEffort: vi
+    .fn()
+    .mockResolvedValue(undefined),
+  recordMessageWebhookEventBestEffort: vi.fn().mockResolvedValue(undefined),
+  recordMessageWebhookEvent: vi.fn().mockResolvedValue(undefined),
+  publishWorkspaceRealtimeEvent: mockBroadcast,
+  queueWorkspaceRealtimeEvent: mockBroadcast,
+  queueMessageCreatedEvent: (
+    workspaceId: string,
+    data: unknown,
+    conversation: {
+      assignedInboxTeamId?: string | null
+      assignedUserId?: string | null
+      inboxId?: string | null
+    },
+  ) =>
+    mockBroadcast(workspaceId, {
+      eventType: "messageCreated",
+      data,
+      route: {
+        assignedTeamIds: conversation.assignedInboxTeamId
+          ? [conversation.assignedInboxTeamId]
+          : [],
+        assignedUserIds: conversation.assignedUserId
+          ? [conversation.assignedUserId]
+          : [],
+        ...(conversation.inboxId ? { inboxId: conversation.inboxId } : {}),
+      },
+    }),
   contactInboxService: {
-    recordOutboundMessageCreated: vi
-      .fn()
-      .mockResolvedValue({ cacheTags: ["contacts:contact-1:contact-inboxes"] }),
-    recordOutboundMessageSent: vi.fn().mockResolvedValue(undefined),
     recordSendFailure: mockRecordSendFailure,
-    invalidateTracking: vi.fn().mockResolvedValue(undefined),
+    invalidateTracking: mockInvalidateTracking,
+  },
+  conversationService: {
+    recordOutboundMessageActivity: mockRecordOutboundMessageActivity,
+  },
+  messageService: {
+    create: async (...args: unknown[]) =>
+      (await mockCreateMessageRepository()).create(...args),
+    updateSourceId: async (input: {
+      createdAt: Date
+      id: string
+      sourceId: string
+      workspaceId: string
+    }) =>
+      (await mockCreateMessageRepository()).updateSourceId(
+        input.id,
+        input.sourceId,
+        input.workspaceId,
+        input.createdAt,
+      ),
+  },
+  flowService: {
+    findAnyActive: mockFindAnyActiveFlow,
+  },
+  broadcastService: {
+    findSendableBroadcast: mockFindSendableBroadcast,
+    resolveSendAfterBroadcastStop: mockResolveSendAfterBroadcastStop,
   },
 }))
 
@@ -126,8 +161,9 @@ vi.mock("@chatbotx.io/event-bus", () => ({
   emit: mockEmit,
 }))
 
-vi.mock("@chatbotx.io/partysocket-config", () => ({
+vi.mock("@chatbotx.io/realtime-protocol", () => ({
   RealtimeEventType: { messageCreated: "messageCreated" },
+  routeForConversation: vi.fn(),
 }))
 
 vi.mock("@chatbotx.io/sdk", async (importOriginal) => {
@@ -156,8 +192,22 @@ vi.mock("../src/lib/logger", () => ({
   logger: { error: vi.fn(), warn: vi.fn(), info: vi.fn(), debug: vi.fn() },
 }))
 
+// Delivery helpers stubbed with their real contract; this file only checks
+// message creation, so the mark-read forward is a no-op here.
 vi.mock("../src/chat/handlers/send-message", () => ({
+  recordOutgoingWebhookEvent: vi.fn().mockResolvedValue(undefined),
+  isDeliveredDirectMessage: ({ result }: { result: { sentCount: number } }) =>
+    result.sentCount > 0,
+  markConversationReadAfterDelivery: vi.fn().mockResolvedValue(undefined),
   sendFlowStepToChannel: mockSendFlowStep,
+  settleFailedTemplateMessage: vi.fn().mockResolvedValue("removed"),
+}))
+
+vi.mock("@chatbotx.io/worker-config", () => ({
+  IntegrationJobAction: {
+    evaluateTemplateSent: "evaluateTemplateSent",
+  },
+  enqueueIntegrationJob: mockEnqueueIntegrationJob,
 }))
 
 vi.mock("@chatbotx.io/flow-config", async (importOriginal) => {
@@ -179,6 +229,14 @@ vi.mock("@chatbotx.io/flow-config", async (importOriginal) => {
 // ---------------------------------------------------------------------------
 
 import type { ProcessMessengerTemplateParams } from "../src/chat/handlers/send-messenger-template"
+
+const mockRecordTemplateSent = vi.hoisted(() =>
+  vi.fn().mockResolvedValue(undefined),
+)
+
+vi.mock("../src/chat/handlers/record-template-sent", () => ({
+  recordTemplateSent: mockRecordTemplateSent,
+}))
 
 const { processMessengerTemplate, sendMessengerTemplateMessage } = await import(
   "../src/chat/handlers/send-messenger-template"
@@ -251,6 +309,7 @@ describe("processMessengerTemplate", () => {
       updateSourceId: mockRepositoryUpdateSourceId,
     })
     mockValidateTemplate.mockResolvedValue({
+      inbox: { id: "inbox-1", integrationMessenger: { id: "intg-1" } },
       template: {
         id: "tmpl-1",
         name: "my-template",
@@ -263,6 +322,7 @@ describe("processMessengerTemplate", () => {
     mockContactVariables.mockResolvedValue([])
     mockSendFlowStep.mockResolvedValue({ messageIds: ["provider-msg-1"] })
     mockEmit.mockResolvedValue(undefined)
+    mockEnqueueIntegrationJob.mockResolvedValue(undefined)
   })
 
   test("calls repository.create() to insert outbound message", async () => {
@@ -284,18 +344,39 @@ describe("processMessengerTemplate", () => {
     )
   })
 
-  test("does NOT call db.insert directly for message creation", async () => {
+  test("does NOT call db.insert directly for message creation — goes through the message repository", async () => {
     await processMessengerTemplate({
       conversation: fakeConversation,
       contactInbox: fakeContactInbox,
       template: fakeTemplate,
     })
 
-    const messageModelMock = (await import("@chatbotx.io/database/schema"))
-      .messageModel
-    for (const call of mockDbInsert.mock.calls) {
-      expect(call[0]).not.toBe(messageModelMock)
-    }
+    expect(mockRepositoryCreate).toHaveBeenCalledTimes(1)
+  })
+
+  test("a template from another page records why it failed instead of an unknown error", async () => {
+    mockValidateTemplate.mockResolvedValueOnce(null)
+
+    await expect(
+      processMessengerTemplate({
+        conversation: fakeConversation,
+        contactInbox: fakeContactInbox,
+        template: fakeTemplate,
+      }),
+    ).rejects.toMatchObject({ code: "messageTemplateUnavailable" })
+
+    expect(mockEmit).toHaveBeenCalledWith(
+      "message:failed",
+      expect.objectContaining({
+        errorData: expect.objectContaining({
+          code: "messageTemplateUnavailable",
+          message: expect.stringContaining(
+            "is not available on this contact's page or number",
+          ),
+        }),
+      }),
+    )
+    expect(mockRepositoryCreate).not.toHaveBeenCalled()
   })
 
   test("broadcasts realtime event after message created", async () => {
@@ -327,8 +408,17 @@ describe("processMessengerTemplate", () => {
       "ws-1",
       createdAt,
     )
-    expect(mockDbUpdate).toHaveBeenCalledTimes(1)
-    expect(mockDbSet).toHaveBeenCalledWith({ lastActivityAt: createdAt })
+    expect(mockRecordOutboundMessageActivity).toHaveBeenCalledWith({
+      workspaceId: "ws-1",
+      conversationId: "conv-1",
+      contactInboxId: "ci-1",
+      contactId: undefined,
+      at: createdAt,
+      closeHumanReplyWindow: false,
+    })
+    expect(mockInvalidateTracking).toHaveBeenCalledWith({
+      cacheTags: ["contacts:contact-1:contact-inboxes"],
+    })
   })
 
   test("does not rethrow when persisting sourceId fails after a successful send", async () => {
@@ -386,16 +476,71 @@ describe("processMessengerTemplate", () => {
 
     await expect(
       sendMessengerTemplateMessage(broadcastTemplateJobData),
-    ).rejects.toThrow("Messenger template not found")
+    ).rejects.toMatchObject({ code: "messageTemplateUnavailable" })
 
     expect(mockEmit).toHaveBeenCalledWith(
       "message:failed",
       expect.objectContaining({
+        errorData: expect.objectContaining({
+          code: "messageTemplateUnavailable",
+        }),
         context: expect.objectContaining({
           contactInboxId: "ci-1",
           inboxId: "inbox-1",
         }),
       }),
     )
+  })
+})
+
+describe("sendMessengerTemplateMessage — stop/resume guard", () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    mockFindSendableBroadcast.mockResolvedValue({ id: "broadcast-1" })
+    mockResolveSendAfterBroadcastStop.mockResolvedValue(false)
+    mockValidateTemplate.mockResolvedValue({
+      inbox: { id: "inbox-1", integrationMessenger: { id: "intg-1" } },
+      template: {
+        id: "tmpl-1",
+        name: "my-template",
+        language: "en",
+        parameterFormat: "POSITIONAL",
+        components: [],
+      },
+    })
+    mockReplaceVariables.mockResolvedValue([])
+    mockContactVariables.mockResolvedValue([])
+    mockSendFlowStep.mockResolvedValue({ messageIds: ["provider-msg-1"] })
+    mockEmit.mockResolvedValue(undefined)
+    mockEnqueueIntegrationJob.mockResolvedValue(undefined)
+  })
+
+  test("checks findSendableBroadcast before doing anything else", async () => {
+    await sendMessengerTemplateMessage(broadcastTemplateJobData)
+
+    expect(mockFindSendableBroadcast).toHaveBeenCalledWith("broadcast-1")
+  })
+
+  test("skips the send and resets the recipient when the broadcast is no longer sendable", async () => {
+    mockFindSendableBroadcast.mockResolvedValue(null)
+
+    const result = await sendMessengerTemplateMessage(broadcastTemplateJobData)
+
+    expect(result).toBeUndefined()
+    expect(mockValidateTemplate).not.toHaveBeenCalled()
+    expect(mockSendFlowStep).not.toHaveBeenCalled()
+    expect(mockResolveSendAfterBroadcastStop).toHaveBeenCalledWith({
+      broadcastId: "broadcast-1",
+      contactKey: { contactId: "contact-1" },
+    })
+  })
+
+  test("proceeds with the send when the broadcast is still sendable", async () => {
+    mockFindSendableBroadcast.mockResolvedValue({ id: "broadcast-1" })
+
+    await sendMessengerTemplateMessage(broadcastTemplateJobData)
+
+    expect(mockSendFlowStep).toHaveBeenCalledTimes(1)
+    expect(mockResolveSendAfterBroadcastStop).not.toHaveBeenCalled()
   })
 })

@@ -5,6 +5,7 @@ import { afterEach, describe, expect, test, vi } from "vitest"
 const BUILDER_URL = "https://app.example.com"
 const BROKER_URL = "https://broker.example.com"
 const RESELLER_ORIGIN = "https://chat.reseller.com"
+const STATE = "123.nonce"
 
 async function loadWith(envOverrides: Record<string, string | undefined>) {
   vi.resetModules()
@@ -23,22 +24,114 @@ afterEach(() => {
 })
 
 describe("buildFacebookOAuthDialogUrl", () => {
+  test("asks for the WhatsApp Business app screen when reconnecting a coexistence number", async () => {
+    const { buildFacebookOAuthDialogUrl } = await loadWith({
+      NEXT_PUBLIC_BROKER_URL: BROKER_URL,
+    })
+
+    const extrasFor = (connectExisting: boolean) =>
+      JSON.parse(
+        new URL(
+          buildFacebookOAuthDialogUrl({
+            state: STATE,
+            redirectUri: `${BROKER_URL}/integrations/whatsapp/callback`,
+            clientId: "client-1",
+            configId: "config-1",
+            version: "v21.0",
+            connectExisting,
+          }),
+        ).searchParams.get("extras") ?? "{}",
+      )
+
+    // Meta only lists a WhatsApp Business app account behind this feature
+    // type; the default screen shows Cloud API WABAs and nothing else, which
+    // left such a number with nothing to select on reconnect.
+    expect(extrasFor(true).featureType).toBe("whatsapp_business_app_onboarding")
+    expect(extrasFor(false).featureType).toBeUndefined()
+  })
+
+  test("pins every flow to Embedded Signup v4 by default", async () => {
+    const { buildFacebookOAuthDialogUrl, DEFAULT_EMBEDDED_SIGNUP_VERSION } =
+      await loadWith({ NEXT_PUBLIC_BROKER_URL: BROKER_URL })
+
+    const result = new URL(
+      buildFacebookOAuthDialogUrl({
+        state: STATE,
+        redirectUri: `${BROKER_URL}/integrations/whatsapp/callback`,
+        clientId: "client-1",
+        configId: "config-1",
+        version: "v21.0",
+        connectExisting: false,
+      }),
+    )
+    const extras = JSON.parse(result.searchParams.get("extras") ?? "{}")
+
+    expect(DEFAULT_EMBEDDED_SIGNUP_VERSION).toBe("v4")
+    expect(extras.version).toBe("v4")
+    // v4 dropped `marketing_messages_lite` as a feature — it is a Login
+    // Configuration product there — and only v2 needs `sessionInfoVersion`.
+    expect(extras.features).toBeUndefined()
+    expect(extras.sessionInfoVersion).toBeUndefined()
+  })
+
+  test("omits auth_type on a first connect", async () => {
+    const { buildFacebookOAuthDialogUrl } = await loadWith({
+      NEXT_PUBLIC_BROKER_URL: BROKER_URL,
+    })
+
+    const result = new URL(
+      buildFacebookOAuthDialogUrl({
+        state: STATE,
+        redirectUri: `${BROKER_URL}/integrations/whatsapp/callback`,
+        clientId: "client-1",
+        configId: "config-1",
+        version: "v21.0",
+        connectExisting: false,
+      }),
+    )
+
+    expect(result.searchParams.get("auth_type")).toBeNull()
+  })
+
+  test("asks Meta to re-request permissions when the caller is reconnecting", async () => {
+    const { buildFacebookOAuthDialogUrl, FACEBOOK_AUTH_TYPES } = await loadWith(
+      {
+        NEXT_PUBLIC_BROKER_URL: BROKER_URL,
+      },
+    )
+
+    const result = new URL(
+      buildFacebookOAuthDialogUrl({
+        state: STATE,
+        redirectUri: `${BROKER_URL}/integrations/whatsapp/callback`,
+        clientId: "client-1",
+        configId: "config-1",
+        version: "v21.0",
+        connectExisting: false,
+        authType: FACEBOOK_AUTH_TYPES.REREQUEST,
+      }),
+    )
+
+    // Without it Meta returns a code carrying the permissions the account
+    // already granted, so a permission added to the Embedded Signup
+    // configuration is never offered and the reconnect looks like a no-op.
+    expect(result.searchParams.get("auth_type")).toBe("rerequest")
+  })
+
   test("opens the Facebook dialog with the caller-supplied redirect_uri", async () => {
-    const { buildFacebookOAuthDialogUrl, decodeOAuthState } = await loadWith({
+    const { buildFacebookOAuthDialogUrl } = await loadWith({
       NEXT_PUBLIC_BROKER_URL: BROKER_URL,
     })
 
     const redirectUri = `${BROKER_URL}/integrations/whatsapp/callback`
     const result = new URL(
       buildFacebookOAuthDialogUrl({
-        resellerOrigin: RESELLER_ORIGIN,
+        state: STATE,
         redirectUri,
         clientId: "client-1",
         configId: "config-1",
         version: "v21.0",
-        connectExisting: false,
-        transferPhoneNumber: true,
-        locale: "vi",
+        connectExisting: true,
       }),
     )
 
@@ -51,13 +144,10 @@ describe("buildFacebookOAuthDialogUrl", () => {
     // which host it points at (see lib/provider-origin.ts).
     expect(result.searchParams.get("redirect_uri")).toBe(redirectUri)
 
-    const state = decodeOAuthState(result.searchParams.get("state") ?? "")
-    expect(state).toEqual({ referer: RESELLER_ORIGIN, locale: "vi" })
+    expect(result.searchParams.get("state")).toBe(STATE)
 
-    // transferPhoneNumber sends the user to Meta's existing-WABA sharing screen,
-    // which is where a number hosted by another provider is migrated from.
     const extras = JSON.parse(result.searchParams.get("extras") ?? "{}")
-    expect(extras.featureType).toBe("only_waba_sharing")
+    expect(extras.featureType).toBe("whatsapp_business_app_onboarding")
   })
 
   test("passes through a tenant-owned credential's own custom-domain redirect_uri unchanged", async () => {
@@ -68,13 +158,12 @@ describe("buildFacebookOAuthDialogUrl", () => {
     const redirectUri = `${RESELLER_ORIGIN}/integrations/whatsapp/callback`
     const result = new URL(
       buildFacebookOAuthDialogUrl({
-        resellerOrigin: RESELLER_ORIGIN,
+        state: STATE,
         redirectUri,
         clientId: "client-1",
         configId: "config-1",
         version: "v21.0",
         connectExisting: true,
-        transferPhoneNumber: false,
       }),
     )
 
@@ -89,13 +178,12 @@ describe("buildFacebookOAuthDialogUrl", () => {
     const redirectUri = `${BUILDER_URL}/integrations/whatsapp/callback`
     const result = new URL(
       buildFacebookOAuthDialogUrl({
-        resellerOrigin: RESELLER_ORIGIN,
+        state: STATE,
         redirectUri,
         clientId: "client-1",
         configId: "config-1",
         version: "v21.0",
         connectExisting: true,
-        transferPhoneNumber: false,
       }),
     )
 
@@ -103,13 +191,15 @@ describe("buildFacebookOAuthDialogUrl", () => {
   })
 })
 
-describe("encodeOAuthState / decodeOAuthState", () => {
-  test("round-trips referer and locale", async () => {
-    const { encodeOAuthState, decodeOAuthState } = await loadWith({
+describe("decodeOAuthState", () => {
+  test("reads a legacy popup state", async () => {
+    const { decodeOAuthState } = await loadWith({
       NEXT_PUBLIC_BROKER_URL: BROKER_URL,
     })
 
-    const encoded = encodeOAuthState({ referer: RESELLER_ORIGIN, locale: "en" })
+    const encoded = btoa(
+      JSON.stringify({ referer: RESELLER_ORIGIN, locale: "en" }),
+    )
     expect(decodeOAuthState(encoded)).toEqual({
       referer: RESELLER_ORIGIN,
       locale: "en",
@@ -135,18 +225,6 @@ describe("encodeOAuthState / decodeOAuthState", () => {
 })
 
 describe("resolveEmbeddedSignupFeatureType", () => {
-  test("returns WABA sharing when transferring a phone from another provider", async () => {
-    const { resolveEmbeddedSignupFeatureType, EMBEDDED_SIGNUP_FEATURE_TYPES } =
-      await loadWith({ NEXT_PUBLIC_BROKER_URL: BROKER_URL })
-
-    expect(
-      resolveEmbeddedSignupFeatureType({
-        connectExisting: false,
-        transferPhoneNumber: true,
-      }),
-    ).toBe(EMBEDDED_SIGNUP_FEATURE_TYPES.ONLY_WABA_SHARING)
-  })
-
   test("returns the coexist onboarding type when connecting an existing account", async () => {
     const { resolveEmbeddedSignupFeatureType, EMBEDDED_SIGNUP_FEATURE_TYPES } =
       await loadWith({ NEXT_PUBLIC_BROKER_URL: BROKER_URL })
@@ -154,7 +232,6 @@ describe("resolveEmbeddedSignupFeatureType", () => {
     expect(
       resolveEmbeddedSignupFeatureType({
         connectExisting: true,
-        transferPhoneNumber: false,
       }),
     ).toBe(EMBEDDED_SIGNUP_FEATURE_TYPES.WHATSAPP_BUSINESS_APP_ONBOARDING)
   })
@@ -167,21 +244,8 @@ describe("resolveEmbeddedSignupFeatureType", () => {
     expect(
       resolveEmbeddedSignupFeatureType({
         connectExisting: false,
-        transferPhoneNumber: false,
       }),
     ).toBeUndefined()
-  })
-
-  test("lets the transfer intent win when both toggles are set", async () => {
-    const { resolveEmbeddedSignupFeatureType, EMBEDDED_SIGNUP_FEATURE_TYPES } =
-      await loadWith({ NEXT_PUBLIC_BROKER_URL: BROKER_URL })
-
-    expect(
-      resolveEmbeddedSignupFeatureType({
-        connectExisting: true,
-        transferPhoneNumber: true,
-      }),
-    ).toBe(EMBEDDED_SIGNUP_FEATURE_TYPES.ONLY_WABA_SHARING)
   })
 })
 
@@ -194,7 +258,6 @@ describe("isCoexistOnboardingIntent", () => {
     expect(
       isCoexistOnboardingIntent({
         connectExisting: true,
-        transferPhoneNumber: false,
       }),
     ).toBe(true)
   })
@@ -209,36 +272,16 @@ describe("isCoexistOnboardingIntent", () => {
     expect(
       isCoexistOnboardingIntent({
         connectExisting: true,
-        transferPhoneNumber: false,
         manualConnect: true,
       }),
     ).toBe(false)
   })
 
-  test("is false for a transfer, a fresh signup, and an ambiguous both-on form", async () => {
+  test("is false for a fresh signup", async () => {
     const { isCoexistOnboardingIntent } = await loadWith({
       NEXT_PUBLIC_BROKER_URL: BROKER_URL,
     })
 
-    expect(
-      isCoexistOnboardingIntent({
-        connectExisting: false,
-        transferPhoneNumber: true,
-      }),
-    ).toBe(false)
-    expect(
-      isCoexistOnboardingIntent({
-        connectExisting: false,
-        transferPhoneNumber: false,
-      }),
-    ).toBe(false)
-    // Both on resolves to only_waba_sharing, so the server must not run the
-    // coexist eligibility check for it.
-    expect(
-      isCoexistOnboardingIntent({
-        connectExisting: true,
-        transferPhoneNumber: true,
-      }),
-    ).toBe(false)
+    expect(isCoexistOnboardingIntent({ connectExisting: false })).toBe(false)
   })
 })

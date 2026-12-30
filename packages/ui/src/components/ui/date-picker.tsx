@@ -406,7 +406,7 @@ const TimePeriodSelect = React.forwardRef<HTMLButtonElement, PeriodSelectorProps
 
     return (
       <div className="flex h-10 items-center">
-        <Select defaultValue={period} onValueChange={(value) => handleValueChange(value as Period)}>
+        <Select value={period} onValueChange={(value) => handleValueChange(value as Period)}>
           <SelectTrigger
             ref={ref}
             className="focus:bg-accent focus:text-accent-foreground w-[65px]"
@@ -562,7 +562,10 @@ const TimePicker = React.forwardRef<TimePickerRef, TimePickerProps>(
     const hourRef = React.useRef<HTMLInputElement>(null);
     const secondRef = React.useRef<HTMLInputElement>(null);
     const periodRef = React.useRef<HTMLButtonElement>(null);
-    const [period, setPeriod] = React.useState<Period>(date && date.getHours() >= 12 ? 'PM' : 'AM');
+    // The date is the source of truth for the half of the day; local state only
+    // remembers the choice while there is no date to carry it.
+    const [pendingPeriod, setPeriod] = React.useState<Period>('AM');
+    const period: Period = date ? (date.getHours() >= 12 ? 'PM' : 'AM') : pendingPeriod;
 
     useImperativeHandle(
       ref,
@@ -620,14 +623,7 @@ const TimePicker = React.forwardRef<TimePickerRef, TimePickerProps>(
               period={period}
               setPeriod={setPeriod}
               date={date}
-              onDateChange={(date) => {
-                onChange?.(date);
-                if (date && date?.getHours() >= 12) {
-                  setPeriod('PM');
-                } else {
-                  setPeriod('AM');
-                }
-              }}
+              onDateChange={onChange}
               ref={periodRef}
               onLeftFocus={() => secondRef?.current?.focus()}
             />
@@ -699,7 +695,8 @@ const DateTimePicker = React.forwardRef<Partial<DateTimePickerRef>, DateTimePick
     const [month, setMonth] = React.useState<Date>(value ?? defaultPopupValue);
     const buttonRef = useRef<HTMLButtonElement>(null);
     const [displayDate, setDisplayDate] = React.useState<Date | undefined>(value ?? undefined);
-    onMonthChange ||= onChange;
+    // Browsing months only moves the calendar; the value changes when a day
+    // (or a time) is picked. Callers that want month changes pass onMonthChange.
 
     /**
      * Makes sure display date updates when value change on
@@ -748,6 +745,7 @@ const DateTimePicker = React.forwardRef<Partial<DateTimePickerRef>, DateTimePick
       ref,
       () => ({
         ...buttonRef.current,
+        focus: (options?: FocusOptions) => buttonRef.current?.focus(options),
         value: displayDate,
       }),
       [displayDate],
@@ -809,10 +807,12 @@ const DateTimePicker = React.forwardRef<Partial<DateTimePickerRef>, DateTimePick
             month={month}
             onSelect={(newDate) => {
               if (newDate) {
+                // Keep the selected value's time, not the browsed month's.
+                const timeSource = displayDate ?? month;
                 newDate.setHours(
-                  month?.getHours() ?? 0,
-                  month?.getMinutes() ?? 0,
-                  month?.getSeconds() ?? 0,
+                  timeSource?.getHours() ?? 0,
+                  timeSource?.getMinutes() ?? 0,
+                  timeSource?.getSeconds() ?? 0,
                 );
                 onSelect(newDate);
               }
@@ -832,7 +832,8 @@ const DateTimePicker = React.forwardRef<Partial<DateTimePickerRef>, DateTimePick
                     setMonth(value);
                   }
                 }}
-                date={month}
+                // The time applies to the selected day; browsing months must not move it.
+                date={displayDate ?? month}
                 hourCycle={hourCycle}
                 granularity={granularity}
               />

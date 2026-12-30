@@ -21,6 +21,7 @@ import { FlowNodeToolbar } from "../toolbar/node-toolbar"
 import { NextStepHandle } from "./next-step-handle"
 import { allNodesConfig } from "./node-config"
 import { NODE_CARD_WIDTH_CLASS } from "./node-dimensions"
+import { QuickReplySettingsHandles } from "./quick-reply-settings/quick-reply-settings-handles"
 
 type NodeViewerProps = {
   id: string
@@ -33,6 +34,14 @@ export const NodeViewer = memo((props: NodeViewerProps) => {
   const t = useTranslations()
 
   const nodeConfig = allNodesConfig[type]?.(t)
+  // Only nodes with a `chooseChannel` beforeStep carry a channel; `in` narrows
+  // the union that React Flow's `Node<Data>` does not discriminate by `type`.
+  const beforeStep =
+    data.details && "beforeStep" in data.details
+      ? data.details.beforeStep
+      : null
+  const channel =
+    beforeStep && "channel" in beforeStep ? beforeStep.channel : undefined
 
   return data.details && nodeConfig ? (
     <>
@@ -69,6 +78,7 @@ export const NodeViewer = memo((props: NodeViewerProps) => {
             data.details.steps.length > 0 &&
             data.details.steps.map((stepItem) => (
               <DynamicStepViewer
+                channel={channel}
                 data={stepItem}
                 key={stepItem.id}
                 nodeId={id}
@@ -82,6 +92,10 @@ export const NodeViewer = memo((props: NodeViewerProps) => {
             data.details.quickReplies.map((quickReplyItem) => (
               <ButtonStepViewer data={quickReplyItem} key={quickReplyItem.id} />
             ))}
+
+          {"quickReplySettings" in data.details && (
+            <QuickReplySettingsHandles details={data.details} />
+          )}
 
           {shouldShowDefaultContinue(type, data) && (
             <NextStepHandle nodeId={id} />

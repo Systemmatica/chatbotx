@@ -1,27 +1,20 @@
 "use server"
 
-import {
-  connectChannelIntegration,
-  userQuotaService,
-  workspaceService,
-} from "@chatbotx.io/business"
+import { telegramIntegrationService, userService } from "@chatbotx.io/business"
+import { auditService } from "@chatbotx.io/business/audit"
 import { ChatbotXException } from "@chatbotx.io/business/errors"
-import { db, isDatabaseError } from "@chatbotx.io/database/client"
-import { integrationTypes } from "@chatbotx.io/database/partials"
-import { integrationTelegramModel } from "@chatbotx.io/database/schema"
 import type { UserModel } from "@chatbotx.io/database/types"
-import type { TelegramAuthValue } from "@chatbotx.io/integration-telegram"
-import { createId } from "@chatbotx.io/utils"
 import { redirect } from "next/navigation"
-import { isCloud } from "@/env"
+import { resolveConnectOwnerId } from "@/features/channel-connect/lib/resolve-connect-owner"
 import { integrations } from "@/integration"
 import { logger } from "@/lib/log"
 import { buildBrokerCallbackUrl } from "@/lib/oauth-broker"
 import { authActionClient } from "@/lib/safe-action"
+import { resolveRequestTenantId } from "@/lib/tenant/request-tenant"
 import {
   type ConnectTelegramRequest,
   connectTelegramRequest,
-} from "../schemas/request"
+} from "../schema/request"
 
 export const connectTelegramAction = authActionClient
   .inputSchema(connectTelegramRequest)
@@ -34,7 +27,8 @@ export const connectTelegramAction = authActionClient
       ctx: { user: UserModel }
     }) => {
       try {
-        let workspaceId = parsedInput.workspaceId
+        const workspaceId = parsedInput.workspaceId ?? undefined
+        const hostTenantId = await resolveRequestTenantId()
 
         // Validate bot token and fetch bot info from Telegram
         const botData = await integrations.telegram.runAction("connect", {
@@ -42,81 +36,64 @@ export const connectTelegramAction = authActionClient
         })
 
         // Resolve ownerId before the transaction to avoid an extra read inside it
-        let ownerId = ctx.user.id
-        if (workspaceId) {
-          const workspace = await workspaceService.findOrFail({
-            where: { id: workspaceId },
-          })
-          ownerId = workspace.ownerId
-        }
+        const ownerId = await resolveConnectOwnerId({
+          workspaceId,
+          user: ctx.user,
+        })
 
-        if (!workspaceId && isCloud()) {
-          const { blocked, reason } = await userQuotaService.getAccessState(
-            ctx.user.id,
-          )
-          if (blocked) {
-            throw reason === "mac"
-              ? new ChatbotXException(
-                  "Monthly active contact limit reached",
-                  "macLimitReached",
-                  403,
-                )
-              : new ChatbotXException("Trial expired", "trialExpired", 403)
-          }
-        }
-
-        return await db.transaction(async (tx) => {
-          const auth: TelegramAuthValue = {
+        // The bot token is the authorization. Recorded before
+        // `telegramIntegrationService.connect` so a failed connect keeps the
+        // backup; a new workspace has no id yet.
+        await userService.recordConnectionAuthorization({
+          userId: ctx.user.id,
+          provider: "telegram",
+          auth: {
             authType: "secretText",
             secretText: parsedInput.botToken,
-          }
-
-          if (!workspaceId) {
-            const workspace = await workspaceService.create({
-              tx,
-              createdBy: ctx.user.id,
-              data: {
-                name: botData.username,
-                timezone: "UTC",
-                ownerId: ctx.user.id,
-              },
-            })
-            workspaceId = workspace.id
-          }
-
-          await connectChannelIntegration({
-            tx,
-            ownerId,
-            inboxData: {
-              id: createId(),
-              workspaceId: workspaceId as string,
-              name: botData.username,
-              channel: integrationTypes.enum.telegram,
-              sourceId: botData.id,
-            },
-            insertIntegration: async (inboxId) => {
-              await tx.insert(integrationTelegramModel).values({
-                id: createId(),
-                inboxId,
-                workspaceId: workspaceId as string,
-                botId: botData.id,
-                name: botData.username,
-                auth,
-              })
-            },
-          })
-
-          // Register webhook URL with Telegram
-          const webhookUrl = buildBrokerCallbackUrl(
-            `/integrations/telegram/webhook?botId=${botData.id}`,
-          )
-          await integrations.telegram.runAction("registerWebhook", {
-            botToken: parsedInput.botToken,
-            webhookUrl,
-          })
-
-          return { workspaceId }
+          },
+          phase: "credentialsValidated",
+          workspaceId: workspaceId ?? null,
         })
+
+        const result = await telegramIntegrationService.connect({
+          workspaceId,
+          ownerId,
+          createdBy: ctx.user.id,
+          botId: botData.id,
+          botUsername: botData.username,
+          botToken: parsedInput.botToken,
+          hostTenantId,
+          onConnected: async ({ webhookSecretToken }) => {
+            // Register webhook URL with Telegram
+            const webhookUrl = buildBrokerCallbackUrl(
+              `/integrations/telegram/webhook?botId=${botData.id}`,
+            )
+            await integrations.telegram.runAction("registerWebhook", {
+              botToken: parsedInput.botToken,
+              webhookUrl,
+              secretToken: webhookSecretToken,
+            })
+          },
+        })
+
+        if (result.createdWorkspace) {
+          await auditService.record({
+            userId: ctx.user.id,
+            workspaceId: result.workspaceId,
+            action: "create",
+            detail: `created the workspace (#${result.workspaceId})`,
+          })
+        }
+
+        if (result.wasCreated) {
+          await auditService.record({
+            workspaceId: result.workspaceId,
+            action: "connect",
+            detail: `connected a new Telegram channel (#${result.integrationId})`,
+          })
+        }
+
+        return { workspaceId: result.workspaceId }
       } catch (error) {
         if (error instanceof ChatbotXException) {
           if (error.code === "channelDuplicated" && parsedInput.workspaceId) {
@@ -125,9 +102,6 @@ export const connectTelegramAction = authActionClient
             )
           }
           throw error
-        }
-        if (isDatabaseError(error) && error.cause.code === "23505") {
-          throw new ChatbotXException("Bot already connected")
         }
 
         logger.error(error, "Failed to connect Telegram bot")

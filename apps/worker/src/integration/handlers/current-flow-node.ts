@@ -1,4 +1,4 @@
-import { contactActivityService } from "@chatbotx.io/business"
+import { contactEventService } from "@chatbotx.io/business"
 import { contactInboxService } from "@chatbotx.io/business/contact-inbox"
 import type {
   ContactInboxModel,
@@ -47,7 +47,7 @@ export async function recordCurrentFlowNode(props: {
       recorded &&
       (props.isStartNode || contactInbox.currentFlowId !== flowId)
     ) {
-      await contactActivityService.record({
+      await contactEventService.record({
         workspaceId: conversation.workspaceId,
         contactId: conversation.contactId,
         type: "flowStarted",

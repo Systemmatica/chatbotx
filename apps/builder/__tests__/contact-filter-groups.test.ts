@@ -12,7 +12,7 @@ import {
   countContactFilterLeafConditions,
   getContactFilterLeafConditions,
   isContactFilterGroupItem,
-} from "@/features/contact-filter/schemas"
+} from "@/features/contact-filter/schema"
 
 const nameContains = {
   field: "fullName",

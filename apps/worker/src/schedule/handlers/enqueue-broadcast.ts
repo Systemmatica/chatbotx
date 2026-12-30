@@ -1,18 +1,17 @@
-import { db } from "@chatbotx.io/database/client"
-import { ScheduleJobData, scheduleQueue } from "@chatbotx.io/worker-config"
+import { broadcastService } from "@chatbotx.io/business"
+import {
+  broadcastPrepareJobId,
+  ScheduleJobData,
+  scheduleQueue,
+} from "@chatbotx.io/worker-config"
 import { startOfMinute } from "date-fns"
 
 const ENQUEUE_BULK_SIZE = 500
 
 export const enqueueBroadcast = async () => {
   const startTime = startOfMinute(new Date().toString())
-  const broadcasts = await db.query.broadcastModel.findMany({
-    where: {
-      schedulesAt: {
-        lte: startTime,
-      },
-      status: "scheduled",
-    },
+  const broadcasts = await broadcastService.listDueScheduled({
+    dueAt: startTime,
   })
 
   if (broadcasts.length === 0) {
@@ -34,7 +33,7 @@ export const enqueueBroadcast = async () => {
         },
         opts: {
           // Deduplicate fan-out when the scheduler job retries.
-          jobId: `schedule-prepare-broadcast-${broadcast.id}`,
+          jobId: broadcastPrepareJobId(broadcast.id),
           // A deterministic jobId is a Redis dedup key that outlives ANY
           // terminal state, `failed` included. Without these two the first
           // permanent failure turns the key into a tombstone: every later

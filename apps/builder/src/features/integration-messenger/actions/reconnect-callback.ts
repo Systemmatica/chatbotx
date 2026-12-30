@@ -1,14 +1,17 @@
 import {
+  connectionStateService,
   messengerIntegrationService,
-  resolveTenantSettings,
+  publishDestinationService,
+  userService,
 } from "@chatbotx.io/business"
+import { ChatbotXException } from "@chatbotx.io/business/errors"
 import type { MessengerAuthValue } from "@chatbotx.io/integration-messenger"
 import {
   debugToken,
   exchangeCodeForToken,
   getFacebookUser,
   getUserPages,
-  toAppAccessToken,
+  integration as messengerChannelIntegration,
 } from "@chatbotx.io/integration-messenger"
 import {
   ensureMessengerWhitelistedDomain,
@@ -16,8 +19,11 @@ import {
   scopesToPageSubscribeFields,
   subscribePageToAppWebhook,
 } from "@chatbotx.io/integration-messenger/apis/page"
-import { AuthType } from "@chatbotx.io/sdk"
+import { AuthType, toAppAccessToken } from "@chatbotx.io/sdk"
 import { normalizeError } from "universal-error-normalizer"
+import { seedReconnectBranding } from "@/features/channel-connect/lib/branding-follow-ups"
+import { buildFacebookUserAuth } from "@/features/channel-connect/lib/facebook-user-auth"
+import { runReconnectFanOut } from "@/features/channel-connect/lib/reconnect-fan-out"
 import type { ReconnectResult } from "@/lib/channel-reconnect"
 import { lookupIntegrationUserInfo } from "@/lib/integration-user-info"
 import { logger } from "@/lib/log"
@@ -33,9 +39,13 @@ export async function reconnectMessengerHandler(props: {
   credentialConfig: { clientId: string; clientSecret: string; version: string }
   workspaceId: string
   integrationId: string
+  userId: string
   code: string
   callbackUrl: string
 }): Promise<ReconnectResult> {
+  // Rows written after this moment belong to a newer authorization: a delayed
+  // fan-out never overwrites them.
+  const authorizedAt = new Date()
   const integrationMessenger =
     await messengerIntegrationService.findByIdForWorkspace({
       id: props.integrationId,
@@ -104,17 +114,21 @@ export async function reconnectMessengerHandler(props: {
       },
     }
 
-    // DB write before the webhook subscription (matching the connect flow) so
-    // a failed write never leaves the webhook re-bound while the stored auth
-    // still holds the stale token.
-    await messengerIntegrationService.updateAuth({
-      id: integrationMessenger.id,
+    // The user-level token, as the connect route's SSO reuse stores it.
+    await userService.recordConnectionAuthorization({
+      userId: props.userId,
+      provider: "messenger",
+      auth: buildFacebookUserAuth(
+        props.credentialConfig,
+        userToken,
+        props.callbackUrl,
+      ),
+      phase: "reconnectValidated",
       workspaceId: props.workspaceId,
-      auth,
-      name: page.name,
-      ...(userInfo ? { userInfo } : {}),
     })
 
+    // Read before the commit: the granted scopes are stored with the new token,
+    // and they decide which webhook fields the page is re-subscribed to.
     // Re-subscribe the page to exactly the webhook fields its reconnected
     // token's scopes support (a plain reconnect would otherwise re-subscribe
     // with only the base fields and silently drop `leadgen` delivery for any
@@ -135,25 +149,74 @@ export async function reconnectMessengerHandler(props: {
       return
     })
 
+    // DB write before the webhook subscription (matching the connect flow) so
+    // a failed write never leaves the webhook re-bound while the stored auth
+    // still holds the stale token (see `commitReconnect`'s doc for the
+    // transaction rationale).
+    await connectionStateService.commitReconnect({
+      inboxId: integrationMessenger.inboxId,
+      workspaceId: props.workspaceId,
+      auth,
+      writeAuth: async (tx) => {
+        await messengerIntegrationService.updateAuth({
+          id: integrationMessenger.id,
+          workspaceId: props.workspaceId,
+          auth,
+          name: page.name,
+          ...(userInfo ? { userInfo } : {}),
+          // Checked in the write itself: a reconnect started before the Page
+          // was converted must not put a login's token over a pasted one.
+          oauthOnly: true,
+          tx,
+        })
+        await publishDestinationService.captureInboxScopes(
+          {
+            grantedScopes: debug?.scopes ?? null,
+            inboxId: integrationMessenger.inboxId,
+            publisherKey: "facebook",
+            workspaceId: props.workspaceId,
+          },
+          tx,
+        )
+      },
+    })
+
+    const { appUrl } = await seedReconnectBranding({
+      workspaceId: props.workspaceId,
+      integrationId: props.integrationId,
+      channel: "messenger",
+      integrationRow: { ...integrationMessenger, auth },
+      integration: messengerChannelIntegration,
+      integrationType: "messenger",
+      persistBrandingMenu: integrationMessenger.persistentMenus.length
+        ? undefined
+        : (entry) =>
+            messengerIntegrationService.seedPersistentMenu({
+              id: integrationMessenger.id,
+              entry,
+            }),
+      logLabel: "Messenger",
+    })
+
+    // Re-subscribe the page to exactly the webhook fields its reconnected
+    // token's scopes support (see the comment where `debug` is read above).
     await subscribePageToAppWebhook({
       pageId: integrationMessenger.pageId,
       accessToken: pageToken,
       version: props.credentialConfig.version,
       subscribedFields: scopesToPageSubscribeFields(debug?.scopes).join(","),
+      includeMarketingMessages: true,
     })
 
-    const { appUrl } = await resolveTenantSettings({
-      workspaceId: props.workspaceId,
-    })
     await ensureMessengerWhitelistedDomain({
       appUrl,
       ctx: {
         auth,
         platform: {
           appUrl,
-          wsUrl: "",
+          publicRealtimeUrl: "",
           storageUrl: "",
-          getRealtimeAuthHeaders: async () => ({}),
+          publishGuestRealtimeEvent: async () => undefined,
         },
         storagePrefix: "",
       },
@@ -170,8 +233,32 @@ export async function reconnectMessengerHandler(props: {
       )
     })
 
+    // The same Facebook login manages other Pages of this workspace: refresh
+    // their tokens too, so one reconnect fixes every Page of the login.
+    await runReconnectFanOut({
+      authorizedAt,
+      clientId: props.credentialConfig.clientId,
+      facebookUserId: userInfo?.userId,
+      grantedScopes: debug?.scopes ?? null,
+      kinds: ["messenger", "instagramFacebook"],
+      pages: pages.flatMap((userPage) =>
+        userPage.access_token
+          ? [{ accessToken: userPage.access_token, id: userPage.id }]
+          : [],
+      ),
+      selectedIntegrationId: integrationMessenger.id,
+      workspaceId: props.workspaceId,
+    })
+
     return { status: "success" }
   } catch (error) {
+    // The Page was converted to a System User token while this login was open.
+    if (
+      error instanceof ChatbotXException &&
+      error.code === "connectionManualTokenUpdateRequired"
+    ) {
+      return { status: "error", reason: "systemUserPage" }
+    }
     logger.error({ err: error }, "Failed to reconnect Messenger integration")
     return { status: "error", reason: "failed" }
   }

@@ -1,4 +1,7 @@
-import { platformCredentialService } from "@chatbotx.io/business"
+import {
+  hasPlatformStripeWebhook,
+  platformCredentialService,
+} from "@chatbotx.io/business"
 import type {
   CredentialPublicByType,
   CredentialType,
@@ -6,18 +9,24 @@ import type {
 import { isCloud } from "@/env"
 import { getBrokerOrigin } from "@/lib/oauth-broker"
 import {
-  PLACEHOLDER_DOMAIN_ORIGIN,
-  resolveTenantCustomDomainOrigin,
+  buildCredentialWebhookUrl,
+  resolveCredentialDisplayOrigin,
+  resolveCredentialOwnerOrigin,
 } from "@/lib/provider-origin"
 import { GiphySettings } from "./giphy/giphy-settings"
 import { GoogleSettings } from "./google/google-settings"
+import { GoogleAdsSettings } from "./google-ads/google-ads-settings"
 import { InstagramSettings } from "./instagram/instagram-settings"
 import { InstagramFacebookSettings } from "./instagram-facebook/instagram-facebook-settings"
 import { MakeSettings } from "./make/make-settings"
 import { MessengerSettings } from "./messenger/messenger-settings"
 import { CredentialScopeProvider } from "./provider/credential-scope-context"
 import type { CredentialScope } from "./scope"
+import { StripeSettings } from "./stripe/stripe-settings"
+import { ThreadsSettings } from "./threads/threads-settings"
 import { TiktokSettings } from "./tiktok/tiktok-settings"
+import { TiktokAdsSettings } from "./tiktok-ads/tiktok-ads-settings"
+import { TiktokPublishingSettings } from "./tiktok-publishing/tiktok-publishing-settings"
 import { WhatsappSettings } from "./whatsapp/whatsapp-settings"
 import { ZaloSettings } from "./zalo/zalo-settings"
 
@@ -32,6 +41,7 @@ type ManagePlatformCredentialsProps = {
 }
 
 type ResolvedCredential<T extends CredentialType> = {
+  credentialId?: string
   publicConfig: CredentialPublicByType[T] | null
   isInherited: boolean
 }
@@ -50,8 +60,10 @@ async function resolveCard<T extends CredentialType>(
   type: T,
 ): Promise<ResolvedCredential<T>> {
   if (scopedUserId === undefined) {
-    const row = await platformCredentialService.findPlatform({ type })
-    return { publicConfig: row?.publicConfig ?? null, isInherited: false }
+    const publicConfig = await platformCredentialService.findPlatformPublic({
+      type,
+    })
+    return { publicConfig: publicConfig ?? null, isInherited: false }
   }
 
   const resolved = await platformCredentialService.resolvePublicForUser({
@@ -62,6 +74,7 @@ async function resolveCard<T extends CredentialType>(
     return { publicConfig: null, isInherited: true }
   }
   return {
+    credentialId: resolved?.credentialId,
     publicConfig: resolved?.publicConfig ?? null,
     isInherited: false,
   }
@@ -79,21 +92,33 @@ export async function ManagePlatformCredentials({
     messengerResult,
     instagramResult,
     instagramFacebookResult,
+    threadsResult,
     googleResult,
+    googleAdsResult,
     zaloResult,
     giphyResult,
     tiktokResult,
+    tiktokPublishingResult,
+    tiktokAdsResult,
     makeResult,
+    stripeResult,
+    stripeWebhookResult,
   ] = await Promise.allSettled([
     resolveCard(scopedUserId, "whatsapp"),
     resolveCard(scopedUserId, "messenger"),
     resolveCard(scopedUserId, "instagram"),
     resolveCard(scopedUserId, "instagramFacebook"),
+    resolveCard(scopedUserId, "threads"),
     resolveCard(scopedUserId, "google"),
+    resolveCard(scopedUserId, "googleAds"),
     resolveCard(scopedUserId, "zalo"),
     resolveCard(scopedUserId, "giphy"),
     resolveCard(scopedUserId, "tiktok"),
+    resolveCard(scopedUserId, "tiktokPublishing"),
+    resolveCard(scopedUserId, "tiktokAds"),
     resolveCard(scopedUserId, "make"),
+    resolveCard(scopedUserId, "stripe"),
+    hasPlatformStripeWebhook({ userId: scopedUserId }),
   ])
 
   const emptyCard = { publicConfig: null, isInherited: false } as const
@@ -107,66 +132,117 @@ export async function ManagePlatformCredentials({
     instagramFacebookResult.status === "fulfilled"
       ? instagramFacebookResult.value
       : emptyCard
+  const threads =
+    threadsResult.status === "fulfilled" ? threadsResult.value : emptyCard
   const google =
     googleResult.status === "fulfilled" ? googleResult.value : emptyCard
+  const googleAds =
+    googleAdsResult.status === "fulfilled" ? googleAdsResult.value : emptyCard
   const zalo = zaloResult.status === "fulfilled" ? zaloResult.value : emptyCard
   const giphy =
     giphyResult.status === "fulfilled" ? giphyResult.value : emptyCard
   const tiktok =
     tiktokResult.status === "fulfilled" ? tiktokResult.value : emptyCard
+  const tiktokPublishing =
+    tiktokPublishingResult.status === "fulfilled"
+      ? tiktokPublishingResult.value
+      : emptyCard
+  const tiktokAds =
+    tiktokAdsResult.status === "fulfilled" ? tiktokAdsResult.value : emptyCard
   const make = makeResult.status === "fulfilled" ? makeResult.value : emptyCard
+  const stripe =
+    stripeResult.status === "fulfilled" ? stripeResult.value : emptyCard
+  const hasStripeWebhook =
+    stripeWebhookResult.status === "fulfilled" && stripeWebhookResult.value
 
-  // For a tenant-owned credential (their own app), provider-facing URLs must
-  // use the reseller's active custom domain — falling back to a literal
-  // placeholder when they haven't activated one yet, never the broker (that
-  // would silently mislead them into registering a host they don't control).
-  // Inherited credentials always show the broker, since the platform app is
-  // what's actually registered. See `lib/provider-origin.ts`.
-  const tenantOrigin = scopedUserId
-    ? ((await resolveTenantCustomDomainOrigin(scopedUserId)) ??
-      PLACEHOLDER_DOMAIN_ORIGIN)
-    : getBrokerOrigin()
+  // Tenant-owned credentials use the reseller's custom domain. Entitled users
+  // without an active tenant use the broker for callbacks and credential-scoped
+  // webhooks; OAuth callback state already binds the connection to its owner.
   const brokerOrigin = getBrokerOrigin()
-  const callbackOriginFor = (isInherited: boolean) =>
-    isInherited ? brokerOrigin : tenantOrigin
+  const { customDomainOrigin, hasActiveTenant } = scopedUserId
+    ? await resolveCredentialOwnerOrigin(scopedUserId)
+    : { customDomainOrigin: undefined, hasActiveTenant: false }
+  const providerOriginFor = (isInherited: boolean) =>
+    resolveCredentialDisplayOrigin({
+      brokerOrigin,
+      customDomainOrigin,
+      hasActiveTenant,
+      isInherited,
+    })
+  const webhookUrlFor = <T extends CredentialType>(
+    type: T,
+    credential: ResolvedCredential<T>,
+  ) =>
+    buildCredentialWebhookUrl({
+      credentialId: credential.credentialId,
+      hasActiveTenant,
+      origin: providerOriginFor(credential.isInherited),
+      type,
+    })
 
   return (
     <CredentialScopeProvider scope={scope}>
       <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
         <MessengerSettings
-          callbackOrigin={callbackOriginFor(messenger.isInherited)}
+          callbackOrigin={providerOriginFor(messenger.isInherited)}
           isInherited={messenger.isInherited}
           publicConfig={messenger.publicConfig}
+          webhookUrl={webhookUrlFor("messenger", messenger)}
         />
         <InstagramSettings
-          callbackOrigin={callbackOriginFor(instagram.isInherited)}
+          callbackOrigin={providerOriginFor(instagram.isInherited)}
           isInherited={instagram.isInherited}
           publicConfig={instagram.publicConfig}
+          webhookUrl={webhookUrlFor("instagram", instagram)}
         />
         <InstagramFacebookSettings
-          callbackOrigin={callbackOriginFor(instagramFacebook.isInherited)}
+          callbackOrigin={providerOriginFor(instagramFacebook.isInherited)}
           isInherited={instagramFacebook.isInherited}
           publicConfig={instagramFacebook.publicConfig}
+          webhookUrl={webhookUrlFor("instagramFacebook", instagramFacebook)}
+        />
+        <ThreadsSettings
+          callbackOrigin={providerOriginFor(threads.isInherited)}
+          isInherited={threads.isInherited}
+          publicConfig={threads.publicConfig}
         />
         <GoogleSettings
-          callbackOrigin={callbackOriginFor(google.isInherited)}
+          callbackOrigin={providerOriginFor(google.isInherited)}
           isInherited={google.isInherited}
           publicConfig={google.publicConfig}
         />
+        <GoogleAdsSettings
+          callbackOrigin={providerOriginFor(googleAds.isInherited)}
+          isInherited={googleAds.isInherited}
+          publicConfig={googleAds.publicConfig}
+        />
         <WhatsappSettings
-          callbackOrigin={callbackOriginFor(whatsapp.isInherited)}
+          callbackOrigin={providerOriginFor(whatsapp.isInherited)}
           isInherited={whatsapp.isInherited}
           publicConfig={whatsapp.publicConfig}
+          webhookUrl={webhookUrlFor("whatsapp", whatsapp)}
         />
         <ZaloSettings
-          callbackOrigin={callbackOriginFor(zalo.isInherited)}
+          callbackOrigin={providerOriginFor(zalo.isInherited)}
           isInherited={zalo.isInherited}
           publicConfig={zalo.publicConfig}
+          webhookUrl={webhookUrlFor("zalo", zalo)}
         />
         <TiktokSettings
-          callbackOrigin={callbackOriginFor(tiktok.isInherited)}
+          callbackOrigin={providerOriginFor(tiktok.isInherited)}
           isInherited={tiktok.isInherited}
           publicConfig={tiktok.publicConfig}
+          webhookUrl={webhookUrlFor("tiktok", tiktok)}
+        />
+        <TiktokPublishingSettings
+          callbackOrigin={providerOriginFor(tiktokPublishing.isInherited)}
+          isInherited={tiktokPublishing.isInherited}
+          publicConfig={tiktokPublishing.publicConfig}
+        />
+        <TiktokAdsSettings
+          callbackOrigin={providerOriginFor(tiktokAds.isInherited)}
+          isInherited={tiktokAds.isInherited}
+          publicConfig={tiktokAds.publicConfig}
         />
         <GiphySettings
           isConfigured={giphy.publicConfig !== null}
@@ -175,6 +251,12 @@ export async function ManagePlatformCredentials({
         <MakeSettings
           isInherited={make.isInherited}
           publicConfig={make.publicConfig}
+        />
+        <StripeSettings
+          callbackOrigin={providerOriginFor(stripe.isInherited)}
+          hasConnectWebhook={hasStripeWebhook}
+          isInherited={stripe.isInherited}
+          publicConfig={stripe.publicConfig}
         />
       </div>
     </CredentialScopeProvider>

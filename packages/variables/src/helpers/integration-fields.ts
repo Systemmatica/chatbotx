@@ -6,7 +6,10 @@ import {
 } from "@chatbotx.io/business"
 import { normalizeStoredTimezone } from "@chatbotx.io/business/contact-locale"
 import { systemFieldService } from "@chatbotx.io/business/system-field"
-import type { SystemFieldType } from "@chatbotx.io/database/partials"
+import type {
+  ChannelType,
+  SystemFieldType,
+} from "@chatbotx.io/database/partials"
 import { channelTypes } from "@chatbotx.io/database/partials"
 import type {
   ContactInboxModel,
@@ -15,10 +18,8 @@ import type {
 } from "@chatbotx.io/database/types"
 import { signMeLink } from "@chatbotx.io/encryption/link-signature"
 import {
-  fetchInstagramContactProfile,
   getPostDetails as getInstagramPostDetails,
   type InstagramAuthValue,
-  type InstagramContactProfile,
 } from "@chatbotx.io/integration-instagram"
 import {
   getPostDetails as getMessengerPostDetails,
@@ -26,6 +27,11 @@ import {
   type MessengerAuthValue,
 } from "@chatbotx.io/integration-messenger"
 import { withCache } from "@chatbotx.io/redis"
+import type { ContactProfileSnapshot } from "@chatbotx.io/sdk"
+import {
+  getStoredProfileSnapshot,
+  resolveLiveProfileSnapshot,
+} from "../contact-profile-snapshot"
 
 type IntegrationFieldKey = Extract<
   SystemFieldType,
@@ -45,7 +51,6 @@ type IntegrationFieldKey = Extract<
   | "wa_user_name"
 >
 
-const IG_PROFILE_CACHE_TTL = 300
 const FB_CHAT_LINK_CACHE_TTL = 60 * 60
 // Short: page owners edit post captions in place, and a stale caption renders
 // straight into an outgoing message.
@@ -60,35 +65,82 @@ const toStringOrNull = (
   return String(value)
 }
 
-const resolveInstagramContactProfile = (
-  contactInboxId: string,
-  igsid: string,
-  integration: { auth: unknown; id: string },
-): Promise<InstagramContactProfile | null> =>
-  withCache(
-    `ig-contact-profile:${contactInboxId}`,
-    async () => {
-      const auth = integration.auth as InstagramAuthValue
-      const accessToken = auth?.tokens?.accessToken
-      if (!accessToken) {
-        return null
-      }
+type ProfileSnapshotFieldKey = Extract<
+  IntegrationFieldKey,
+  | "ig_user_name"
+  | "ig_followers"
+  | "ig_verified"
+  | "ig_follow_business"
+  | "ig_business_follow_user"
+>
 
-      try {
-        return await fetchInstagramContactProfile({
-          igsid,
-          accessToken,
-          version: auth.metadata?.version,
-        })
-      } catch {
-        return null
-      }
-    },
-    {
-      ttl: IG_PROFILE_CACHE_TTL,
-      tags: [`integration:instagram:${integration.id}`],
-    },
-  )
+type ProfileSnapshotField = {
+  read: (
+    snapshot: ContactProfileSnapshot,
+  ) => boolean | number | string | null | undefined
+  /** Stored value wins and skips the provider call (identity, not a metric). */
+  preferStored?: boolean
+}
+
+/** The only channel whose contact inboxes the `ig_*` fields read; others render nothing. */
+const PROFILE_SNAPSHOT_FIELD_CHANNEL = channelTypes.enum.instagram
+
+/** One entry per system field, so adding a channel's field is one entry. */
+const profileSnapshotFields: Record<
+  ProfileSnapshotFieldKey,
+  ProfileSnapshotField
+> = {
+  ig_user_name: {
+    read: (snapshot) => snapshot.username,
+    preferStored: true,
+  },
+  ig_followers: {
+    read: (snapshot) => snapshot.followerCount,
+  },
+  ig_verified: {
+    read: (snapshot) => snapshot.accountVerified,
+  },
+  ig_follow_business: {
+    read: (snapshot) => snapshot.followsBusiness,
+  },
+  ig_business_follow_user: {
+    read: (snapshot) => snapshot.businessFollowsContact,
+  },
+}
+
+const isProfileSnapshotFieldKey = (
+  key: IntegrationFieldKey,
+): key is ProfileSnapshotFieldKey => key in profileSnapshotFields
+
+const resolveProfileSnapshotField = async (props: {
+  channel: ChannelType
+  contactInbox: ContactInboxModel
+  inbox: InboxWithIntegrations
+  key: ProfileSnapshotFieldKey
+}): Promise<string | null> => {
+  const { channel, contactInbox, inbox, key } = props
+  const field = profileSnapshotFields[key]
+  if (channel !== PROFILE_SNAPSHOT_FIELD_CHANNEL) {
+    return null
+  }
+
+  const stored = getStoredProfileSnapshot(contactInbox)
+  if (field.preferStored && stored) {
+    const storedValue = field.read(stored)
+    if (storedValue != null) {
+      return toStringOrNull(storedValue)
+    }
+  }
+
+  // Live fetch first; on failure fall back to what the contact-inbox columns
+  // captured earlier, so the variable still renders.
+  const live = await resolveLiveProfileSnapshot({
+    contactInbox,
+    workspaceId: inbox.workspaceId,
+  })
+  const snapshot = live ?? stored
+  return snapshot ? toStringOrNull(field.read(snapshot) ?? null) : null
+}
 
 const getCachedPostText = (
   channel: "instagram" | "messenger",
@@ -136,12 +188,24 @@ const getChannelIntegrationId = (
       return inbox.integrationZalo?.id ?? null
     case channelTypes.enum.tiktok:
       return inbox.integrationTiktok?.id ?? null
+    case channelTypes.enum.threads:
+      return inbox.integrationThreads?.id ?? null
     case channelTypes.enum.telegram:
       return inbox.integrationTelegram?.id ?? null
+    case channelTypes.enum.line:
+      return inbox.integrationLine?.id ?? null
+    case channelTypes.enum.zaloPersonal:
+      return inbox.integrationZaloPersonal?.id ?? null
+    case channelTypes.enum.tiktokPersonal:
+      return inbox.integrationTiktokPersonal?.id ?? null
     case channelTypes.enum.webchat:
       return inbox.integrationWebchat?.id ?? null
     case channelTypes.enum.smtp:
       return inbox.integrationSmtp?.id ?? null
+    case channelTypes.enum.voice:
+      return inbox.integrationVoice?.id ?? null
+    case channelTypes.enum.sms:
+      return inbox.integrationSms?.id ?? null
     default:
       return null
   }
@@ -224,6 +288,7 @@ export const getIntegrationField = async (
   let contactInbox = contextContactInbox
   if (contactInbox == null) {
     contactInbox = await contactInboxService.findRecentByContactId({
+      workspaceId: contact.workspaceId,
       contactId: contact.id,
     })
   }
@@ -241,6 +306,15 @@ export const getIntegrationField = async (
   const channel =
     contactInbox.channel as (typeof channelTypes.enum)[keyof typeof channelTypes.enum]
 
+  if (isProfileSnapshotFieldKey(key)) {
+    return await resolveProfileSnapshotField({
+      channel,
+      contactInbox,
+      inbox,
+      key,
+    })
+  }
+
   switch (key) {
     case "page_user_name": {
       switch (channel) {
@@ -254,12 +328,24 @@ export const getIntegrationField = async (
           return inbox.integrationZalo?.name ?? null
         case channelTypes.enum.tiktok:
           return inbox.integrationTiktok?.name ?? null
+        case channelTypes.enum.threads:
+          return inbox.integrationThreads?.name ?? null
         case channelTypes.enum.telegram:
           return inbox.integrationTelegram?.name ?? null
+        case channelTypes.enum.line:
+          return inbox.integrationLine?.name ?? null
+        case channelTypes.enum.zaloPersonal:
+          return inbox.integrationZaloPersonal?.name ?? null
+        case channelTypes.enum.tiktokPersonal:
+          return inbox.integrationTiktokPersonal?.name ?? null
         case channelTypes.enum.webchat:
           return inbox.integrationWebchat?.name ?? null
         case channelTypes.enum.smtp:
           return inbox.integrationSmtp?.name ?? null
+        case channelTypes.enum.voice:
+          return inbox.integrationVoice?.name ?? null
+        case channelTypes.enum.sms:
+          return inbox.integrationSms?.name ?? null
         default:
           return null
       }
@@ -359,36 +445,6 @@ export const getIntegrationField = async (
       return key === "wa_user_id"
         ? (contactInbox.sourceUserId ?? null)
         : (contactInbox.sourceUsername ?? null)
-    }
-
-    case "ig_user_name":
-    case "ig_followers":
-    case "ig_verified":
-    case "ig_follow_business":
-    case "ig_business_follow_user": {
-      if (!inbox.integrationInstagram) {
-        return null
-      }
-      const profile = await resolveInstagramContactProfile(
-        contactInbox.id,
-        contactInbox.sourceId,
-        inbox.integrationInstagram,
-      )
-      if (!profile) {
-        return null
-      }
-      switch (key) {
-        case "ig_user_name":
-          return profile.username
-        case "ig_followers":
-          return toStringOrNull(profile.followersCount)
-        case "ig_follow_business":
-          return toStringOrNull(profile.followsBusiness)
-        case "ig_verified":
-          return toStringOrNull(profile.isVerified)
-        default:
-          return toStringOrNull(profile.businessFollowUser)
-      }
     }
 
     default:

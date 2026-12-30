@@ -1,0 +1,161 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "b842ea20-1be6-4ae9-9b04-58e92c04b451",
+  "prevIds": [
+    "6910e6fe-7167-4fdc-8493-a5c74c8693e9"
+  ],
+  "footprints": [
+    {
+      "statementType": "alter_enum",
+      "statementTarget": [
+        "enum",
+        "public",
+        "ContactOnSmartDelayType"
+      ],
+      "writes": [
+        "s|enum|public.ContactOnSmartDelayType"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "ConnectSession",
+        "targetClaims"
+      ],
+      "writes": [
+        "s|col|public.ConnectSession.targetClaims",
+        "n|col|public.ConnectSession.targetClaims",
+        "e|col|public.ConnectSession.targetClaims"
+      ],
+      "reads": [
+        "n|tbl|public.ConnectSession",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "drop_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "ConnectSession",
+        "claimedTargetIds"
+      ],
+      "writes": [
+        "s|col|public.ConnectSession.claimedTargetIds",
+        "n|col|public.ConnectSession.claimedTargetIds",
+        "e|col|public.ConnectSession.claimedTargetIds"
+      ],
+      "reads": [
+        "n|tbl|public.ConnectSession",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "ContactOnSmartDelay",
+        "ContactOnSmartDelay_quickReplyFollowUp_active_key"
+      ],
+      "writes": [
+        "s|idx|public.ContactOnSmartDelay_quickReplyFollowUp_active_key",
+        "n|idx|public.ContactOnSmartDelay_quickReplyFollowUp_active_key",
+        "e|idx|public.ContactOnSmartDelay_quickReplyFollowUp_active_key",
+        "n|rel|public.ContactOnSmartDelay_quickReplyFollowUp_active_key"
+      ],
+      "reads": [
+        "n|tbl|public.ContactOnSmartDelay",
+        "n|sch|public",
+        "n|col|public.ContactOnSmartDelay.workspaceId",
+        "n|col|public.ContactOnSmartDelay.contactInboxId",
+        "n|col|public.ContactOnSmartDelay.flowId",
+        "n|col|public.ContactOnSmartDelay.nodeId"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "ConnectSession",
+        "name": "targetClaims",
+        "type": "jsonb",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "'{}'",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "ContactOnSmartDelay",
+        "name": "ContactOnSmartDelay_quickReplyFollowUp_active_key",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "workspaceId",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "contactInboxId",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "flowId",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "nodeId",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": true,
+        "where": "\"status\" NOT IN ('completed', 'failed', 'canceled') AND \"type\" = 'quickReplyFollowUp'",
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"ConnectSession\",\"claimedTargetIds\"]"
+    },
+    {
+      "op": "alter",
+      "key": "enums\u0000[\"public\",\"ContactOnSmartDelayType\"]",
+      "set": {
+        "values": [
+          "waitNode",
+          "followUp",
+          "quickReplyFollowUp"
+        ]
+      }
+    }
+  ]
+}

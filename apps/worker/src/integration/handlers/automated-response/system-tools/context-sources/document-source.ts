@@ -1,3 +1,4 @@
+import { conversationEmbeddingService } from "@chatbotx.io/business"
 import {
   aiConversationSourceStatuses,
   aiConversationSourceTypes,
@@ -35,7 +36,7 @@ const SUPPORTED_DOCUMENT_MIME_TYPES_LIST = [
 ] as string[]
 const DEFAULT_TOP_K = 5
 const DOCUMENT_ATTACHMENT_LOOKUP_LIMIT = 50
-const STALE_PROCESSING_THRESHOLD_MS = 5 * 60 * 1000
+
 const PROCESS_SOURCE_JOB_ID_PREFIX = AIJobAction.processConversationSource
 
 const sourceRepo = createConversationSourceRepository()
@@ -76,6 +77,8 @@ async function enqueueConversationSource(
 
   await aiAgentQueue.add(AIJobAction.processConversationSource, payload, {
     jobId: getProcessSourceJobId(source),
+    removeOnComplete: true,
+    removeOnFail: true,
   })
 }
 
@@ -138,7 +141,7 @@ async function resolveDocumentSource(
         .catch((error: unknown) => {
           logger.warn(
             {
-              error: normalizeError(error),
+              err: normalizeError(error),
               workspaceId: input.workspaceId,
               conversationId: input.conversationId,
             },
@@ -148,35 +151,31 @@ async function resolveDocumentSource(
     }
 
     source = newSource
-  } else if (
-    source.status === aiConversationSourceStatuses.enum.error &&
-    source.attachmentId
-  ) {
-    source =
-      (await sourceRepo.update(source.id, {
-        status: aiConversationSourceStatuses.enum.pending,
-        errorMessage: null,
-      })) ?? source
   }
-
   if (!source) {
     return null
   }
-
-  const isStaleProcessing =
-    source.status === aiConversationSourceStatuses.enum.processing &&
-    Date.now() - source.updatedAt.getTime() > STALE_PROCESSING_THRESHOLD_MS
-
   if (
-    source.status === aiConversationSourceStatuses.enum.pending ||
-    source.status === aiConversationSourceStatuses.enum.error ||
-    isStaleProcessing
+    source.conversationId !== input.conversationId ||
+    source.workspaceId !== input.workspaceId
   ) {
-    enqueueConversationSource(source).catch((error: unknown) => {
+    return null
+  }
+  const latestSource = await conversationEmbeddingService
+    .prepare(source)
+    .catch(() => {
+      logger.warn(
+        { sourceId: source.id },
+        "Could not resume conversation source",
+      )
+      return source
+    })
+  if (latestSource.status === "pending") {
+    enqueueConversationSource(latestSource).catch((error: unknown) => {
       const normalizedError = normalizeError(error)
       logger.error(
         {
-          error: normalizedError,
+          err: normalizedError,
           sourceId: source.id,
           workspaceId: input.workspaceId,
           conversationId: input.conversationId,
@@ -187,7 +186,7 @@ async function resolveDocumentSource(
   }
 
   return {
-    source,
+    source: latestSource,
     attachment: selectedAttachment,
   }
 }
@@ -199,7 +198,9 @@ async function retrieveDocumentChunks(
   const topK = input.topK ?? DEFAULT_TOP_K
 
   if (
-    resolvedSource.source.status !== aiConversationSourceStatuses.enum.success
+    resolvedSource.source.status === "pending" ||
+    (!resolvedSource.source.embeddingModelKey &&
+      resolvedSource.source.status !== "success")
   ) {
     return []
   }
@@ -207,6 +208,7 @@ async function retrieveDocumentChunks(
   if (!input.query.trim()) {
     const rows = await embeddingRepo.findManyBySource({
       sourceId: resolvedSource.source.id,
+      workspaceId: resolvedSource.source.workspaceId,
       limit: topK,
     })
 
@@ -218,21 +220,26 @@ async function retrieveDocumentChunks(
     }))
   }
 
-  const embeddingModel = await resolveEmbeddingModel(
+  const resolvedModel = await resolveEmbeddingModel(
     resolvedSource.source.workspaceId,
   )
 
   const { embedding } = await embed({
-    model: embeddingModel,
+    model: resolvedModel.model,
     value: input.query,
+    providerOptions: {
+      google: { outputDimensionality: 1536 },
+    },
   })
 
   const queryEmbeddingVector = `[${embedding.join(",")}]`
 
   const rows = await embeddingRepo.vectorSearch({
     sourceId: resolvedSource.source.id,
+    workspaceId: resolvedSource.source.workspaceId,
     queryVector: queryEmbeddingVector,
     topK,
+    modelKey: resolvedModel.modelKey,
   })
 
   return rows.map((row) => ({

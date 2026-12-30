@@ -17,11 +17,6 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@chatbotx.io/ui/components/ui/dropdown-menu"
-import {
-  Tooltip,
-  TooltipContent,
-  TooltipTrigger,
-} from "@chatbotx.io/ui/components/ui/tooltip"
 import { useDataTable } from "@chatbotx.io/ui/hooks/use-data-table"
 import type { DataTableRowAction } from "@chatbotx.io/ui/types/data-table"
 import type { ColumnDef } from "@tanstack/react-table"
@@ -32,7 +27,7 @@ import { use, useMemo, useState } from "react"
 import type {
   ListFacebookLeadAdItem,
   ListFacebookLeadAdsResponse,
-} from "../schemas/query"
+} from "../schema/query"
 import { DeleteFacebookLeadAdAutomationsDialog } from "./delete-facebook-lead-ad-automations"
 import { FacebookLeadAdsTableToolbarActions } from "./facebook-lead-ads-table-toolbar-actions"
 
@@ -92,9 +87,7 @@ export function FacebookLeadAdsTable({
           <button
             className="inline-block max-w-[240px] cursor-pointer truncate text-start hover:underline"
             onClick={() =>
-              router.push(
-                `/space/${workspaceId}/fb-lead-ads/${row.original.id}`,
-              )
+              router.push(`/space/${workspaceId}/ads/leads/${row.original.id}`)
             }
             type="button"
           >
@@ -124,34 +117,6 @@ export function FacebookLeadAdsTable({
         enableSorting: false,
       },
       {
-        id: "flow",
-        accessorKey: "flowId",
-        header: ({ column }) => (
-          <DataTableColumnHeader
-            className="w-full justify-center"
-            column={column}
-            title={t("fields.flow.label")}
-          />
-        ),
-        cell: ({ row }) => (
-          <div className="flex justify-center">
-            <Tooltip>
-              <TooltipTrigger
-                render={
-                  <div className="inline-block max-w-[200px] truncate">
-                    {row.original.flow?.name ?? "—"}
-                  </div>
-                }
-              />
-              <TooltipContent>
-                <p>{row.original.flow?.name ?? "—"}</p>
-              </TooltipContent>
-            </Tooltip>
-          </div>
-        ),
-        enableSorting: false,
-      },
-      {
         id: "actions",
         size: 10,
         header: ({ column }) => (
@@ -171,7 +136,7 @@ export function FacebookLeadAdsTable({
               <DropdownMenuItem
                 onClick={() =>
                   router.push(
-                    `/space/${workspaceId}/fb-lead-ads/${row.original.id}`,
+                    `/space/${workspaceId}/ads/leads/${row.original.id}`,
                   )
                 }
               >

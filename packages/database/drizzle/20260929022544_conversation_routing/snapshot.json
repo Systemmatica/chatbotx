@@ -1,0 +1,441 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "b642f510-2516-4ea1-938a-8596250e49b4",
+  "prevIds": [
+    "16fb8ce9-6cc8-4bf5-bf33-cf633e68e061"
+  ],
+  "footprints": [
+    {
+      "statementType": "create_enum",
+      "statementTarget": [
+        "enum",
+        "public",
+        "threadControlEvent"
+      ],
+      "writes": [
+        "s|enum|public.threadControlEvent",
+        "n|enum|public.threadControlEvent",
+        "e|enum|public.threadControlEvent",
+        "n|type|public.threadControlEvent"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "create_enum",
+      "statementTarget": [
+        "enum",
+        "public",
+        "threadControlState"
+      ],
+      "writes": [
+        "s|enum|public.threadControlState",
+        "n|enum|public.threadControlState",
+        "e|enum|public.threadControlState",
+        "n|type|public.threadControlState"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "drop_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "ContactInbox",
+        "ContactInbox_inboxId_sourceParentUserId_key"
+      ],
+      "writes": [
+        "s|idx|public.ContactInbox_inboxId_sourceParentUserId_key",
+        "n|idx|public.ContactInbox_inboxId_sourceParentUserId_key",
+        "e|idx|public.ContactInbox_inboxId_sourceParentUserId_key",
+        "n|rel|public.ContactInbox_inboxId_sourceParentUserId_key"
+      ],
+      "reads": [
+        "e|tbl|public.ContactInbox",
+        "n|sch|public",
+        "e|col|public.ContactInbox.inboxId",
+        "e|col|public.ContactInbox.sourceParentUserId"
+      ],
+      "sharedWrites": []
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "ContactInbox",
+        "threadControlState"
+      ],
+      "writes": [
+        "s|col|public.ContactInbox.threadControlState",
+        "n|col|public.ContactInbox.threadControlState",
+        "e|col|public.ContactInbox.threadControlState"
+      ],
+      "reads": [
+        "n|tbl|public.ContactInbox",
+        "n|sch|public",
+        "n|enum|public.threadControlState"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "ContactInbox",
+        "threadOwnerRole"
+      ],
+      "writes": [
+        "s|col|public.ContactInbox.threadOwnerRole",
+        "n|col|public.ContactInbox.threadOwnerRole",
+        "e|col|public.ContactInbox.threadOwnerRole"
+      ],
+      "reads": [
+        "n|tbl|public.ContactInbox",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "ContactInbox",
+        "threadControlUpdatedAt"
+      ],
+      "writes": [
+        "s|col|public.ContactInbox.threadControlUpdatedAt",
+        "n|col|public.ContactInbox.threadControlUpdatedAt",
+        "e|col|public.ContactInbox.threadControlUpdatedAt"
+      ],
+      "reads": [
+        "n|tbl|public.ContactInbox",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "ContactInbox",
+        "threadControlLastEvent"
+      ],
+      "writes": [
+        "s|col|public.ContactInbox.threadControlLastEvent",
+        "n|col|public.ContactInbox.threadControlLastEvent",
+        "e|col|public.ContactInbox.threadControlLastEvent"
+      ],
+      "reads": [
+        "n|tbl|public.ContactInbox",
+        "n|sch|public",
+        "n|enum|public.threadControlEvent"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "Inbox",
+        "threadControlSeenAt"
+      ],
+      "writes": [
+        "s|col|public.Inbox.threadControlSeenAt",
+        "n|col|public.Inbox.threadControlSeenAt",
+        "e|col|public.Inbox.threadControlSeenAt"
+      ],
+      "reads": [
+        "n|tbl|public.Inbox",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "IntegrationWhatsapp",
+        "handoverResumeFlowId"
+      ],
+      "writes": [
+        "s|col|public.IntegrationWhatsapp.handoverResumeFlowId",
+        "n|col|public.IntegrationWhatsapp.handoverResumeFlowId",
+        "e|col|public.IntegrationWhatsapp.handoverResumeFlowId"
+      ],
+      "reads": [
+        "n|tbl|public.IntegrationWhatsapp",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "drop_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "ContactInbox",
+        "sourceParentUserId"
+      ],
+      "writes": [
+        "s|col|public.ContactInbox.sourceParentUserId",
+        "n|col|public.ContactInbox.sourceParentUserId",
+        "e|col|public.ContactInbox.sourceParentUserId"
+      ],
+      "reads": [
+        "n|tbl|public.ContactInbox",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "drop_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "ContactInbox",
+        "sourceIdentityHistory"
+      ],
+      "writes": [
+        "s|col|public.ContactInbox.sourceIdentityHistory",
+        "n|col|public.ContactInbox.sourceIdentityHistory",
+        "e|col|public.ContactInbox.sourceIdentityHistory"
+      ],
+      "reads": [
+        "n|tbl|public.ContactInbox",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "IntegrationWhatsapp",
+        "IntegrationWhatsapp_handoverResumeFlowId_idx"
+      ],
+      "writes": [
+        "s|idx|public.IntegrationWhatsapp_handoverResumeFlowId_idx",
+        "n|idx|public.IntegrationWhatsapp_handoverResumeFlowId_idx",
+        "e|idx|public.IntegrationWhatsapp_handoverResumeFlowId_idx",
+        "n|rel|public.IntegrationWhatsapp_handoverResumeFlowId_idx"
+      ],
+      "reads": [
+        "n|tbl|public.IntegrationWhatsapp",
+        "n|sch|public",
+        "n|col|public.IntegrationWhatsapp.handoverResumeFlowId"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "IntegrationWhatsapp"
+      ],
+      "writes": [
+        "s|fk|public.IntegrationWhatsapp.IntegrationWhatsapp_handoverResumeFlowId_Flow_id_fkey",
+        "n|fk|public.IntegrationWhatsapp.IntegrationWhatsapp_handoverResumeFlowId_Flow_id_fkey",
+        "e|fk|public.IntegrationWhatsapp.IntegrationWhatsapp_handoverResumeFlowId_Flow_id_fkey",
+        "n|con|public.IntegrationWhatsapp.IntegrationWhatsapp_handoverResumeFlowId_Flow_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.IntegrationWhatsapp",
+        "n|sch|public",
+        "n|tbl|public.Flow",
+        "n|sch|public",
+        "n|col|public.IntegrationWhatsapp.handoverResumeFlowId",
+        "n|col|public.Flow.id",
+        "e|uniqueness|public.Flow.id"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "name": "threadControlEvent",
+        "values": [
+          "inboundReceived",
+          "standbyReceived",
+          "controlPassed",
+          "controlTaken",
+          "taken",
+          "released",
+          "passed",
+          "serviceSent",
+          "serviceRejected"
+        ],
+        "entityType": "enums"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "name": "threadControlState",
+        "values": [
+          "owned",
+          "standby",
+          "idle"
+        ],
+        "entityType": "enums"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "ContactInbox",
+        "name": "threadControlState",
+        "type": "threadControlState",
+        "typeSchema": "public",
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "ContactInbox",
+        "name": "threadOwnerRole",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "ContactInbox",
+        "name": "threadControlUpdatedAt",
+        "type": "timestamp(6) with time zone",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "ContactInbox",
+        "name": "threadControlLastEvent",
+        "type": "threadControlEvent",
+        "typeSchema": "public",
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "Inbox",
+        "name": "threadControlSeenAt",
+        "type": "timestamp(6) with time zone",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "IntegrationWhatsapp",
+        "name": "handoverResumeFlowId",
+        "type": "bigint",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "IntegrationWhatsapp",
+        "name": "IntegrationWhatsapp_handoverResumeFlowId_idx",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "handoverResumeFlowId",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "IntegrationWhatsapp",
+        "name": "IntegrationWhatsapp_handoverResumeFlowId_Flow_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "handoverResumeFlowId"
+        ],
+        "schemaTo": "public",
+        "tableTo": "Flow",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "CASCADE",
+        "onDelete": "SET NULL",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"ContactInbox\",\"sourceParentUserId\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"ContactInbox\",\"sourceIdentityHistory\"]"
+    },
+    {
+      "op": "drop",
+      "key": "indexes\u0000[\"public\",\"ContactInbox_inboxId_sourceParentUserId_key\"]"
+    }
+  ]
+}

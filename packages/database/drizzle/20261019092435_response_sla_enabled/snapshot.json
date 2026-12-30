@@ -1,0 +1,47 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "ef97037c-2791-40cb-ba1c-00e48e51652a",
+  "prevIds": [
+    "11ccdc98-6d89-482c-941c-bfb98dced380"
+  ],
+  "footprints": [
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "ResponseSlaPolicy",
+        "enabled"
+      ],
+      "writes": [
+        "s|col|public.ResponseSlaPolicy.enabled",
+        "n|col|public.ResponseSlaPolicy.enabled",
+        "e|col|public.ResponseSlaPolicy.enabled"
+      ],
+      "reads": [
+        "n|tbl|public.ResponseSlaPolicy",
+        "n|sch|public"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "ResponseSlaPolicy",
+        "name": "enabled",
+        "type": "boolean",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "true",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    }
+  ]
+}

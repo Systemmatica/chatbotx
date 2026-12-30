@@ -1,6 +1,9 @@
 "use client"
 
-import { aiGenerateTextSchema } from "@chatbotx.io/flow-config"
+import {
+  aiGenerateTextSchema,
+  MUSE_MAX_TEMPERATURE,
+} from "@chatbotx.io/flow-config"
 import { InputNumberField } from "@chatbotx.io/ui/components/form/input-number-field"
 import { SwitchField } from "@chatbotx.io/ui/components/form/switch-field"
 import { Button } from "@chatbotx.io/ui/components/ui/button"
@@ -21,6 +24,8 @@ import { useState } from "react"
 import { useForm, useFormContext, useWatch } from "react-hook-form"
 import { TiptapEditorField } from "@/components/tiptap/tiptap-editor-field"
 import { getAiProviderLabelKey } from "@/features/ai-agents/lib/ai-provider-label"
+import { AiPlatformModelSelect } from "@/features/ai-platform/components/ai-platform-model-select"
+import { AiPlatformWarningBadge } from "@/features/ai-platform/components/ai-platform-warning-badge"
 import { AIToolMultiSelect } from "@/features/ai-tools/components/ai-tool-multi-select"
 import { CustomFieldSelect } from "@/features/custom-fields/custom-field-select"
 import { AIModelSelect } from "./ai-model-select"
@@ -76,9 +81,19 @@ export const AIModelDialog = ({ parentName }: AIModelDialogProps) => {
         <Form {...form}>
           <form className="flex flex-col space-y-6" onSubmit={handleSubmit}>
             <div className="flex max-h-[calc(100vh-200px)] flex-col space-y-6 overflow-y-auto">
-              {provider === "openaiCompatible" ? (
+              {provider === "aiPlatform" && (
+                <AiPlatformWarningBadge
+                  capability="chat"
+                  model={form.watch("model")}
+                />
+              )}
+              {provider === "openaiCompatible" && (
                 <OpenaiCompatibleModelFields />
-              ) : (
+              )}
+              {provider === "aiPlatform" && (
+                <AiPlatformModelSelect capability="chat" name="model" />
+              )}
+              {provider !== "openaiCompatible" && provider !== "aiPlatform" && (
                 <AIModelSelect name="model" provider={provider} required />
               )}
 
@@ -96,6 +111,7 @@ export const AIModelDialog = ({ parentName }: AIModelDialogProps) => {
 
               <CustomFieldSelect
                 allowCreate={true}
+                includeBotFields
                 includeReserved={false}
                 label={t("fields.outputFieldId.label")}
                 name="outputFieldId"
@@ -112,7 +128,7 @@ export const AIModelDialog = ({ parentName }: AIModelDialogProps) => {
 
               <InputNumberField
                 label={t("fields.temperature.label")}
-                max={2}
+                max={provider === "muse" ? MUSE_MAX_TEMPERATURE : 2}
                 min={0}
                 name="temperature"
                 required

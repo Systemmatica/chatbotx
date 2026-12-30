@@ -5,12 +5,14 @@ const { runFlowNode, smartDelayService } = vi.hoisted(() => ({
   smartDelayService: {
     claimForRun: vi.fn(),
     findById: vi.fn(),
+    requeueClaimedRun: vi.fn(),
   },
 }))
 
 vi.mock("@chatbotx.io/business/smart-delay", () => ({ smartDelayService }))
 
 vi.mock("@chatbotx.io/worker-config", () => ({
+  flowContinuationJobOptions: () => ({}),
   IntegrationJobAction: {
     resumeFollowUp: "resumeFollowUp",
     resumeWait: "resumeWait",
@@ -51,6 +53,7 @@ describe("runWaitResume", () => {
     vi.setSystemTime(new Date("2026-07-16T00:01:00.000Z"))
     smartDelayService.findById.mockResolvedValue(waitRow)
     smartDelayService.claimForRun.mockResolvedValue(true)
+    smartDelayService.requeueClaimedRun.mockResolvedValue(true)
   })
 
   test("runs the connected node after claiming the scheduled row", async () => {
@@ -60,13 +63,19 @@ describe("runWaitResume", () => {
       id: "smart-delay-1",
       to: "completed",
     })
-    expect(runFlowNode).toHaveBeenCalledWith({
-      conversationId: "conversation-1",
-      contactInboxId: "contact-inbox-1",
-      flowId: "flow-1",
-      flowVersionId: "flow-version-1",
-      nodeId: "next-node",
-    })
+    expect(runFlowNode).toHaveBeenCalledWith(
+      {
+        conversationId: "conversation-1",
+        contactInboxId: "contact-inbox-1",
+        flowId: "flow-1",
+        flowVersionId: "flow-version-1",
+        nodeId: "next-node",
+      },
+      {
+        flowExecutionKey: undefined,
+        scheduledAt: new Date("2026-07-16T00:01:00.000Z"),
+      },
+    )
   })
 
   test("preserves broadcast metadata when resuming the connected node", async () => {
@@ -89,6 +98,10 @@ describe("runWaitResume", () => {
           contactInboxId: "contact-inbox-1",
         },
       }),
+      {
+        flowExecutionKey: undefined,
+        scheduledAt: new Date("2026-07-16T00:01:00.000Z"),
+      },
     )
   })
 
@@ -104,6 +117,10 @@ describe("runWaitResume", () => {
       expect.objectContaining({
         appointmentId: "appointment-1",
       }),
+      {
+        flowExecutionKey: undefined,
+        scheduledAt: new Date("2026-07-16T00:01:00.000Z"),
+      },
     )
   })
 
@@ -113,6 +130,33 @@ describe("runWaitResume", () => {
     await runWaitResume({ smartDelayId: "smart-delay-1" })
 
     expect(runFlowNode).not.toHaveBeenCalled()
+  })
+
+  test("requeues the claimed row and rethrows when the resumed flow fails", async () => {
+    const error = new Error("heavy step timed out")
+    runFlowNode.mockRejectedValueOnce(error)
+
+    await expect(runWaitResume({ smartDelayId: "smart-delay-1" })).rejects.toBe(
+      error,
+    )
+
+    expect(smartDelayService.requeueClaimedRun).toHaveBeenCalledWith({
+      id: "smart-delay-1",
+    })
+  })
+
+  test("a retry after UTC midnight resumes with the wait's due time, so its day does not change", async () => {
+    runFlowNode.mockRejectedValueOnce(new Error("boom"))
+    await expect(
+      runWaitResume({ smartDelayId: "smart-delay-1" }),
+    ).rejects.toThrow("boom")
+    vi.setSystemTime(new Date("2026-07-17T00:00:30.000Z"))
+    await runWaitResume({ smartDelayId: "smart-delay-1" })
+
+    expect(runFlowNode.mock.calls.map((call) => call[1].scheduledAt)).toEqual([
+      waitRow.triggerAt,
+      waitRow.triggerAt,
+    ])
   })
 
   test("does not touch rows scheduled for the future", async () => {

@@ -49,7 +49,7 @@ import { toast } from "sonner"
 import { ContactPeek } from "@/features/contacts/components/contact-peek"
 import { useContactPeek } from "@/features/contacts/hooks/use-contact-peek"
 import { uniqueInOrder } from "@/features/contacts/lib/peek-navigation"
-import { useCustomFieldStore } from "@/features/custom-fields/provider/custom-field-store-context"
+import { useCustomFields } from "@/features/custom-fields/provider/custom-field-hook"
 import { flowChatsHref } from "@/features/flows/components/flow-hub-tabs"
 import { ViewSwitch } from "@/features/outreach/components/view-switch"
 import {
@@ -97,6 +97,7 @@ const errorMessage = (error: unknown, fallback: string) =>
 type KanbanViewProps = {
   workspaceId: string
   canManageBoards: boolean
+  canViewEmailAndPhone: boolean
   /** Show only this flow's boards; new boards become its funnel. */
   flowId?: string
   /** Preset proposed when creating a board. */
@@ -109,6 +110,7 @@ type KanbanViewProps = {
 export function KanbanView({
   workspaceId,
   canManageBoards,
+  canViewEmailAndPhone,
   flowId,
   defaultTemplate,
   hideTitle = false,
@@ -154,7 +156,7 @@ export function KanbanView({
     () => boards.find((board) => board.id === selectedBoardId) ?? null,
     [boards, selectedBoardId],
   )
-  const customFields = useCustomFieldStore((state) => state.customFields)
+  const { data: customFields = [] } = useCustomFields(workspaceId)
   const boardContactIds = useMemo(
     () =>
       uniqueInOrder(
@@ -701,6 +703,7 @@ export function KanbanView({
       )}
 
       <ContactPeek
+        canViewEmailAndPhone={canViewEmailAndPhone}
         chatHref={chatHref}
         contactIds={peekContactIds}
         workspaceId={workspaceId}

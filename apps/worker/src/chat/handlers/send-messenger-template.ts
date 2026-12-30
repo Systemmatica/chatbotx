@@ -1,34 +1,45 @@
 import {
-  broadcastToWorkspaceParty,
   contactInboxService,
+  conversationService,
+  flowService,
+  messageService,
+  queueMessageCreatedEvent,
 } from "@chatbotx.io/business"
-import { db, eq } from "@chatbotx.io/database/client"
-import { createMessageRepository } from "@chatbotx.io/database/repositories"
 import {
-  conversationModel,
-  type messageModel,
-} from "@chatbotx.io/database/schema"
+  MessageTemplateUnavailableError,
+  parseSendError,
+} from "@chatbotx.io/business/errors"
+import {
+  SENT_FROM_INBOX_KEY,
+  sentByUserAttributes,
+} from "@chatbotx.io/database/partials"
+import type { messageModel } from "@chatbotx.io/database/schema"
 import type {
   ContactInboxModel,
   ConversationModel,
 } from "@chatbotx.io/database/types"
 import { emit } from "@chatbotx.io/event-bus"
-import type { MetadataPayload } from "@chatbotx.io/flow-config"
 import {
+  BROADCAST_PAYLOAD_TYPE,
   type ButtonStepProps,
   buttonStepDefaultFn,
   buttonTypes,
   extractMessengerTemplateParams,
+  findMessengerTokenVariable,
+  isBulkOutboundMetadata,
+  type MessengerTemplateButtonParam,
   type MessengerTemplateComponent,
   type MessengerTemplateParams,
+  type MetadataPayload,
   messageEventTypeSchema,
   type SendMessengerTemplateMessageStepSchema,
   startExternalFlowStepDefaultFn,
   stepTypes,
 } from "@chatbotx.io/flow-config"
-import { RealtimeEventType } from "@chatbotx.io/partysocket-config"
-import { parseSdkError } from "@chatbotx.io/sdk"
+import { ChannelError, ChannelErrorCategory } from "@chatbotx.io/sdk"
 import { createId } from "@chatbotx.io/utils"
+import { resolveStackFrames } from "@chatbotx.io/utils/error-log"
+import { isManualSend, type SendFrom } from "@chatbotx.io/utils/send-from"
 import { contactVariableService } from "@chatbotx.io/variables"
 import type {
   BotResponseTrackingContext,
@@ -39,8 +50,24 @@ import {
   validateMessengerTemplate,
 } from "../../integration/handlers/messenger-template-handler"
 import { logger } from "../../lib/logger"
-import { shouldSuppressRetryableChannelError } from "../utils/retry"
-import { sendFlowStepToChannel } from "./send-message"
+import { skipIfBroadcastNotSendable } from "../utils/broadcast-sendable-guard"
+import { applyMiniAppResumeToTemplateParams } from "../utils/messenger-template-mini-app"
+import {
+  shouldSuppressRetryableChannelError,
+  willSendRetry,
+} from "../utils/retry"
+import { checkReviewChatJob } from "../utils/review-chat-guard"
+import { recordTemplateSent } from "./record-template-sent"
+import {
+  isDeliveredDirectMessage,
+  markConversationReadAfterDelivery,
+  sendFlowStepToChannel,
+  settleFailedTemplateMessage,
+} from "./send-message"
+import {
+  recordTemplateSentEvent,
+  recordTemplateThrowEvent,
+} from "./template-webhook-events"
 
 export interface ProcessMessengerTemplateParams {
   broadcastId?: string
@@ -50,10 +77,21 @@ export interface ProcessMessengerTemplateParams {
     id: string
     versionId?: string
   }
+  isBulkBroadcast?: boolean
   metadata?: MetadataPayload
+  /** See `ProcessWhatsappTemplateParams["sendFrom"]`. */
+  sendFrom?: SendFrom
+  /** The inbox user who sent the running flow, for `{{admin_name}}` in the params. */
+  sentByUserId?: string
   step?: SendMessengerTemplateMessageStepSchema
   template: SendMessengerTemplateMessageStepSchema["template"]
   trackingContext?: BotResponseTrackingContext
+  /**
+   * Whether a rethrow from here produces another `message:failed` for this same
+   * send — a BullMQ attempt still in hand. Defaults to terminal: the flow-step
+   * caller swallows the rethrow and never retries.
+   */
+  willRetryOnThrow?: boolean
 }
 
 export interface ProcessMessengerTemplateResult {
@@ -62,29 +100,46 @@ export interface ProcessMessengerTemplateResult {
   providerMessageId?: string
 }
 
+// Meta's own error for a template send that leaves a header variable out:
+// (#100 - 1893029) "Missing one or more header params". The pre-send guard
+// reuses its code/subcode so error logs group it with the provider error.
+const MISSING_HEADER_PARAMS_ERROR = { code: 100, subCode: 1_893_029 } as const
+
 function mergeMessengerTemplateButtonParams(
   params: MessengerTemplateParams,
-  components: MessengerTemplateComponent[],
-  parameterFormat: "POSITIONAL" | "NAMED",
+  templateButtonParams: MessengerTemplateParams["button"],
 ): MessengerTemplateParams {
-  const templateButtonParams = extractMessengerTemplateParams(
-    components,
-    parameterFormat,
-  ).button
-
   if (!templateButtonParams || templateButtonParams.length === 0) {
     return params
   }
 
-  const currentButtons = params.button ?? []
-  const currentKeys = new Set(
-    currentButtons.map((button) => `${button.sub_type}:${button.index ?? ""}`),
+  const buttonKey = (button: MessengerTemplateButtonParam) =>
+    `${button.sub_type}:${button.index ?? ""}`
+  const templateButtonsByKey = new Map(
+    templateButtonParams.map((button) => [buttonKey(button), button]),
   )
+  // A URL suffix left blank in the step falls back to the template's default,
+  // the recipient's token variable for a Mini App or Minigame link.
+  let filledBlankSuffix = false
+  // An entry saved without `index` gets its array position, the same fallback
+  // the Messenger sender applies, so it matches its template button.
+  const indexedButtons = (params.button ?? []).map((button, position) =>
+    button.index === undefined ? { ...button, index: position } : button,
+  )
+  const currentButtons = indexedButtons.map((button) => {
+    const defaultText = templateButtonsByKey.get(buttonKey(button))?.text
+    if (button.sub_type !== "url" || button.text?.trim() || !defaultText) {
+      return button
+    }
+    filledBlankSuffix = true
+    return { ...button, text: defaultText }
+  })
+  const currentKeys = new Set(currentButtons.map(buttonKey))
   const missingButtons = templateButtonParams.filter(
-    (button) => !currentKeys.has(`${button.sub_type}:${button.index ?? ""}`),
+    (button) => !currentKeys.has(buttonKey(button)),
   )
 
-  if (missingButtons.length === 0) {
+  if (missingButtons.length === 0 && !filledBlankSuffix) {
     return params
   }
 
@@ -94,6 +149,57 @@ function mergeMessengerTemplateButtonParams(
       (left, right) => (left.index ?? 0) - (right.index ?? 0),
     ),
   }
+}
+
+/**
+ * The params kept on the message row and pushed to the inbox: a URL suffix
+ * built from a Mini App or Minigame token keeps its unresolved variable, so
+ * no one reading the conversation can reuse the contact's signed token.
+ */
+function maskTokenButtonParams(
+  unresolvedParams: MessengerTemplateParams,
+  resolvedParams: MessengerTemplateParams,
+): MessengerTemplateParams {
+  if (!resolvedParams.button) {
+    return resolvedParams
+  }
+  return {
+    ...resolvedParams,
+    button: resolvedParams.button.map((button, position) => {
+      const unresolvedText = unresolvedParams.button?.[position]?.text
+      return button.sub_type === "url" &&
+        findMessengerTokenVariable(unresolvedText)
+        ? { ...button, text: unresolvedText }
+        : button
+    }),
+  }
+}
+
+/**
+ * Pre-send guard: every header variable (including one inside an IMAGE "text
+ * and image" header) needs a value, or Meta rejects the send. Sends saved
+ * before image-header variables were collected have no `header` entry and
+ * there is no safe value to invent, so fail fast with a permanent error —
+ * before any message row or API call — until the send is re-saved.
+ */
+function assertMessengerHeaderParamsProvided(props: {
+  requiredHeader: MessengerTemplateParams["header"]
+  providedHeader: MessengerTemplateParams["header"]
+  templateName: string
+}): void {
+  const requiredCount = props.requiredHeader?.length ?? 0
+  const providedCount =
+    props.providedHeader?.filter((param) => param.type === "text").length ?? 0
+
+  if (providedCount >= requiredCount) {
+    return
+  }
+
+  throw new ChannelError(
+    `Messenger template "${props.templateName}" is missing a value for a header variable`,
+    ChannelErrorCategory.PAYLOAD_INVALID,
+    MISSING_HEADER_PARAMS_ERROR,
+  )
 }
 
 export async function processMessengerTemplate(
@@ -108,7 +214,16 @@ export async function processMessengerTemplate(
     step,
     trackingContext,
     metadata,
+    isBulkBroadcast,
+    willRetryOnThrow = false,
+    sentByUserId,
+    sendFrom,
   } = params
+  const isBroadcastSend = metadata?.type === BROADCAST_PAYLOAD_TYPE
+  const isBulkOutbound = isBulkOutboundMetadata(
+    metadata,
+    isBulkBroadcast || broadcastId !== undefined,
+  )
 
   const eventLogData = {
     context: {
@@ -118,6 +233,7 @@ export async function processMessengerTemplate(
       channel: contactInbox.channel,
       contactInboxId: contactInbox.id,
       inboxId: contactInbox.inboxId,
+      sourceId: contactInbox.sourceId,
     },
     action: {
       flowId: flow?.id || "",
@@ -129,6 +245,11 @@ export async function processMessengerTemplate(
   }
 
   let newMessage: typeof messageModel.$inferSelect | null = null
+  // Set once the provider accepted the template: a failure after that point is
+  // bookkeeping, and the delivered message must not be removed or marked.
+  let isDispatched = false
+  // Set by `sendFlowStepToChannel` once the channel accepted it, even if its bookkeeping then throws.
+  const dispatch = { accepted: false }
 
   try {
     const validated = await validateMessengerTemplate(
@@ -140,24 +261,54 @@ export async function processMessengerTemplate(
         { templateId: template.id, inboxId: contactInbox.inboxId },
         "Messenger template validation failed - not approved or not found",
       )
-      throw new Error(`Messenger template validation failed: ${template.id}`)
+      throw new MessageTemplateUnavailableError(template.id)
     }
+
+    // Extracted once per send and shared by the header guard and the button
+    // merge below.
+    const requiredParams = extractMessengerTemplateParams(
+      (validated.template.components as MessengerTemplateComponent[]) || [],
+      template.parameterFormat,
+    )
+    assertMessengerHeaderParamsProvided({
+      requiredHeader: requiredParams.header,
+      providedHeader: template.params.header,
+      templateName: template.name,
+    })
 
     const variables = await contactVariableService.getAll({
       contactId: conversation.contactId,
       contactInbox,
       conversation,
+      sentByUserId,
     })
     const completeParams = mergeMessengerTemplateButtonParams(
       template.params,
-      (validated.template.components as MessengerTemplateComponent[]) || [],
-      template.parameterFormat,
+      requiredParams.button,
     )
     const replacedParams = await replaceMessengerTemplateVariables({
       templateParams: completeParams,
       variables,
       parameterFormat: template.parameterFormat,
     })
+    // Sent only: the stored message keeps the masked params below, so the
+    // resume token never reaches the inbox.
+    const sentParams = flow
+      ? await applyMiniAppResumeToTemplateParams({
+          workspaceId: conversation.workspaceId,
+          contactId: conversation.contactId,
+          conversationId: conversation.id,
+          contactInboxId: contactInbox.id,
+          flowId: flow.id,
+          flowVersionId: flow.versionId,
+          metadata,
+          components:
+            (validated.template.components as MessengerTemplateComponent[]) ||
+            [],
+          params: replacedParams,
+          flowButtons: step?.buttons ?? [],
+        })
+      : replacedParams
 
     const contentAttributes = {
       type: "messenger_template",
@@ -165,7 +316,7 @@ export async function processMessengerTemplate(
         name: template.name,
         language: template.language,
         id: template.id,
-        params: replacedParams,
+        params: maskTokenButtonParams(completeParams, replacedParams),
         parameterFormat: template.parameterFormat,
       },
       stepId: step?.id,
@@ -175,10 +326,11 @@ export async function processMessengerTemplate(
       ...(flow && { flowVersionId: flow.versionId }),
       ...(trackingContext && { trackingContext }),
       metadata,
+      ...(sendFrom && { [SENT_FROM_INBOX_KEY]: sendFrom === "inbox" }),
+      ...(isManualSend(sendFrom) ? sentByUserAttributes(sentByUserId) : {}),
     }
 
-    const messageRepository = await createMessageRepository()
-    newMessage = await messageRepository.create({
+    newMessage = await messageService.create({
       id: createId(),
       contactInboxId: contactInbox.id,
       workspaceId: conversation.workspaceId,
@@ -192,31 +344,27 @@ export async function processMessengerTemplate(
     })
     const createdMessage = newMessage
 
-    const trackingInvalidation = await db.transaction(async (tx) => {
-      const invalidation =
-        await contactInboxService.recordOutboundMessageCreated({
-          tx,
-          contactInboxId: contactInbox.id,
-          contactId: contactInbox.contactId,
-          workspaceId: conversation.workspaceId,
-          at: createdMessage.createdAt,
-        })
-
-      await tx
-        .update(conversationModel)
-        .set({ lastActivityAt: createdMessage.createdAt })
-        .where(eq(conversationModel.id, conversation.id))
-
-      return invalidation
-    })
+    const trackingInvalidation =
+      await conversationService.recordOutboundMessageActivity({
+        workspaceId: conversation.workspaceId,
+        conversationId: conversation.id,
+        contactInboxId: contactInbox.id,
+        contactId: contactInbox.contactId,
+        at: createdMessage.createdAt,
+        // Template sends are proactive, never a reply to the last message.
+        closeHumanReplyWindow: false,
+      })
     if (trackingInvalidation) {
       await contactInboxService.invalidateTracking(trackingInvalidation)
     }
 
-    broadcastToWorkspaceParty(conversation.workspaceId, {
-      eventType: RealtimeEventType.messageCreated,
-      data: newMessage,
-    })
+    if (!isBulkOutbound) {
+      queueMessageCreatedEvent(
+        conversation.workspaceId,
+        newMessage,
+        conversation,
+      )
+    }
 
     const result = await sendFlowStepToChannel({
       conversation,
@@ -228,10 +376,40 @@ export async function processMessengerTemplate(
         nodeId: step?.nodeId ?? createId(),
         stepType: stepTypes.enum.sendMessengerTemplateMessage,
         buttons: step?.buttons ?? [],
-        template: { ...template, params: replacedParams },
+        template: { ...template, params: sentParams },
       },
       metadata,
       messageId: newMessage.id,
+      botSentAnalytics: {
+        triggerHandler: "processMessengerTemplate",
+        triggerType: "message_bot_sent_messenger_template",
+      },
+      dispatch,
+    })
+    isDispatched = true
+    await recordTemplateSentEvent(
+      { conversation, contactInbox, message: newMessage },
+      result.sentCount,
+    )
+
+    // Same rule as a flow reply: a delivered bot DM honours the inbox's
+    // markReadOnOutbound option. Own-send echoes are ignored by the receive
+    // path, so the send result is the only delivery signal.
+    if (isDeliveredDirectMessage({ message: createdMessage, result })) {
+      await markConversationReadAfterDelivery({
+        workspaceId: conversation.workspaceId,
+        conversationId: conversation.id,
+        inboxId: contactInbox.inboxId,
+        readAt: createdMessage.createdAt,
+        silent: isBulkOutbound,
+      })
+    }
+
+    await recordTemplateSent({
+      workspaceId: conversation.workspaceId,
+      contactInbox,
+      templateId: template.id,
+      message: newMessage,
     })
 
     await emit(messageEventTypeSchema.enum["message:sent"], {
@@ -240,39 +418,16 @@ export async function processMessengerTemplate(
       occurredAt: new Date(),
     })
 
-    // Bot-message quota accounting: `chat/worker.ts`'s pre-send gate blocks
-    // `sendMessengerTemplateMessage` jobs, but nothing previously counted a
-    // successful send here — the quota gate and the quota meter must stay
-    // structurally paired or the gate is enforced against a counter that
-    // never moves.
-    emit("analytics:dashboard", {
-      eventType: "message:bot_sent",
-      workspaceId: conversation.workspaceId,
-      contactId: conversation.contactId,
-      senderType: "bot",
-      occurredAt: new Date(),
-      source: contactInbox.source,
-      sourceId: contactInbox.sourceId,
-      channel: contactInbox.channel,
-      metadata: {
-        triggerContext: {
-          triggerSource: "worker",
-          triggerHandler: "processMessengerTemplate",
-          triggerType: "message_bot_sent_messenger_template",
-        },
-      },
-    })
-
     const providerMessageId = result?.messageIds?.[0]
 
     if (providerMessageId) {
       try {
-        await messageRepository.updateSourceId(
-          newMessage.id,
-          providerMessageId,
-          conversation.workspaceId,
-          newMessage.createdAt,
-        )
+        await messageService.updateSourceId({
+          id: newMessage.id,
+          sourceId: providerMessageId,
+          workspaceId: conversation.workspaceId,
+          createdAt: newMessage.createdAt,
+        })
       } catch (err) {
         logger.error(
           err,
@@ -287,7 +442,7 @@ export async function processMessengerTemplate(
       message: { ...newMessage, sourceId: providerMessageId || null },
     }
   } catch (error) {
-    const errorData = await parseSdkError(error)
+    const errorData = await parseSendError(error)
 
     logger.error(
       {
@@ -299,6 +454,13 @@ export async function processMessengerTemplate(
       "Failed to send Messenger template to provider",
     )
 
+    const willRetry = willSendRetry({
+      error,
+      channel: contactInbox.channel,
+      willRetryOnThrow,
+      isBroadcast: isBroadcastSend,
+    })
+
     await emit(messageEventTypeSchema.enum["message:failed"], {
       ...eventLogData,
       action: {
@@ -306,8 +468,29 @@ export async function processMessengerTemplate(
         flowId: flow?.id || "",
       },
       errorData,
+      // Captured here while the throw is still in hand: `errorData` is a
+      // stackless `ParsedError`, so `ErrorLog.stackTrace` has no other source.
+      errorStack: resolveStackFrames(error),
       occurredAt: new Date(),
+      willRetry,
     })
+
+    if (newMessage && !isDispatched) {
+      // Before the settle can delete the row.
+      await recordTemplateThrowEvent(
+        { conversation, contactInbox, message: newMessage },
+        { accepted: dispatch.accepted, willRetry, error: errorData },
+      )
+      await settleFailedTemplateMessage({
+        message: newMessage,
+        conversationId: conversation.id,
+        workspaceId: conversation.workspaceId,
+        errorMessage: errorData.message,
+        sendFrom,
+        silent: isBulkOutbound,
+        willRetry,
+      })
+    }
 
     throw error
   }
@@ -315,6 +498,7 @@ export async function processMessengerTemplate(
 
 export async function sendMessengerTemplateMessage(
   data: ChatJobSendMessengerTemplateMessage["data"],
+  willRetryOnThrow = false,
 ): Promise<ProcessMessengerTemplateResult | undefined> {
   const {
     conversation,
@@ -325,6 +509,26 @@ export async function sendMessengerTemplateMessage(
     contactInbox,
     metadata,
   } = data
+  const isBroadcastSend = metadata?.type === BROADCAST_PAYLOAD_TYPE
+
+  if (
+    checkReviewChatJob({
+      action: "sendMessengerTemplateMessage",
+      conversation,
+    })
+  ) {
+    return
+  }
+
+  if (
+    await skipIfBroadcastNotSendable({
+      broadcastId,
+      contactId: conversation.contactId,
+      handler: "sendMessengerTemplateMessage",
+    })
+  ) {
+    return
+  }
 
   const eventLogData = {
     context: {
@@ -334,6 +538,7 @@ export async function sendMessengerTemplateMessage(
       channel: contactInbox.channel,
       contactInboxId: contactInbox.id,
       inboxId: contactInbox.inboxId,
+      sourceId: contactInbox.sourceId,
     },
     action: {
       flowId: "",
@@ -350,14 +555,19 @@ export async function sendMessengerTemplateMessage(
     )
 
     if (!validated) {
-      const error = new Error(
-        `Messenger template not found or not approved: templateId=${templateId}, inboxId=${contactInbox.inboxId}`,
-      )
+      const error = new MessageTemplateUnavailableError(templateId)
       await emit(messageEventTypeSchema.enum["message:failed"], {
         ...eventLogData,
         action: { messageId: "", flowId: "" },
-        errorData: await parseSdkError(error),
+        errorData: await parseSendError(error),
+        errorStack: resolveStackFrames(error),
         occurredAt: new Date(),
+        willRetry: willSendRetry({
+          error,
+          channel: contactInbox.channel,
+          willRetryOnThrow,
+          isBroadcast: isBroadcastSend,
+        }),
       })
       throw error
     }
@@ -382,8 +592,8 @@ export async function sendMessengerTemplateMessage(
     // nodes, so getNodeFromButton returns undefined → graceful no-op return.
     // This mirrors how send-text step buttons with no action work.
     const contextFlow = storedButtons?.some((b) => !b.flowId)
-      ? await db.query.flowModel.findFirst({
-          where: { workspaceId: conversation.workspaceId, active: true },
+      ? await flowService.findAnyActive({
+          workspaceId: conversation.workspaceId,
         })
       : null
 
@@ -406,6 +616,7 @@ export async function sendMessengerTemplateMessage(
     const result = await processMessengerTemplate({
       conversation,
       contactInbox,
+      willRetryOnThrow,
       template: {
         id: template.id,
         name: template.name,
@@ -415,6 +626,7 @@ export async function sendMessengerTemplateMessage(
       },
       broadcastId,
       metadata,
+      isBulkBroadcast: broadcastId !== undefined,
       // Pass contextFlow so unconfigured buttons are encoded with a valid flowId.
       ...(contextFlow && { flow: { id: contextFlow.id } }),
       ...(stepButtons.length > 0 && {
@@ -445,7 +657,11 @@ export async function sendMessengerTemplateMessage(
       },
       "Error sending Messenger template message for broadcast",
     )
-    if (shouldSuppressRetryableChannelError(error, contactInbox.channel)) {
+    if (
+      shouldSuppressRetryableChannelError(error, contactInbox.channel, {
+        isBroadcast: isBroadcastSend,
+      })
+    ) {
       return
     }
     throw error

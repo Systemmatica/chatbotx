@@ -1,0 +1,314 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "5de7ffdd-730f-4e15-97c7-fb82a9833fda",
+  "prevIds": [
+    "9ea70abf-c60d-4c97-8430-7ee9760afb38"
+  ],
+  "footprints": [
+    {
+      "statementType": "alter_enum",
+      "statementTarget": [
+        "enum",
+        "public",
+        "broadcastStatus"
+      ],
+      "writes": [
+        "s|enum|public.broadcastStatus"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "drop_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "PlatformCredential"
+      ],
+      "writes": [
+        "s|fk|public.PlatformCredential.Credential_userId_User_id_fkey",
+        "n|fk|public.PlatformCredential.Credential_userId_User_id_fkey",
+        "e|fk|public.PlatformCredential.Credential_userId_User_id_fkey",
+        "n|con|public.PlatformCredential.Credential_userId_User_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.PlatformCredential",
+        "n|sch|public",
+        "e|col|public.PlatformCredential.userId"
+      ]
+    },
+    {
+      "statementType": "drop_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "Workspace"
+      ],
+      "writes": [
+        "s|fk|public.Workspace.Workspace_userId_User_id_fkey",
+        "n|fk|public.Workspace.Workspace_userId_User_id_fkey",
+        "e|fk|public.Workspace.Workspace_userId_User_id_fkey",
+        "n|con|public.Workspace.Workspace_userId_User_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.Workspace",
+        "n|sch|public",
+        "e|col|public.Workspace.ownerId"
+      ]
+    },
+    {
+      "statementType": "drop_table",
+      "statementTarget": [
+        "table",
+        "public",
+        "WorkspaceApiToken"
+      ],
+      "writes": [
+        "s|tbl|public.WorkspaceApiToken",
+        "n|tbl|public.WorkspaceApiToken",
+        "e|tbl|public.WorkspaceApiToken",
+        "n|rel|public.WorkspaceApiToken",
+        "n|type|public.WorkspaceApiToken"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "Broadcast",
+        "handoffCompletedAt"
+      ],
+      "writes": [
+        "s|col|public.Broadcast.handoffCompletedAt",
+        "n|col|public.Broadcast.handoffCompletedAt",
+        "e|col|public.Broadcast.handoffCompletedAt"
+      ],
+      "reads": [
+        "n|tbl|public.Broadcast",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "PlatformCredential"
+      ],
+      "writes": [
+        "s|fk|public.PlatformCredential.PlatformCredential_userId_User_id_fkey",
+        "n|fk|public.PlatformCredential.PlatformCredential_userId_User_id_fkey",
+        "e|fk|public.PlatformCredential.PlatformCredential_userId_User_id_fkey",
+        "n|con|public.PlatformCredential.PlatformCredential_userId_User_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.PlatformCredential",
+        "n|sch|public",
+        "n|tbl|public.User",
+        "n|sch|public",
+        "n|col|public.PlatformCredential.userId",
+        "n|col|public.User.id",
+        "e|uniqueness|public.User.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "Workspace"
+      ],
+      "writes": [
+        "s|fk|public.Workspace.Workspace_ownerId_User_id_fkey",
+        "n|fk|public.Workspace.Workspace_ownerId_User_id_fkey",
+        "e|fk|public.Workspace.Workspace_ownerId_User_id_fkey",
+        "n|con|public.Workspace.Workspace_ownerId_User_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.Workspace",
+        "n|sch|public",
+        "n|tbl|public.User",
+        "n|sch|public",
+        "n|col|public.Workspace.ownerId",
+        "n|col|public.User.id",
+        "e|uniqueness|public.User.id"
+      ]
+    },
+    {
+      "statementType": "drop_enum",
+      "statementTarget": [
+        "enum",
+        "public",
+        "WorkspaceApiTokenPermission"
+      ],
+      "writes": [
+        "s|enum|public.WorkspaceApiTokenPermission",
+        "n|enum|public.WorkspaceApiTokenPermission",
+        "e|enum|public.WorkspaceApiTokenPermission",
+        "n|type|public.WorkspaceApiTokenPermission"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "Broadcast",
+        "name": "handoffCompletedAt",
+        "type": "timestamp(6) with time zone",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "drop",
+      "key": "tables\u0000[\"public\",\"WorkspaceApiToken\"]"
+    },
+    {
+      "op": "drop",
+      "key": "enums\u0000[\"public\",\"WorkspaceApiTokenPermission\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"WorkspaceApiToken\",\"id\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"WorkspaceApiToken\",\"createdAt\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"WorkspaceApiToken\",\"updatedAt\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"WorkspaceApiToken\",\"workspaceId\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"WorkspaceApiToken\",\"name\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"WorkspaceApiToken\",\"permission\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"WorkspaceApiToken\",\"tokenHash\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"WorkspaceApiToken\",\"tokenPrefix\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"WorkspaceApiToken\",\"isDefault\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"WorkspaceApiToken\",\"encryptedToken\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"WorkspaceApiToken\",\"scopes\"]"
+    },
+    {
+      "op": "drop",
+      "key": "indexes\u0000[\"public\",\"WorkspaceApiToken_workspaceId_idx\"]"
+    },
+    {
+      "op": "drop",
+      "key": "indexes\u0000[\"public\",\"WorkspaceApiToken_workspaceId_default_key\"]"
+    },
+    {
+      "op": "drop",
+      "key": "fks\u0000[\"public\",\"WorkspaceApiToken\",\"WorkspaceApiToken_workspaceId_Workspace_id_fkey\"]"
+    },
+    {
+      "op": "drop",
+      "key": "pks\u0000[\"public\",\"WorkspaceApiToken\",\"WorkspaceApiToken_pkey\"]"
+    },
+    {
+      "op": "drop",
+      "key": "uniques\u0000[\"public\",\"WorkspaceApiToken\",\"WorkspaceApiToken_tokenHash_key\"]"
+    },
+    {
+      "op": "alter",
+      "key": "enums\u0000[\"public\",\"broadcastStatus\"]",
+      "set": {
+        "values": [
+          "scheduled",
+          "sent",
+          "sending",
+          "cancelled",
+          "draft",
+          "failed"
+        ]
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "PlatformCredential",
+        "name": "PlatformCredential_userId_User_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "userId"
+        ],
+        "schemaTo": "public",
+        "tableTo": "User",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "CASCADE",
+        "onDelete": "CASCADE",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "Workspace",
+        "name": "Workspace_ownerId_User_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "ownerId"
+        ],
+        "schemaTo": "public",
+        "tableTo": "User",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "CASCADE",
+        "onDelete": "RESTRICT",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "drop",
+      "key": "fks\u0000[\"public\",\"PlatformCredential\",\"Credential_userId_User_id_fkey\"]"
+    },
+    {
+      "op": "drop",
+      "key": "fks\u0000[\"public\",\"Workspace\",\"Workspace_userId_User_id_fkey\"]"
+    }
+  ]
+}

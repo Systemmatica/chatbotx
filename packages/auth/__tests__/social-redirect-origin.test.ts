@@ -28,6 +28,10 @@ vi.mock("better-auth/next-js", () => ({
 
 vi.mock("better-auth/plugins", () => ({
   anonymous: () => ({ id: "anonymous" }),
+  bearer: () => ({ id: "bearer" }),
+  genericOAuth: () => ({ id: "generic-oauth" }),
+  jwt: () => ({ id: "jwt" }),
+  mcp: () => ({ id: "mcp" }),
   magicLink: () => ({ id: "magic-link" }),
   oneTimeToken: () => ({ id: "one-time-token" }),
 }))
@@ -36,25 +40,65 @@ vi.mock("@chatbotx.io/database/client", () => ({
   db: {},
 }))
 
+vi.mock("@chatbotx.io/redis", () => ({
+  distributedStore: { get: vi.fn().mockResolvedValue({ planName: "Free" }) },
+}))
+
 vi.mock("@chatbotx.io/database/schema", () => ({
+  ROOT_TENANT_ID: "1",
   accountModel: {},
+  jwkModel: {},
+  oauthAccessTokenModel: {},
+  oauthClientAssertionModel: {},
+  oauthClientModel: {},
+  oauthClientResourceModel: {},
+  oauthConsentModel: {},
+  oauthRefreshTokenModel: {},
+  oauthResourceModel: {},
   sessionModel: {},
   userModel: {},
   verificationModel: {},
 }))
 
-vi.mock("@chatbotx.io/business", () => ({
+vi.mock("@chatbotx.io/business/custom-domain", () => ({
   customDomainService: { listActiveDomains },
+}))
+vi.mock("@chatbotx.io/business/invitation", () => ({
+  invitationService: { findActiveByCode: vi.fn().mockResolvedValue(null) },
+}))
+vi.mock("@chatbotx.io/business/platform-credential", () => ({
   platformCredentialService: {
     findDecryptedPlatform: vi.fn(),
     findPlatform: vi.fn(),
   },
+}))
+vi.mock("@chatbotx.io/business/platform/settings", () => ({
   resolveTenantSettingsByDomain: vi.fn(),
 }))
+vi.mock("@chatbotx.io/business/user-quota", () => ({
+  isTenantSignupPlanReady: vi.fn().mockResolvedValue(true),
+  reserveSubAccountSlot: vi.fn().mockResolvedValue({ ok: true, ownerId: null }),
+}))
+vi.mock("@chatbotx.io/business/quota-enforcement", () => ({
+  quotaEnforcementService: {
+    tryConsume: vi.fn().mockResolvedValue({ ok: true }),
+  },
+}))
+vi.mock("@chatbotx.io/business/tenant", () => ({
+  tenantService: {
+    findById: vi.fn().mockResolvedValue({ ownerId: "owner-1" }),
+    isSignUpDisabled: vi.fn().mockResolvedValue(false),
+  },
+}))
+vi.mock("@chatbotx.io/business/mobile-auth", () => ({}))
+vi.mock("@chatbotx.io/business/platform/smtp", () => ({}))
+vi.mock("@chatbotx.io/business/user", () => ({}))
+vi.mock("@chatbotx.io/business/workspace", () => ({}))
 
 vi.mock("@chatbotx.io/utils", () => ({
   createId: () => "test-id",
   getPublicOriginFromRequest: vi.fn(),
+  parseEnvBool: (value: unknown) => value === true || value === "true",
 }))
 
 vi.mock("@chatbotx.io/mail", () => ({
@@ -135,5 +179,49 @@ describe("buildSocialProviders — socialRedirectOrigin", () => {
     expect(config.socialProviders?.facebook?.redirectURI).toBe(
       "https://chat.acme.com/api/auth/callback/facebook",
     )
+  })
+
+  test("gives only Facebook a placeholder email for phone-only accounts", async () => {
+    const { createAuth } = await import("../src/server")
+    createAuth({
+      socialCredentials: {
+        google: { clientId: "id-1", clientSecret: "secret-1" },
+        facebook: { clientId: "id-2", clientSecret: "secret-2" },
+      },
+    })
+
+    const config = betterAuthMock.mock.calls[0]?.[0] as {
+      socialProviders?: Record<
+        string,
+        { mapProfileToUser?: (profile: { id: string }) => unknown }
+      >
+    }
+    expect(config.socialProviders?.google?.mapProfileToUser).toBeUndefined()
+    expect(
+      config.socialProviders?.facebook?.mapProfileToUser?.({ id: "42" }),
+    ).toEqual({
+      email: "fb-42@facebook.placeholder.invalid",
+      emailVerified: false,
+    })
+  })
+  test("rejects an email/password sign-up using the Facebook placeholder domain", async () => {
+    const { createAuth } = await import("../src/server")
+    createAuth({})
+
+    const config = betterAuthMock.mock.calls[0]?.[0] as {
+      hooks: { before: (ctx: unknown) => Promise<unknown> }
+    }
+    const signUp = (path: string, email: string) =>
+      config.hooks.before({ path, body: { email }, context: {} })
+
+    await expect(
+      signUp("/sign-up/email", "fb-42@facebook.placeholder.invalid"),
+    ).rejects.toThrow("Invalid email")
+    await expect(
+      signUp("/sign-up/email", "a@example.com"),
+    ).resolves.not.toThrow()
+    await expect(
+      signUp("/callback/facebook", "fb-42@facebook.placeholder.invalid"),
+    ).resolves.not.toThrow()
   })
 })

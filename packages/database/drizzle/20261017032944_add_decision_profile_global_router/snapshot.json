@@ -1,0 +1,1145 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "d58fa2c5-f293-434e-ab14-6714e6e264c3",
+  "prevIds": [
+    "d40b0c44-5d43-4871-8cbc-425e3f6de01d"
+  ],
+  "footprints": [
+    {
+      "statementType": "create_enum",
+      "statementTarget": [
+        "enum",
+        "public",
+        "DecisionConnectionStatus"
+      ],
+      "writes": [
+        "s|enum|public.DecisionConnectionStatus",
+        "n|enum|public.DecisionConnectionStatus",
+        "e|enum|public.DecisionConnectionStatus",
+        "n|type|public.DecisionConnectionStatus"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "create_enum",
+      "statementTarget": [
+        "enum",
+        "public",
+        "DecisionConnectionTestStatus"
+      ],
+      "writes": [
+        "s|enum|public.DecisionConnectionTestStatus",
+        "n|enum|public.DecisionConnectionTestStatus",
+        "e|enum|public.DecisionConnectionTestStatus",
+        "n|type|public.DecisionConnectionTestStatus"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "create_enum",
+      "statementTarget": [
+        "enum",
+        "public",
+        "DecisionProviderKind"
+      ],
+      "writes": [
+        "s|enum|public.DecisionProviderKind",
+        "n|enum|public.DecisionProviderKind",
+        "e|enum|public.DecisionProviderKind",
+        "n|type|public.DecisionProviderKind"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "create_enum",
+      "statementTarget": [
+        "enum",
+        "public",
+        "DecisionProfileStatus"
+      ],
+      "writes": [
+        "s|enum|public.DecisionProfileStatus",
+        "n|enum|public.DecisionProfileStatus",
+        "e|enum|public.DecisionProfileStatus",
+        "n|type|public.DecisionProfileStatus"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "public",
+        "DecisionConnection"
+      ],
+      "writes": [
+        "s|tbl|public.DecisionConnection",
+        "n|tbl|public.DecisionConnection",
+        "e|tbl|public.DecisionConnection",
+        "n|rel|public.DecisionConnection",
+        "n|type|public.DecisionConnection",
+        "n|rel|public.DecisionConnection_pkey"
+      ],
+      "reads": [
+        "n|sch|public",
+        "n|enum|public.DecisionProviderKind",
+        "n|enum|public.DecisionConnectionStatus",
+        "n|enum|public.DecisionConnectionTestStatus"
+      ]
+    },
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "public",
+        "DecisionProfile"
+      ],
+      "writes": [
+        "s|tbl|public.DecisionProfile",
+        "n|tbl|public.DecisionProfile",
+        "e|tbl|public.DecisionProfile",
+        "n|rel|public.DecisionProfile",
+        "n|type|public.DecisionProfile",
+        "n|rel|public.DecisionProfile_pkey"
+      ],
+      "reads": [
+        "n|sch|public",
+        "n|enum|public.DecisionProfileStatus"
+      ]
+    },
+    {
+      "statementType": "drop_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "AnalyticsBotMessageEvent",
+        "inboxId"
+      ],
+      "writes": [
+        "s|col|public.AnalyticsBotMessageEvent.inboxId",
+        "n|col|public.AnalyticsBotMessageEvent.inboxId",
+        "e|col|public.AnalyticsBotMessageEvent.inboxId"
+      ],
+      "reads": [
+        "n|tbl|public.AnalyticsBotMessageEvent",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "drop_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "AnalyticsContactEvent",
+        "inboxId"
+      ],
+      "writes": [
+        "s|col|public.AnalyticsContactEvent.inboxId",
+        "n|col|public.AnalyticsContactEvent.inboxId",
+        "e|col|public.AnalyticsContactEvent.inboxId"
+      ],
+      "reads": [
+        "n|tbl|public.AnalyticsContactEvent",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "drop_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "AnalyticsContactEvent",
+        "language"
+      ],
+      "writes": [
+        "s|col|public.AnalyticsContactEvent.language",
+        "n|col|public.AnalyticsContactEvent.language",
+        "e|col|public.AnalyticsContactEvent.language"
+      ],
+      "reads": [
+        "n|tbl|public.AnalyticsContactEvent",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "drop_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "AnalyticsConversationEvent",
+        "inboxId"
+      ],
+      "writes": [
+        "s|col|public.AnalyticsConversationEvent.inboxId",
+        "n|col|public.AnalyticsConversationEvent.inboxId",
+        "e|col|public.AnalyticsConversationEvent.inboxId"
+      ],
+      "reads": [
+        "n|tbl|public.AnalyticsConversationEvent",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "drop_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "AnalyticsMessageEvent",
+        "inboxId"
+      ],
+      "writes": [
+        "s|col|public.AnalyticsMessageEvent.inboxId",
+        "n|col|public.AnalyticsMessageEvent.inboxId",
+        "e|col|public.AnalyticsMessageEvent.inboxId"
+      ],
+      "reads": [
+        "n|tbl|public.AnalyticsMessageEvent",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "DecisionConnection",
+        "DecisionConnection_workspaceId_idx"
+      ],
+      "writes": [
+        "s|idx|public.DecisionConnection_workspaceId_idx",
+        "n|idx|public.DecisionConnection_workspaceId_idx",
+        "e|idx|public.DecisionConnection_workspaceId_idx",
+        "n|rel|public.DecisionConnection_workspaceId_idx"
+      ],
+      "reads": [
+        "n|tbl|public.DecisionConnection",
+        "n|sch|public",
+        "n|col|public.DecisionConnection.workspaceId"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "DecisionConnection",
+        "DecisionConnection_workspaceId_name_key"
+      ],
+      "writes": [
+        "s|idx|public.DecisionConnection_workspaceId_name_key",
+        "n|idx|public.DecisionConnection_workspaceId_name_key",
+        "e|idx|public.DecisionConnection_workspaceId_name_key",
+        "n|rel|public.DecisionConnection_workspaceId_name_key"
+      ],
+      "reads": [
+        "n|tbl|public.DecisionConnection",
+        "n|sch|public",
+        "n|col|public.DecisionConnection.workspaceId",
+        "n|col|public.DecisionConnection.name"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "DecisionProfile",
+        "DecisionProfile_workspaceId_idx"
+      ],
+      "writes": [
+        "s|idx|public.DecisionProfile_workspaceId_idx",
+        "n|idx|public.DecisionProfile_workspaceId_idx",
+        "e|idx|public.DecisionProfile_workspaceId_idx",
+        "n|rel|public.DecisionProfile_workspaceId_idx"
+      ],
+      "reads": [
+        "n|tbl|public.DecisionProfile",
+        "n|sch|public",
+        "n|col|public.DecisionProfile.workspaceId"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "DecisionProfile",
+        "DecisionProfile_connectionId_idx"
+      ],
+      "writes": [
+        "s|idx|public.DecisionProfile_connectionId_idx",
+        "n|idx|public.DecisionProfile_connectionId_idx",
+        "e|idx|public.DecisionProfile_connectionId_idx",
+        "n|rel|public.DecisionProfile_connectionId_idx"
+      ],
+      "reads": [
+        "n|tbl|public.DecisionProfile",
+        "n|sch|public",
+        "n|col|public.DecisionProfile.connectionId"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "DecisionProfile",
+        "DecisionProfile_workspaceId_name_key"
+      ],
+      "writes": [
+        "s|idx|public.DecisionProfile_workspaceId_name_key",
+        "n|idx|public.DecisionProfile_workspaceId_name_key",
+        "e|idx|public.DecisionProfile_workspaceId_name_key",
+        "n|rel|public.DecisionProfile_workspaceId_name_key"
+      ],
+      "reads": [
+        "n|tbl|public.DecisionProfile",
+        "n|sch|public",
+        "n|col|public.DecisionProfile.workspaceId",
+        "n|col|public.DecisionProfile.name"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "DecisionProfile",
+        "DecisionProfile_workspaceId_globalRouter_key"
+      ],
+      "writes": [
+        "s|idx|public.DecisionProfile_workspaceId_globalRouter_key",
+        "n|idx|public.DecisionProfile_workspaceId_globalRouter_key",
+        "e|idx|public.DecisionProfile_workspaceId_globalRouter_key",
+        "n|rel|public.DecisionProfile_workspaceId_globalRouter_key"
+      ],
+      "reads": [
+        "n|tbl|public.DecisionProfile",
+        "n|sch|public",
+        "n|col|public.DecisionProfile.workspaceId"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "DecisionConnection"
+      ],
+      "writes": [
+        "s|fk|public.DecisionConnection.DecisionConnection_workspaceId_Workspace_id_fkey",
+        "n|fk|public.DecisionConnection.DecisionConnection_workspaceId_Workspace_id_fkey",
+        "e|fk|public.DecisionConnection.DecisionConnection_workspaceId_Workspace_id_fkey",
+        "n|con|public.DecisionConnection.DecisionConnection_workspaceId_Workspace_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.DecisionConnection",
+        "n|sch|public",
+        "n|tbl|public.Workspace",
+        "n|sch|public",
+        "n|col|public.DecisionConnection.workspaceId",
+        "n|col|public.Workspace.id",
+        "e|uniqueness|public.Workspace.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "DecisionProfile"
+      ],
+      "writes": [
+        "s|fk|public.DecisionProfile.DecisionProfile_workspaceId_Workspace_id_fkey",
+        "n|fk|public.DecisionProfile.DecisionProfile_workspaceId_Workspace_id_fkey",
+        "e|fk|public.DecisionProfile.DecisionProfile_workspaceId_Workspace_id_fkey",
+        "n|con|public.DecisionProfile.DecisionProfile_workspaceId_Workspace_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.DecisionProfile",
+        "n|sch|public",
+        "n|tbl|public.Workspace",
+        "n|sch|public",
+        "n|col|public.DecisionProfile.workspaceId",
+        "n|col|public.Workspace.id",
+        "e|uniqueness|public.Workspace.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "DecisionProfile"
+      ],
+      "writes": [
+        "s|fk|public.DecisionProfile.DecisionProfile_connectionId_DecisionConnection_id_fkey",
+        "n|fk|public.DecisionProfile.DecisionProfile_connectionId_DecisionConnection_id_fkey",
+        "e|fk|public.DecisionProfile.DecisionProfile_connectionId_DecisionConnection_id_fkey",
+        "n|con|public.DecisionProfile.DecisionProfile_connectionId_DecisionConnection_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.DecisionProfile",
+        "n|sch|public",
+        "n|tbl|public.DecisionConnection",
+        "n|sch|public",
+        "n|col|public.DecisionProfile.connectionId",
+        "n|col|public.DecisionConnection.id",
+        "e|uniqueness|public.DecisionConnection.id"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "name": "DecisionConnection",
+        "isRlsEnabled": false,
+        "entityType": "tables"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "name": "DecisionProfile",
+        "isRlsEnabled": false,
+        "entityType": "tables"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "name": "DecisionConnectionStatus",
+        "values": [
+          "enabled",
+          "disabled"
+        ],
+        "entityType": "enums"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "name": "DecisionConnectionTestStatus",
+        "values": [
+          "passed",
+          "failed"
+        ],
+        "entityType": "enums"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "name": "DecisionProviderKind",
+        "values": [
+          "typesafe",
+          "systemOneCompatible",
+          "openrouterDecision"
+        ],
+        "entityType": "enums"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "name": "DecisionProfileStatus",
+        "values": [
+          "enabled",
+          "disabled"
+        ],
+        "entityType": "enums"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "DecisionConnection",
+        "name": "id",
+        "type": "bigint",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "DecisionConnection",
+        "name": "createdAt",
+        "type": "timestamp(6) with time zone",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "now()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "DecisionConnection",
+        "name": "updatedAt",
+        "type": "timestamp(6) with time zone",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "now()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "DecisionConnection",
+        "name": "workspaceId",
+        "type": "bigint",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "DecisionConnection",
+        "name": "name",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "DecisionConnection",
+        "name": "providerKind",
+        "type": "DecisionProviderKind",
+        "typeSchema": "public",
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "DecisionConnection",
+        "name": "endpoint",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "DecisionConnection",
+        "name": "credential",
+        "type": "jsonb",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "DecisionConnection",
+        "name": "modelCatalog",
+        "type": "jsonb",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "DecisionConnection",
+        "name": "defaultModel",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "DecisionConnection",
+        "name": "status",
+        "type": "DecisionConnectionStatus",
+        "typeSchema": "public",
+        "notNull": true,
+        "dimensions": 0,
+        "default": "'enabled'",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "DecisionConnection",
+        "name": "lastTestStatus",
+        "type": "DecisionConnectionTestStatus",
+        "typeSchema": "public",
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "DecisionConnection",
+        "name": "lastTestedAt",
+        "type": "timestamp(6) with time zone",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "DecisionProfile",
+        "name": "id",
+        "type": "bigint",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "DecisionProfile",
+        "name": "createdAt",
+        "type": "timestamp(6) with time zone",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "now()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "DecisionProfile",
+        "name": "updatedAt",
+        "type": "timestamp(6) with time zone",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "now()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "DecisionProfile",
+        "name": "workspaceId",
+        "type": "bigint",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "DecisionProfile",
+        "name": "name",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "DecisionProfile",
+        "name": "description",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "DecisionProfile",
+        "name": "status",
+        "type": "DecisionProfileStatus",
+        "typeSchema": "public",
+        "notNull": true,
+        "dimensions": 0,
+        "default": "'enabled'",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "DecisionProfile",
+        "name": "connectionId",
+        "type": "bigint",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "DecisionProfile",
+        "name": "model",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "DecisionProfile",
+        "name": "contract",
+        "type": "jsonb",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "DecisionProfile",
+        "name": "thresholdConfig",
+        "type": "jsonb",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "DecisionProfile",
+        "name": "globalRouterEnabled",
+        "type": "boolean",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "false",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "DecisionProfile",
+        "name": "globalRouterConfig",
+        "type": "jsonb",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "DecisionConnection",
+        "name": "DecisionConnection_workspaceId_idx",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "workspaceId",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "DecisionConnection",
+        "name": "DecisionConnection_workspaceId_name_key",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "workspaceId",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "name",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": true,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "DecisionProfile",
+        "name": "DecisionProfile_workspaceId_idx",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "workspaceId",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "DecisionProfile",
+        "name": "DecisionProfile_connectionId_idx",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "connectionId",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "DecisionProfile",
+        "name": "DecisionProfile_workspaceId_name_key",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "workspaceId",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "name",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": true,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "DecisionProfile",
+        "name": "DecisionProfile_workspaceId_globalRouter_key",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "workspaceId",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": true,
+        "where": "\"globalRouterEnabled\" = true",
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "DecisionConnection",
+        "name": "DecisionConnection_workspaceId_Workspace_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "workspaceId"
+        ],
+        "schemaTo": "public",
+        "tableTo": "Workspace",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "CASCADE",
+        "onDelete": "CASCADE",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "DecisionProfile",
+        "name": "DecisionProfile_workspaceId_Workspace_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "workspaceId"
+        ],
+        "schemaTo": "public",
+        "tableTo": "Workspace",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "CASCADE",
+        "onDelete": "CASCADE",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "DecisionProfile",
+        "name": "DecisionProfile_connectionId_DecisionConnection_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "connectionId"
+        ],
+        "schemaTo": "public",
+        "tableTo": "DecisionConnection",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "CASCADE",
+        "onDelete": "RESTRICT",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "DecisionConnection",
+        "name": "DecisionConnection_pkey",
+        "columns": [
+          "id"
+        ],
+        "nameExplicit": false,
+        "entityType": "pks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "DecisionProfile",
+        "name": "DecisionProfile_pkey",
+        "columns": [
+          "id"
+        ],
+        "nameExplicit": false,
+        "entityType": "pks"
+      }
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"AnalyticsBotMessageEvent\",\"inboxId\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"AnalyticsContactEvent\",\"inboxId\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"AnalyticsContactEvent\",\"language\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"AnalyticsConversationEvent\",\"inboxId\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"AnalyticsMessageEvent\",\"inboxId\"]"
+    }
+  ]
+}

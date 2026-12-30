@@ -16,8 +16,7 @@ const mocks = vi.hoisted(() => {
         redisData.set(key, JSON.stringify(value))
         return Promise.resolve()
       }),
-      sadd: vi.fn(() => Promise.resolve(1)),
-      expire: vi.fn(() => Promise.resolve(1)),
+      addToTagSet: vi.fn(() => Promise.resolve()),
       delete: vi.fn((keys: string | string[]) => {
         const keysArray = Array.isArray(keys) ? keys : [keys]
         for (const key of keysArray) {
@@ -84,9 +83,10 @@ describe("withCache", () => {
       dynamicTags: (result) => [`workspaces:${result.id}`],
     })
 
-    expect(mocks.distributedStore.sadd).toHaveBeenCalledWith(
+    expect(mocks.distributedStore.addToTagSet).toHaveBeenCalledWith(
       "tags:workspaces:1",
       "sj:workspaces:1",
+      24 * 60 * 60,
     )
   })
 
@@ -102,6 +102,44 @@ describe("withCache", () => {
     const result = await withCache("workspaces:1", source)
     expect(source).toHaveBeenCalledTimes(1)
     expect(result).toEqual({ id: "2" })
+  })
+
+  test("ttlFor overrides the write TTL per result (short negative, long positive)", async () => {
+    const ttlFor = (hasRule: boolean) => (hasRule ? 60 : 10)
+
+    await withCache("gate:neg", () => Promise.resolve(false), {
+      ttl: 60,
+      ttlFor,
+    })
+    expect(mocks.distributedStore.put).toHaveBeenLastCalledWith(
+      "sj:gate:neg",
+      expect.anything(),
+      10,
+    )
+
+    await withCache("gate:pos", () => Promise.resolve(true), {
+      ttl: 60,
+      ttlFor,
+    })
+    expect(mocks.distributedStore.put).toHaveBeenLastCalledWith(
+      "sj:gate:pos",
+      expect.anything(),
+      60,
+    )
+  })
+
+  test("a short-lived negative entry never truncates the shared tag set's expiry", async () => {
+    await withCache("gate:neg", () => Promise.resolve(false), {
+      ttl: 60,
+      ttlFor: () => 10,
+      tags: ["ws-1"],
+    })
+
+    expect(mocks.distributedStore.addToTagSet).toHaveBeenCalledWith(
+      "tags:ws-1",
+      "sj:gate:neg",
+      60,
+    )
   })
 
   test("does not cache null or undefined results", async () => {

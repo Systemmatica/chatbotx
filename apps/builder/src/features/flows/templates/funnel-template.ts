@@ -179,6 +179,7 @@ const toExport = (input: {
       },
     ],
     customFields: input.customFields ?? {},
+    botFields: {},
   }
 }
 

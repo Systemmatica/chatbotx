@@ -1,0 +1,550 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "e52fd6fb-fdc9-4bd9-8415-c5aeb3d138b7",
+  "prevIds": [
+    "e931e0d8-1a68-4d10-969e-4d125dd20633"
+  ],
+  "footprints": [
+    {
+      "statementType": "alter_enum",
+      "statementTarget": [
+        "enum",
+        "public",
+        "coexistRunStatus"
+      ],
+      "writes": [
+        "s|enum|public.coexistRunStatus"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "drop_table",
+      "statementTarget": [
+        "table",
+        "public",
+        "FacebookMarketingMessage"
+      ],
+      "writes": [
+        "s|tbl|public.FacebookMarketingMessage",
+        "n|tbl|public.FacebookMarketingMessage",
+        "e|tbl|public.FacebookMarketingMessage",
+        "n|rel|public.FacebookMarketingMessage",
+        "n|type|public.FacebookMarketingMessage"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "drop_table",
+      "statementTarget": [
+        "table",
+        "public",
+        "FacebookMarketingMessagesAuth"
+      ],
+      "writes": [
+        "s|tbl|public.FacebookMarketingMessagesAuth",
+        "n|tbl|public.FacebookMarketingMessagesAuth",
+        "e|tbl|public.FacebookMarketingMessagesAuth",
+        "n|rel|public.FacebookMarketingMessagesAuth",
+        "n|type|public.FacebookMarketingMessagesAuth"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "CoexistSyncRun",
+        "pendingPatches"
+      ],
+      "writes": [
+        "s|col|public.CoexistSyncRun.pendingPatches",
+        "n|col|public.CoexistSyncRun.pendingPatches",
+        "e|col|public.CoexistSyncRun.pendingPatches"
+      ],
+      "reads": [
+        "n|tbl|public.CoexistSyncRun",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "CoexistSyncRun",
+        "claimToken"
+      ],
+      "writes": [
+        "s|col|public.CoexistSyncRun.claimToken",
+        "n|col|public.CoexistSyncRun.claimToken",
+        "e|col|public.CoexistSyncRun.claimToken"
+      ],
+      "reads": [
+        "n|tbl|public.CoexistSyncRun",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "Minigame",
+        "sharesCount"
+      ],
+      "writes": [
+        "s|col|public.Minigame.sharesCount",
+        "n|col|public.Minigame.sharesCount",
+        "e|col|public.Minigame.sharesCount"
+      ],
+      "reads": [
+        "n|tbl|public.Minigame",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "MinigameContact",
+        "sharesCount"
+      ],
+      "writes": [
+        "s|col|public.MinigameContact.sharesCount",
+        "n|col|public.MinigameContact.sharesCount",
+        "e|col|public.MinigameContact.sharesCount"
+      ],
+      "reads": [
+        "n|tbl|public.MinigameContact",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "WhatsappCoexistStaging",
+        "parseFailedAt"
+      ],
+      "writes": [
+        "s|col|public.WhatsappCoexistStaging.parseFailedAt",
+        "n|col|public.WhatsappCoexistStaging.parseFailedAt",
+        "e|col|public.WhatsappCoexistStaging.parseFailedAt"
+      ],
+      "reads": [
+        "n|tbl|public.WhatsappCoexistStaging",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "WhatsappSignupSession",
+        "claimedPhoneNumberIds"
+      ],
+      "writes": [
+        "s|col|public.WhatsappSignupSession.claimedPhoneNumberIds",
+        "n|col|public.WhatsappSignupSession.claimedPhoneNumberIds",
+        "e|col|public.WhatsappSignupSession.claimedPhoneNumberIds"
+      ],
+      "reads": [
+        "n|tbl|public.WhatsappSignupSession",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "WhatsappCoexistStaging",
+        "WhatsappCoexistStaging_parseFailedAt_idx"
+      ],
+      "writes": [
+        "s|idx|public.WhatsappCoexistStaging_parseFailedAt_idx",
+        "n|idx|public.WhatsappCoexistStaging_parseFailedAt_idx",
+        "e|idx|public.WhatsappCoexistStaging_parseFailedAt_idx",
+        "n|rel|public.WhatsappCoexistStaging_parseFailedAt_idx"
+      ],
+      "reads": [
+        "n|tbl|public.WhatsappCoexistStaging",
+        "n|sch|public",
+        "n|col|public.WhatsappCoexistStaging.parseFailedAt"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "Contact",
+        "idx_contact_workspace_email"
+      ],
+      "writes": [
+        "s|idx|public.idx_contact_workspace_email",
+        "n|idx|public.idx_contact_workspace_email",
+        "e|idx|public.idx_contact_workspace_email",
+        "n|rel|public.idx_contact_workspace_email"
+      ],
+      "reads": [
+        "n|tbl|public.Contact",
+        "n|sch|public",
+        "n|col|public.Contact.workspaceId",
+        "n|col|public.Contact.email"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "Contact",
+        "idx_contact_workspace_phone_number"
+      ],
+      "writes": [
+        "s|idx|public.idx_contact_workspace_phone_number",
+        "n|idx|public.idx_contact_workspace_phone_number",
+        "e|idx|public.idx_contact_workspace_phone_number",
+        "n|rel|public.idx_contact_workspace_phone_number"
+      ],
+      "reads": [
+        "n|tbl|public.Contact",
+        "n|sch|public",
+        "n|col|public.Contact.workspaceId",
+        "n|col|public.Contact.phoneNumber"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "CoexistSyncRun",
+        "name": "pendingPatches",
+        "type": "jsonb",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "CoexistSyncRun",
+        "name": "claimToken",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "Minigame",
+        "name": "sharesCount",
+        "type": "integer",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "0",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "MinigameContact",
+        "name": "sharesCount",
+        "type": "integer",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "0",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "WhatsappCoexistStaging",
+        "name": "parseFailedAt",
+        "type": "timestamp(6) with time zone",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "WhatsappSignupSession",
+        "name": "claimedPhoneNumberIds",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 1,
+        "default": "'{}'",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "WhatsappCoexistStaging",
+        "name": "WhatsappCoexistStaging_parseFailedAt_idx",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "parseFailedAt",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": "\"parseFailedAt\" IS NOT NULL",
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "Contact",
+        "name": "idx_contact_workspace_email",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "workspaceId",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "email",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "Contact",
+        "name": "idx_contact_workspace_phone_number",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "workspaceId",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "phoneNumber",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "drop",
+      "key": "tables\u0000[\"public\",\"FacebookMarketingMessage\"]"
+    },
+    {
+      "op": "drop",
+      "key": "tables\u0000[\"public\",\"FacebookMarketingMessagesAuth\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"FacebookMarketingMessage\",\"id\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"FacebookMarketingMessage\",\"createdAt\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"FacebookMarketingMessage\",\"updatedAt\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"FacebookMarketingMessage\",\"workspaceId\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"FacebookMarketingMessage\",\"name\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"FacebookMarketingMessage\",\"pageId\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"FacebookMarketingMessage\",\"adAccountId\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"FacebookMarketingMessage\",\"currency\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"FacebookMarketingMessage\",\"currencyOffset\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"FacebookMarketingMessage\",\"budgetType\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"FacebookMarketingMessage\",\"budgetMinorUnits\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"FacebookMarketingMessage\",\"content\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"FacebookMarketingMessage\",\"campaignId\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"FacebookMarketingMessage\",\"facebookUserId\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"FacebookMarketingMessagesAuth\",\"id\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"FacebookMarketingMessagesAuth\",\"createdAt\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"FacebookMarketingMessagesAuth\",\"updatedAt\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"FacebookMarketingMessagesAuth\",\"workspaceId\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"FacebookMarketingMessagesAuth\",\"auth\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"FacebookMarketingMessagesAuth\",\"tokenExpiresAt\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"FacebookMarketingMessagesAuth\",\"status\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"FacebookMarketingMessagesAuth\",\"facebookUserId\"]"
+    },
+    {
+      "op": "drop",
+      "key": "indexes\u0000[\"public\",\"FacebookMarketingMessage_workspaceId_idx\"]"
+    },
+    {
+      "op": "drop",
+      "key": "indexes\u0000[\"public\",\"FacebookMarketingMessage_campaignId_key\"]"
+    },
+    {
+      "op": "drop",
+      "key": "indexes\u0000[\"public\",\"FacebookMarketingMessagesAuth_workspaceId_key\"]"
+    },
+    {
+      "op": "drop",
+      "key": "fks\u0000[\"public\",\"FacebookMarketingMessage\",\"FacebookMarketingMessage_workspaceId_Workspace_id_fkey\"]"
+    },
+    {
+      "op": "drop",
+      "key": "fks\u0000[\"public\",\"FacebookMarketingMessagesAuth\",\"FacebookMarketingMessagesAuth_workspaceId_Workspace_id_fkey\"]"
+    },
+    {
+      "op": "drop",
+      "key": "pks\u0000[\"public\",\"FacebookMarketingMessage\",\"FacebookMarketingMessage_pkey\"]"
+    },
+    {
+      "op": "drop",
+      "key": "pks\u0000[\"public\",\"FacebookMarketingMessagesAuth\",\"FacebookMarketingMessagesAuth_pkey\"]"
+    },
+    {
+      "op": "alter",
+      "key": "enums\u0000[\"public\",\"coexistRunStatus\"]",
+      "set": {
+        "values": [
+          "init",
+          "running",
+          "succeeded",
+          "failed",
+          "partial",
+          "waiting"
+        ]
+      }
+    }
+  ]
+}

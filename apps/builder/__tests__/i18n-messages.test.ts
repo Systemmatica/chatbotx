@@ -39,7 +39,7 @@ const icuCategoryPattern = /^\s*(=?[\w-]+)\s*\{/
 // CLDR plural keywords, plus ICU explicit-value branches such as `=0` / `=1`.
 const pluralCategoryPattern = /^(=\d+|zero|one|two|few|many|other)$/
 const zeroWidthPattern = /\u200b|\u200c|\u200d|\ufeff/
-const completeCatalogLocales = ["en", "vi"] as const
+const completeCatalogLocales = ["az", "en", "ru", "vi"] as const
 const cjkCatalogLocales = ["zh-TW", "zh-CN"].filter((locale) =>
   isLocale(locale),
 )
@@ -100,6 +100,29 @@ const getIcuStructures = (message: string): IcuStructure[] => {
   }
 
   return structures
+}
+
+// Russian repeats a `select` nested in a `plural` once per few/many branch, so
+// its structures are compared without repeats and in one order.
+const comparableStructures = (
+  locale: Locale,
+  structures: IcuStructure[],
+): IcuStructure[] => {
+  if (locale !== "ru") {
+    return structures
+  }
+  const byBranches = new Map<string, IcuStructure>()
+  for (const structure of structures) {
+    const branches =
+      structure.keyword === "select" ? structure.categories.join() : ""
+    byBranches.set(
+      `${structure.argument} ${structure.keyword} ${branches}`,
+      structure,
+    )
+  }
+  return [...byBranches.entries()]
+    .sort(([a], [b]) => (a < b ? -1 : 1))
+    .map(([, structure]) => structure)
 }
 
 describe("builder message catalogs", () => {
@@ -169,7 +192,10 @@ describe("builder message catalogs", () => {
         continue
       }
 
-      const expected = getIcuStructures(englishValue)
+      const expected = comparableStructures(
+        locale,
+        getIcuStructures(englishValue),
+      )
       if (expected.length === 0) {
         continue
       }
@@ -177,7 +203,10 @@ describe("builder message catalogs", () => {
       const translatedValue = translatedMessages[key]
       expect(typeof translatedValue, key).toBe("string")
 
-      const actual = getIcuStructures(translatedValue as string)
+      const actual = comparableStructures(
+        locale,
+        getIcuStructures(translatedValue as string),
+      )
 
       // Arguments and keywords must line up one-for-one with English.
       expect(

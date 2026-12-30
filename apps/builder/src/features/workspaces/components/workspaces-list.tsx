@@ -17,13 +17,21 @@ import { cn } from "@chatbotx.io/ui/lib/utils"
 import { CrownIcon, PlusCircleIcon } from "lucide-react"
 import Link from "next/link"
 import { getTranslations } from "next-intl/server"
+import type { ReactNode } from "react"
 import { UpgradePlanButton } from "@/enterprise/features/billing/upgrade-plan-dialog"
-import { isCloud, isCommunity } from "@/env"
+import { isCommunity } from "@/env"
+import { type BlockReason, blockedCreateMessageKey } from "@/lib/quota-metrics"
 import { formatScheduleTime } from "../helpers"
+import type { HomeTab } from "../schema/home-search-params"
 import type { WorkspaceResource } from "../schema/resource"
+import { HomeTabs, homeTabLinkId } from "./home-tabs"
 import { WorkspaceStatusSwitch } from "./workspace-status-switch"
 
 type WorkspacesListProps = {
+  /** `isBillingEnabled()`, resolved once by the page. */
+  billing: boolean
+  /** Billing and the serving tenant's active AI Platform provider, resolved by the page. */
+  showAiCredit?: boolean
   user: {
     name: string | null
     email: string
@@ -33,9 +41,18 @@ type WorkspacesListProps = {
   isAtLimit?: boolean
   blocked?: boolean
   /** Why creation is blocked; picks the create-card copy. Defaults to the plan/trial message. */
-  reason?: "status" | "mac" | null
+  reason?: BlockReason | null
   ownerWorkspaceIds?: string[]
   superAdminWorkspaceIds?: string[]
+  /** The open section of the home page. */
+  activeTab?: HomeTab
+  /** Whether the Templates tab is offered (the tenant's store has something to show). */
+  showTemplatesTab?: boolean
+  /** The number shown next to the Templates tab: the catalog's card count. */
+  templateCount?: number
+  /** The content of the Templates tab; the page fills it only while that tab is open. */
+  templatesPanel?: ReactNode
+  aiCreditPanel?: ReactNode
 }
 
 const CARD_STYLES =
@@ -177,7 +194,9 @@ const WorkspaceCard = ({
             ) : null}
             {isScheduledForDeletion ? (
               <div className="line-clamp-1 text-center text-destructive text-xs">
-                {t("workspace.deletion.badge")}
+                {workspace.purgeStartedAt
+                  ? t("workspace.deletion.purging")
+                  : t("workspace.deletion.badge")}
               </div>
             ) : null}
           </div>
@@ -188,6 +207,8 @@ const WorkspaceCard = ({
 }
 
 const WorkspacesList = async ({
+  billing,
+  showAiCredit = false,
   user,
   workspaces,
   isAtLimit = false,
@@ -195,16 +216,24 @@ const WorkspacesList = async ({
   reason,
   ownerWorkspaceIds = [],
   superAdminWorkspaceIds = [],
+  activeTab = "workspaces",
+  showTemplatesTab = false,
+  templateCount = 0,
+  templatesPanel,
+  aiCreditPanel,
 }: WorkspacesListProps) => {
   const t = await getTranslations()
   const createLabel = t("actions.createFeature", {
     feature: t("fields.workspace.label"),
   })
-  // Community hides the card unless the self-hoster raised COMMUNITY_MAX_WORKSPACES;
-  // the service still enforces the cap server-side.
+  // Community hides the card once a workspace exists, unless the self-hoster
+  // raised COMMUNITY_MAX_WORKSPACES (the service enforces the cap server-side).
+  // A user with no workspace always gets it: there is no other way to create one.
   const communityCap = isCommunity() ? getCommunityMaxWorkspaces() : 0
   const showCreateCard =
-    !isCommunity() || (communityCap > 1 && workspaces.length < communityCap)
+    !isCommunity() ||
+    workspaces.length === 0 ||
+    (communityCap > 1 && workspaces.length < communityCap)
   const ownerIds = new Set(ownerWorkspaceIds)
   const superAdminIds = new Set(superAdminWorkspaceIds)
   const ownerLabel = t("home.owner")
@@ -212,6 +241,63 @@ const WorkspacesList = async ({
   const usedCount = workspaces.length
   const greetingName = user.name?.trim() || user.email
   const hasWorkspaces = workspaces.length > 0
+
+  const workspacesContent =
+    hasWorkspaces || showCreateCard ? (
+      <ul className="flex list-none flex-wrap gap-5 p-0 pb-1">
+        {showCreateCard && (
+          <li className="list-none">
+            <CreateWorkspaceCard
+              disabled={isAtLimit || blocked}
+              disabledReason={
+                blocked
+                  ? t(blockedCreateMessageKey(reason), {
+                      feature: t("fields.workspace.label"),
+                    })
+                  : t("billing.limitReached.workspaces")
+              }
+              label={createLabel}
+            />
+          </li>
+        )}
+        {workspaces.map((workspace) => (
+          <li className="list-none" key={workspace.id}>
+            <WorkspaceCard
+              canManageStatus={superAdminIds.has(workspace.id)}
+              ownerLabel={ownerIds.has(workspace.id) ? ownerLabel : undefined}
+              t={t}
+              workspace={workspace}
+            />
+          </li>
+        ))}
+      </ul>
+    ) : (
+      <p className="text-muted-foreground text-sm">{t("home.noWorkspaces")}</p>
+    )
+
+  const homeTabLabels: Record<HomeTab, string> = {
+    workspaces: t("billing.usage.workspaces"),
+    templates: t("home.tabs.templates"),
+    "ai-credit": t("aiCreditUsage.title"),
+  }
+
+  // The Templates tab exists only while it is offered, so a stale `activeTab`
+  // can never leave the workspaces heading over an empty body.
+  const aiCreditVisible = billing && showAiCredit
+  let openTab: HomeTab = "workspaces"
+  if (activeTab === "ai-credit" && aiCreditVisible) {
+    openTab = "ai-credit"
+  }
+  if (activeTab === "templates" && showTemplatesTab) {
+    openTab = "templates"
+  }
+  const showTabs = showTemplatesTab || aiCreditVisible
+
+  const tabContent: Record<HomeTab, ReactNode> = {
+    workspaces: workspacesContent,
+    templates: templatesPanel,
+    "ai-credit": aiCreditPanel,
+  }
 
   return (
     // `4rem` is 2x the host page's `py-8` (top inset + matching bottom
@@ -229,13 +315,29 @@ const WorkspacesList = async ({
       </header>
 
       <div className="mt-8 flex shrink-0 items-baseline gap-3">
-        <h2 className="font-semibold text-base">
-          {t("billing.usage.workspaces")}
-        </h2>
-        <span className="font-medium text-muted-foreground text-sm tabular-nums">
-          {usedCount}
-        </span>
-        {isAtLimit && isCloud() && (
+        {showTabs ? (
+          <HomeTabs
+            activeTab={openTab}
+            counts={{ workspaces: usedCount, templates: templateCount }}
+            labels={homeTabLabels}
+            navLabel={t("home.tabs.label")}
+            visibleTabs={[
+              "workspaces",
+              ...(showTemplatesTab ? ["templates" as const] : []),
+              ...(aiCreditVisible ? ["ai-credit" as const] : []),
+            ]}
+          />
+        ) : (
+          <>
+            <h2 className="font-semibold text-base">
+              {t("billing.usage.workspaces")}
+            </h2>
+            <span className="font-medium text-muted-foreground text-sm tabular-nums">
+              {usedCount}
+            </span>
+          </>
+        )}
+        {openTab === "workspaces" && isAtLimit && billing && (
           <UpgradePlanButton className="ms-auto" size="sm" variant="outline">
             <CrownIcon aria-hidden className="size-3.5" />
             {t("actions.upgradePlan")}
@@ -249,48 +351,16 @@ const WorkspacesList = async ({
         actually shrink and scroll instead of pushing past the `<main>`'s
         `max-h` — same requirement as the rail's own scrolling body in
         `account-rail.tsx`. `overscroll-contain` stops scroll-chaining into
-        the document once the grid bottoms out.
+        the document once the grid bottoms out. `scrollbar-hide` keeps
+        wheel, touch and keyboard scrolling but not the bar itself.
       */}
-      <div className="mt-5 min-h-0 flex-1 overflow-y-auto overscroll-contain pt-2">
-        {hasWorkspaces || showCreateCard ? (
-          <ul className="flex list-none flex-wrap gap-5 p-0 pb-1">
-            {showCreateCard && (
-              <li className="list-none">
-                <CreateWorkspaceCard
-                  disabled={isAtLimit || blocked}
-                  disabledReason={
-                    blocked
-                      ? t(
-                          reason === "mac"
-                            ? "billing.macLimitReached.createDisabled"
-                            : "billing.trialExpired.createDisabled",
-                          { feature: t("fields.workspace.label") },
-                        )
-                      : t("billing.limitReached.workspaces")
-                  }
-                  label={createLabel}
-                />
-              </li>
-            )}
-            {workspaces.map((workspace) => (
-              <li className="list-none" key={workspace.id}>
-                <WorkspaceCard
-                  canManageStatus={superAdminIds.has(workspace.id)}
-                  ownerLabel={
-                    ownerIds.has(workspace.id) ? ownerLabel : undefined
-                  }
-                  t={t}
-                  workspace={workspace}
-                />
-              </li>
-            ))}
-          </ul>
-        ) : (
-          <p className="text-muted-foreground text-sm">
-            {t("home.noWorkspaces")}
-          </p>
-        )}
-      </div>
+      <section
+        aria-labelledby={showTabs ? homeTabLinkId(openTab) : undefined}
+        className="scrollbar-hide mt-5 min-h-0 flex-1 overflow-y-auto overscroll-contain pt-2"
+        key={openTab}
+      >
+        {tabContent[openTab]}
+      </section>
     </main>
   )
 }

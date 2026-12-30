@@ -1,6 +1,5 @@
 "use client"
 
-import type { IntegrationWebchatModel } from "@chatbotx.io/database/types"
 import { DataTable } from "@chatbotx.io/ui/components/data-table/data-table"
 import { DataTableToolbar } from "@chatbotx.io/ui/components/data-table/data-table-toolbar"
 import { useDataTable } from "@chatbotx.io/ui/hooks/use-data-table"
@@ -8,11 +7,13 @@ import type { DataTableRowAction } from "@chatbotx.io/ui/types/data-table"
 import { useRouter } from "next/navigation"
 import { useTranslations } from "next-intl"
 import React, { useMemo, useState } from "react"
+import { TemplateLockedList } from "@/features/templates/components/lock-context"
 import { useWorkspaceId } from "@/hooks/routing"
 import { getWebchatColumns } from "./columns/webchat-columns"
 import { WebchatTableToolbarActions } from "./components/webchat-table-toolbar-actions"
 import { DeleteWebchatDialog } from "./dialogs/delete-webchat-dialog"
 import type { listIntegrationWebchats } from "./queries"
+import type { IntegrationWebchatSettings } from "./schema/resource"
 
 type WebchatTableProps = {
   canCreate?: boolean
@@ -29,7 +30,7 @@ export function WebchatTable({
   const t = useTranslations()
 
   const [rowAction, setRowAction] =
-    useState<DataTableRowAction<IntegrationWebchatModel> | null>(null)
+    useState<DataTableRowAction<IntegrationWebchatSettings> | null>(null)
   const columns = useMemo(() => getWebchatColumns({ t, setRowAction }), [t])
 
   const { table } = useDataTable({
@@ -46,7 +47,11 @@ export function WebchatTable({
   })
 
   return (
-    <>
+    <TemplateLockedList
+      resourceKind="integrationWebchat"
+      rows={data}
+      workspaceId={workspaceId}
+    >
       <DataTable table={table}>
         <DataTableToolbar table={table}>
           <WebchatTableToolbarActions
@@ -69,6 +74,6 @@ export function WebchatTable({
         webchatId={rowAction?.row.original.id ?? ""}
         workspaceId={workspaceId}
       />
-    </>
+    </TemplateLockedList>
   )
 }

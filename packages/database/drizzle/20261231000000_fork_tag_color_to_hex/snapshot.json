@@ -1,0 +1,2944 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "b871b618-7650-4277-8351-f626ed2a6500",
+  "prevIds": [
+    "1cb68d4b-b860-4a77-8e5a-ec8d9a3c4d0f"
+  ],
+  "footprints": [
+    {
+      "statementType": "create_enum",
+      "statementTarget": [
+        "enum",
+        "public",
+        "contactEventActorType"
+      ],
+      "writes": [
+        "s|enum|public.contactEventActorType",
+        "n|enum|public.contactEventActorType",
+        "e|enum|public.contactEventActorType",
+        "n|type|public.contactEventActorType"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "create_enum",
+      "statementTarget": [
+        "enum",
+        "public",
+        "contactEventType"
+      ],
+      "writes": [
+        "s|enum|public.contactEventType",
+        "n|enum|public.contactEventType",
+        "e|enum|public.contactEventType",
+        "n|type|public.contactEventType"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "create_enum",
+      "statementTarget": [
+        "enum",
+        "public",
+        "leadMagnetKind"
+      ],
+      "writes": [
+        "s|enum|public.leadMagnetKind",
+        "n|enum|public.leadMagnetKind",
+        "e|enum|public.leadMagnetKind",
+        "n|type|public.leadMagnetKind"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "alter_enum",
+      "statementTarget": [
+        "enum",
+        "public",
+        "customFieldType"
+      ],
+      "writes": [
+        "s|enum|public.customFieldType"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "public",
+        "ContactEvent"
+      ],
+      "writes": [
+        "s|tbl|public.ContactEvent",
+        "n|tbl|public.ContactEvent",
+        "e|tbl|public.ContactEvent",
+        "n|rel|public.ContactEvent",
+        "n|type|public.ContactEvent",
+        "n|rel|public.ContactEvent_pkey"
+      ],
+      "reads": [
+        "n|sch|public",
+        "n|enum|public.contactEventType",
+        "n|enum|public.contactEventActorType"
+      ]
+    },
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "public",
+        "ContactView"
+      ],
+      "writes": [
+        "s|tbl|public.ContactView",
+        "n|tbl|public.ContactView",
+        "e|tbl|public.ContactView",
+        "n|rel|public.ContactView",
+        "n|type|public.ContactView",
+        "n|rel|public.ContactView_pkey"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "public",
+        "KanbanBoard"
+      ],
+      "writes": [
+        "s|tbl|public.KanbanBoard",
+        "n|tbl|public.KanbanBoard",
+        "e|tbl|public.KanbanBoard",
+        "n|rel|public.KanbanBoard",
+        "n|type|public.KanbanBoard",
+        "n|rel|public.KanbanBoard_pkey"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "public",
+        "LeadMagnet"
+      ],
+      "writes": [
+        "s|tbl|public.LeadMagnet",
+        "n|tbl|public.LeadMagnet",
+        "e|tbl|public.LeadMagnet",
+        "n|rel|public.LeadMagnet",
+        "n|type|public.LeadMagnet",
+        "n|rel|public.LeadMagnet_pkey"
+      ],
+      "reads": [
+        "n|sch|public",
+        "n|enum|public.leadMagnetKind"
+      ]
+    },
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "public",
+        "PinnedFlow"
+      ],
+      "writes": [
+        "s|tbl|public.PinnedFlow",
+        "n|tbl|public.PinnedFlow",
+        "e|tbl|public.PinnedFlow",
+        "n|rel|public.PinnedFlow",
+        "n|type|public.PinnedFlow",
+        "n|rel|public.PinnedFlow_pkey"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "public",
+        "ProcessItem"
+      ],
+      "writes": [
+        "s|tbl|public.ProcessItem",
+        "n|tbl|public.ProcessItem",
+        "e|tbl|public.ProcessItem",
+        "n|rel|public.ProcessItem",
+        "n|type|public.ProcessItem",
+        "n|rel|public.ProcessItem_pkey"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "public",
+        "Process"
+      ],
+      "writes": [
+        "s|tbl|public.Process",
+        "n|tbl|public.Process",
+        "e|tbl|public.Process",
+        "n|rel|public.Process",
+        "n|type|public.Process",
+        "n|rel|public.Process_pkey"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "Contact",
+        "bio"
+      ],
+      "writes": [
+        "s|col|public.Contact.bio",
+        "n|col|public.Contact.bio",
+        "e|col|public.Contact.bio"
+      ],
+      "reads": [
+        "n|tbl|public.Contact",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "ContactInbox",
+        "currentFlowId"
+      ],
+      "writes": [
+        "s|col|public.ContactInbox.currentFlowId",
+        "n|col|public.ContactInbox.currentFlowId",
+        "e|col|public.ContactInbox.currentFlowId"
+      ],
+      "reads": [
+        "n|tbl|public.ContactInbox",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "ContactInbox",
+        "currentNodeId"
+      ],
+      "writes": [
+        "s|col|public.ContactInbox.currentNodeId",
+        "n|col|public.ContactInbox.currentNodeId",
+        "e|col|public.ContactInbox.currentNodeId"
+      ],
+      "reads": [
+        "n|tbl|public.ContactInbox",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "ContactInbox",
+        "currentNodeAt"
+      ],
+      "writes": [
+        "s|col|public.ContactInbox.currentNodeAt",
+        "n|col|public.ContactInbox.currentNodeAt",
+        "e|col|public.ContactInbox.currentNodeAt"
+      ],
+      "reads": [
+        "n|tbl|public.ContactInbox",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "ContactToTag",
+        "createdAt"
+      ],
+      "writes": [
+        "s|col|public.ContactToTag.createdAt",
+        "n|col|public.ContactToTag.createdAt",
+        "e|col|public.ContactToTag.createdAt"
+      ],
+      "reads": [
+        "n|tbl|public.ContactToTag",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "CustomField",
+        "icon"
+      ],
+      "writes": [
+        "s|col|public.CustomField.icon",
+        "n|col|public.CustomField.icon",
+        "e|col|public.CustomField.icon"
+      ],
+      "reads": [
+        "n|tbl|public.CustomField",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "CustomField",
+        "options"
+      ],
+      "writes": [
+        "s|col|public.CustomField.options",
+        "n|col|public.CustomField.options",
+        "e|col|public.CustomField.options"
+      ],
+      "reads": [
+        "n|tbl|public.CustomField",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "Workspace",
+        "stuckContactNotifyHours"
+      ],
+      "writes": [
+        "s|col|public.Workspace.stuckContactNotifyHours",
+        "n|col|public.Workspace.stuckContactNotifyHours",
+        "e|col|public.Workspace.stuckContactNotifyHours"
+      ],
+      "reads": [
+        "n|tbl|public.Workspace",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "WorkspaceMember",
+        "telegramChatId"
+      ],
+      "writes": [
+        "s|col|public.WorkspaceMember.telegramChatId",
+        "n|col|public.WorkspaceMember.telegramChatId",
+        "e|col|public.WorkspaceMember.telegramChatId"
+      ],
+      "reads": [
+        "n|tbl|public.WorkspaceMember",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "ContactEvent",
+        "ContactEvent_contactId_createdAt_idx"
+      ],
+      "writes": [
+        "s|idx|public.ContactEvent_contactId_createdAt_idx",
+        "n|idx|public.ContactEvent_contactId_createdAt_idx",
+        "e|idx|public.ContactEvent_contactId_createdAt_idx",
+        "n|rel|public.ContactEvent_contactId_createdAt_idx"
+      ],
+      "reads": [
+        "n|tbl|public.ContactEvent",
+        "n|sch|public",
+        "n|col|public.ContactEvent.contactId",
+        "n|col|public.ContactEvent.createdAt",
+        "n|col|public.ContactEvent.id"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "ContactEvent",
+        "ContactEvent_workspaceId_idx"
+      ],
+      "writes": [
+        "s|idx|public.ContactEvent_workspaceId_idx",
+        "n|idx|public.ContactEvent_workspaceId_idx",
+        "e|idx|public.ContactEvent_workspaceId_idx",
+        "n|rel|public.ContactEvent_workspaceId_idx"
+      ],
+      "reads": [
+        "n|tbl|public.ContactEvent",
+        "n|sch|public",
+        "n|col|public.ContactEvent.workspaceId"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "ContactView",
+        "ContactView_workspaceId_position_idx"
+      ],
+      "writes": [
+        "s|idx|public.ContactView_workspaceId_position_idx",
+        "n|idx|public.ContactView_workspaceId_position_idx",
+        "e|idx|public.ContactView_workspaceId_position_idx",
+        "n|rel|public.ContactView_workspaceId_position_idx"
+      ],
+      "reads": [
+        "n|tbl|public.ContactView",
+        "n|sch|public",
+        "n|col|public.ContactView.workspaceId",
+        "n|col|public.ContactView.position"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "KanbanBoard",
+        "KanbanBoard_workspaceId_idx"
+      ],
+      "writes": [
+        "s|idx|public.KanbanBoard_workspaceId_idx",
+        "n|idx|public.KanbanBoard_workspaceId_idx",
+        "e|idx|public.KanbanBoard_workspaceId_idx",
+        "n|rel|public.KanbanBoard_workspaceId_idx"
+      ],
+      "reads": [
+        "n|tbl|public.KanbanBoard",
+        "n|sch|public",
+        "n|col|public.KanbanBoard.workspaceId"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "KanbanBoard",
+        "KanbanBoard_flowId_idx"
+      ],
+      "writes": [
+        "s|idx|public.KanbanBoard_flowId_idx",
+        "n|idx|public.KanbanBoard_flowId_idx",
+        "e|idx|public.KanbanBoard_flowId_idx",
+        "n|rel|public.KanbanBoard_flowId_idx"
+      ],
+      "reads": [
+        "n|tbl|public.KanbanBoard",
+        "n|sch|public",
+        "n|col|public.KanbanBoard.flowId"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "KanbanBoard",
+        "KanbanBoard_customFieldId_idx"
+      ],
+      "writes": [
+        "s|idx|public.KanbanBoard_customFieldId_idx",
+        "n|idx|public.KanbanBoard_customFieldId_idx",
+        "e|idx|public.KanbanBoard_customFieldId_idx",
+        "n|rel|public.KanbanBoard_customFieldId_idx"
+      ],
+      "reads": [
+        "n|tbl|public.KanbanBoard",
+        "n|sch|public",
+        "n|col|public.KanbanBoard.customFieldId"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "LeadMagnet",
+        "LeadMagnet_workspaceId_name_key"
+      ],
+      "writes": [
+        "s|idx|public.LeadMagnet_workspaceId_name_key",
+        "n|idx|public.LeadMagnet_workspaceId_name_key",
+        "e|idx|public.LeadMagnet_workspaceId_name_key",
+        "n|rel|public.LeadMagnet_workspaceId_name_key"
+      ],
+      "reads": [
+        "n|tbl|public.LeadMagnet",
+        "n|sch|public",
+        "n|col|public.LeadMagnet.workspaceId",
+        "n|col|public.LeadMagnet.name"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "LeadMagnet",
+        "LeadMagnet_tagId_idx"
+      ],
+      "writes": [
+        "s|idx|public.LeadMagnet_tagId_idx",
+        "n|idx|public.LeadMagnet_tagId_idx",
+        "e|idx|public.LeadMagnet_tagId_idx",
+        "n|rel|public.LeadMagnet_tagId_idx"
+      ],
+      "reads": [
+        "n|tbl|public.LeadMagnet",
+        "n|sch|public",
+        "n|col|public.LeadMagnet.tagId"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "PinnedFlow",
+        "PinnedFlow_userId_workspaceId_flowId_key"
+      ],
+      "writes": [
+        "s|idx|public.PinnedFlow_userId_workspaceId_flowId_key",
+        "n|idx|public.PinnedFlow_userId_workspaceId_flowId_key",
+        "e|idx|public.PinnedFlow_userId_workspaceId_flowId_key",
+        "n|rel|public.PinnedFlow_userId_workspaceId_flowId_key"
+      ],
+      "reads": [
+        "n|tbl|public.PinnedFlow",
+        "n|sch|public",
+        "n|col|public.PinnedFlow.userId",
+        "n|col|public.PinnedFlow.workspaceId",
+        "n|col|public.PinnedFlow.flowId"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "PinnedFlow",
+        "PinnedFlow_flowId_idx"
+      ],
+      "writes": [
+        "s|idx|public.PinnedFlow_flowId_idx",
+        "n|idx|public.PinnedFlow_flowId_idx",
+        "e|idx|public.PinnedFlow_flowId_idx",
+        "n|rel|public.PinnedFlow_flowId_idx"
+      ],
+      "reads": [
+        "n|tbl|public.PinnedFlow",
+        "n|sch|public",
+        "n|col|public.PinnedFlow.flowId"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "ProcessItem",
+        "ProcessItem_processId_kind_entityId_key"
+      ],
+      "writes": [
+        "s|idx|public.ProcessItem_processId_kind_entityId_key",
+        "n|idx|public.ProcessItem_processId_kind_entityId_key",
+        "e|idx|public.ProcessItem_processId_kind_entityId_key",
+        "n|rel|public.ProcessItem_processId_kind_entityId_key"
+      ],
+      "reads": [
+        "n|tbl|public.ProcessItem",
+        "n|sch|public",
+        "n|col|public.ProcessItem.processId",
+        "n|col|public.ProcessItem.kind",
+        "n|col|public.ProcessItem.entityId"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "ProcessItem",
+        "ProcessItem_workspaceId_kind_entityId_idx"
+      ],
+      "writes": [
+        "s|idx|public.ProcessItem_workspaceId_kind_entityId_idx",
+        "n|idx|public.ProcessItem_workspaceId_kind_entityId_idx",
+        "e|idx|public.ProcessItem_workspaceId_kind_entityId_idx",
+        "n|rel|public.ProcessItem_workspaceId_kind_entityId_idx"
+      ],
+      "reads": [
+        "n|tbl|public.ProcessItem",
+        "n|sch|public",
+        "n|col|public.ProcessItem.workspaceId",
+        "n|col|public.ProcessItem.kind",
+        "n|col|public.ProcessItem.entityId"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "Process",
+        "Process_workspaceId_idx"
+      ],
+      "writes": [
+        "s|idx|public.Process_workspaceId_idx",
+        "n|idx|public.Process_workspaceId_idx",
+        "e|idx|public.Process_workspaceId_idx",
+        "n|rel|public.Process_workspaceId_idx"
+      ],
+      "reads": [
+        "n|tbl|public.Process",
+        "n|sch|public",
+        "n|col|public.Process.workspaceId"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "ContactEvent"
+      ],
+      "writes": [
+        "s|fk|public.ContactEvent.ContactEvent_workspaceId_Workspace_id_fkey",
+        "n|fk|public.ContactEvent.ContactEvent_workspaceId_Workspace_id_fkey",
+        "e|fk|public.ContactEvent.ContactEvent_workspaceId_Workspace_id_fkey",
+        "n|con|public.ContactEvent.ContactEvent_workspaceId_Workspace_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.ContactEvent",
+        "n|sch|public",
+        "n|tbl|public.Workspace",
+        "n|sch|public",
+        "n|col|public.ContactEvent.workspaceId",
+        "n|col|public.Workspace.id",
+        "e|uniqueness|public.Workspace.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "ContactEvent"
+      ],
+      "writes": [
+        "s|fk|public.ContactEvent.ContactEvent_contactId_Contact_id_fkey",
+        "n|fk|public.ContactEvent.ContactEvent_contactId_Contact_id_fkey",
+        "e|fk|public.ContactEvent.ContactEvent_contactId_Contact_id_fkey",
+        "n|con|public.ContactEvent.ContactEvent_contactId_Contact_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.ContactEvent",
+        "n|sch|public",
+        "n|tbl|public.Contact",
+        "n|sch|public",
+        "n|col|public.ContactEvent.contactId",
+        "n|col|public.Contact.id",
+        "e|uniqueness|public.Contact.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "ContactEvent"
+      ],
+      "writes": [
+        "s|fk|public.ContactEvent.ContactEvent_actorUserId_User_id_fkey",
+        "n|fk|public.ContactEvent.ContactEvent_actorUserId_User_id_fkey",
+        "e|fk|public.ContactEvent.ContactEvent_actorUserId_User_id_fkey",
+        "n|con|public.ContactEvent.ContactEvent_actorUserId_User_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.ContactEvent",
+        "n|sch|public",
+        "n|tbl|public.User",
+        "n|sch|public",
+        "n|col|public.ContactEvent.actorUserId",
+        "n|col|public.User.id",
+        "e|uniqueness|public.User.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "ContactView"
+      ],
+      "writes": [
+        "s|fk|public.ContactView.ContactView_createdById_User_id_fkey",
+        "n|fk|public.ContactView.ContactView_createdById_User_id_fkey",
+        "e|fk|public.ContactView.ContactView_createdById_User_id_fkey",
+        "n|con|public.ContactView.ContactView_createdById_User_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.ContactView",
+        "n|sch|public",
+        "n|tbl|public.User",
+        "n|sch|public",
+        "n|col|public.ContactView.createdById",
+        "n|col|public.User.id",
+        "e|uniqueness|public.User.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "ContactView"
+      ],
+      "writes": [
+        "s|fk|public.ContactView.ContactView_workspaceId_Workspace_id_fkey",
+        "n|fk|public.ContactView.ContactView_workspaceId_Workspace_id_fkey",
+        "e|fk|public.ContactView.ContactView_workspaceId_Workspace_id_fkey",
+        "n|con|public.ContactView.ContactView_workspaceId_Workspace_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.ContactView",
+        "n|sch|public",
+        "n|tbl|public.Workspace",
+        "n|sch|public",
+        "n|col|public.ContactView.workspaceId",
+        "n|col|public.Workspace.id",
+        "e|uniqueness|public.Workspace.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "KanbanBoard"
+      ],
+      "writes": [
+        "s|fk|public.KanbanBoard.KanbanBoard_customFieldId_CustomField_id_fkey",
+        "n|fk|public.KanbanBoard.KanbanBoard_customFieldId_CustomField_id_fkey",
+        "e|fk|public.KanbanBoard.KanbanBoard_customFieldId_CustomField_id_fkey",
+        "n|con|public.KanbanBoard.KanbanBoard_customFieldId_CustomField_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.KanbanBoard",
+        "n|sch|public",
+        "n|tbl|public.CustomField",
+        "n|sch|public",
+        "n|col|public.KanbanBoard.customFieldId",
+        "n|col|public.CustomField.id",
+        "e|uniqueness|public.CustomField.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "KanbanBoard"
+      ],
+      "writes": [
+        "s|fk|public.KanbanBoard.KanbanBoard_flowId_Flow_id_fkey",
+        "n|fk|public.KanbanBoard.KanbanBoard_flowId_Flow_id_fkey",
+        "e|fk|public.KanbanBoard.KanbanBoard_flowId_Flow_id_fkey",
+        "n|con|public.KanbanBoard.KanbanBoard_flowId_Flow_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.KanbanBoard",
+        "n|sch|public",
+        "n|tbl|public.Flow",
+        "n|sch|public",
+        "n|col|public.KanbanBoard.flowId",
+        "n|col|public.Flow.id",
+        "e|uniqueness|public.Flow.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "KanbanBoard"
+      ],
+      "writes": [
+        "s|fk|public.KanbanBoard.KanbanBoard_workspaceId_Workspace_id_fkey",
+        "n|fk|public.KanbanBoard.KanbanBoard_workspaceId_Workspace_id_fkey",
+        "e|fk|public.KanbanBoard.KanbanBoard_workspaceId_Workspace_id_fkey",
+        "n|con|public.KanbanBoard.KanbanBoard_workspaceId_Workspace_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.KanbanBoard",
+        "n|sch|public",
+        "n|tbl|public.Workspace",
+        "n|sch|public",
+        "n|col|public.KanbanBoard.workspaceId",
+        "n|col|public.Workspace.id",
+        "e|uniqueness|public.Workspace.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "LeadMagnet"
+      ],
+      "writes": [
+        "s|fk|public.LeadMagnet.LeadMagnet_tagId_Tag_id_fkey",
+        "n|fk|public.LeadMagnet.LeadMagnet_tagId_Tag_id_fkey",
+        "e|fk|public.LeadMagnet.LeadMagnet_tagId_Tag_id_fkey",
+        "n|con|public.LeadMagnet.LeadMagnet_tagId_Tag_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.LeadMagnet",
+        "n|sch|public",
+        "n|tbl|public.Tag",
+        "n|sch|public",
+        "n|col|public.LeadMagnet.tagId",
+        "n|col|public.Tag.id",
+        "e|uniqueness|public.Tag.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "LeadMagnet"
+      ],
+      "writes": [
+        "s|fk|public.LeadMagnet.LeadMagnet_workspaceId_Workspace_id_fkey",
+        "n|fk|public.LeadMagnet.LeadMagnet_workspaceId_Workspace_id_fkey",
+        "e|fk|public.LeadMagnet.LeadMagnet_workspaceId_Workspace_id_fkey",
+        "n|con|public.LeadMagnet.LeadMagnet_workspaceId_Workspace_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.LeadMagnet",
+        "n|sch|public",
+        "n|tbl|public.Workspace",
+        "n|sch|public",
+        "n|col|public.LeadMagnet.workspaceId",
+        "n|col|public.Workspace.id",
+        "e|uniqueness|public.Workspace.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "PinnedFlow"
+      ],
+      "writes": [
+        "s|fk|public.PinnedFlow.PinnedFlow_userId_User_id_fkey",
+        "n|fk|public.PinnedFlow.PinnedFlow_userId_User_id_fkey",
+        "e|fk|public.PinnedFlow.PinnedFlow_userId_User_id_fkey",
+        "n|con|public.PinnedFlow.PinnedFlow_userId_User_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.PinnedFlow",
+        "n|sch|public",
+        "n|tbl|public.User",
+        "n|sch|public",
+        "n|col|public.PinnedFlow.userId",
+        "n|col|public.User.id",
+        "e|uniqueness|public.User.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "PinnedFlow"
+      ],
+      "writes": [
+        "s|fk|public.PinnedFlow.PinnedFlow_workspaceId_Workspace_id_fkey",
+        "n|fk|public.PinnedFlow.PinnedFlow_workspaceId_Workspace_id_fkey",
+        "e|fk|public.PinnedFlow.PinnedFlow_workspaceId_Workspace_id_fkey",
+        "n|con|public.PinnedFlow.PinnedFlow_workspaceId_Workspace_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.PinnedFlow",
+        "n|sch|public",
+        "n|tbl|public.Workspace",
+        "n|sch|public",
+        "n|col|public.PinnedFlow.workspaceId",
+        "n|col|public.Workspace.id",
+        "e|uniqueness|public.Workspace.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "PinnedFlow"
+      ],
+      "writes": [
+        "s|fk|public.PinnedFlow.PinnedFlow_flowId_Flow_id_fkey",
+        "n|fk|public.PinnedFlow.PinnedFlow_flowId_Flow_id_fkey",
+        "e|fk|public.PinnedFlow.PinnedFlow_flowId_Flow_id_fkey",
+        "n|con|public.PinnedFlow.PinnedFlow_flowId_Flow_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.PinnedFlow",
+        "n|sch|public",
+        "n|tbl|public.Flow",
+        "n|sch|public",
+        "n|col|public.PinnedFlow.flowId",
+        "n|col|public.Flow.id",
+        "e|uniqueness|public.Flow.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "ProcessItem"
+      ],
+      "writes": [
+        "s|fk|public.ProcessItem.ProcessItem_processId_Process_id_fkey",
+        "n|fk|public.ProcessItem.ProcessItem_processId_Process_id_fkey",
+        "e|fk|public.ProcessItem.ProcessItem_processId_Process_id_fkey",
+        "n|con|public.ProcessItem.ProcessItem_processId_Process_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.ProcessItem",
+        "n|sch|public",
+        "n|tbl|public.Process",
+        "n|sch|public",
+        "n|col|public.ProcessItem.processId",
+        "n|col|public.Process.id",
+        "e|uniqueness|public.Process.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "ProcessItem"
+      ],
+      "writes": [
+        "s|fk|public.ProcessItem.ProcessItem_workspaceId_Workspace_id_fkey",
+        "n|fk|public.ProcessItem.ProcessItem_workspaceId_Workspace_id_fkey",
+        "e|fk|public.ProcessItem.ProcessItem_workspaceId_Workspace_id_fkey",
+        "n|con|public.ProcessItem.ProcessItem_workspaceId_Workspace_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.ProcessItem",
+        "n|sch|public",
+        "n|tbl|public.Workspace",
+        "n|sch|public",
+        "n|col|public.ProcessItem.workspaceId",
+        "n|col|public.Workspace.id",
+        "e|uniqueness|public.Workspace.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "Process"
+      ],
+      "writes": [
+        "s|fk|public.Process.Process_workspaceId_Workspace_id_fkey",
+        "n|fk|public.Process.Process_workspaceId_Workspace_id_fkey",
+        "e|fk|public.Process.Process_workspaceId_Workspace_id_fkey",
+        "n|con|public.Process.Process_workspaceId_Workspace_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.Process",
+        "n|sch|public",
+        "n|tbl|public.Workspace",
+        "n|sch|public",
+        "n|col|public.Process.workspaceId",
+        "n|col|public.Workspace.id",
+        "e|uniqueness|public.Workspace.id"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "name": "ContactEvent",
+        "isRlsEnabled": false,
+        "entityType": "tables"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "name": "ContactView",
+        "isRlsEnabled": false,
+        "entityType": "tables"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "name": "KanbanBoard",
+        "isRlsEnabled": false,
+        "entityType": "tables"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "name": "LeadMagnet",
+        "isRlsEnabled": false,
+        "entityType": "tables"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "name": "PinnedFlow",
+        "isRlsEnabled": false,
+        "entityType": "tables"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "name": "ProcessItem",
+        "isRlsEnabled": false,
+        "entityType": "tables"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "name": "Process",
+        "isRlsEnabled": false,
+        "entityType": "tables"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "name": "contactEventActorType",
+        "values": [
+          "user",
+          "bot",
+          "api"
+        ],
+        "entityType": "enums"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "name": "contactEventType",
+        "values": [
+          "tagAdded",
+          "tagRemoved",
+          "customFieldChanged",
+          "flowStarted",
+          "assignmentChanged",
+          "conversationClosed"
+        ],
+        "entityType": "enums"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "name": "leadMagnetKind",
+        "values": [
+          "book",
+          "article",
+          "template",
+          "video",
+          "checklist",
+          "other"
+        ],
+        "entityType": "enums"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "Contact",
+        "name": "bio",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "ContactEvent",
+        "name": "id",
+        "type": "bigint",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "ContactEvent",
+        "name": "createdAt",
+        "type": "timestamp(3) with time zone",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "now()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "ContactEvent",
+        "name": "workspaceId",
+        "type": "bigint",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "ContactEvent",
+        "name": "contactId",
+        "type": "bigint",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "ContactEvent",
+        "name": "type",
+        "type": "contactEventType",
+        "typeSchema": "public",
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "ContactEvent",
+        "name": "actorType",
+        "type": "contactEventActorType",
+        "typeSchema": "public",
+        "notNull": true,
+        "dimensions": 0,
+        "default": "'bot'",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "ContactEvent",
+        "name": "actorUserId",
+        "type": "bigint",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "ContactEvent",
+        "name": "payload",
+        "type": "jsonb",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "'{}'",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "ContactInbox",
+        "name": "currentFlowId",
+        "type": "bigint",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "ContactInbox",
+        "name": "currentNodeId",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "ContactInbox",
+        "name": "currentNodeAt",
+        "type": "timestamp(6) with time zone",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "ContactToTag",
+        "name": "createdAt",
+        "type": "timestamp(6) with time zone",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": "now()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "ContactView",
+        "name": "id",
+        "type": "bigint",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "ContactView",
+        "name": "createdAt",
+        "type": "timestamp(6) with time zone",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "now()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "ContactView",
+        "name": "updatedAt",
+        "type": "timestamp(6) with time zone",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "now()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "ContactView",
+        "name": "name",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "ContactView",
+        "name": "position",
+        "type": "integer",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "0",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "ContactView",
+        "name": "config",
+        "type": "jsonb",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "'{}'",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "ContactView",
+        "name": "createdById",
+        "type": "bigint",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "ContactView",
+        "name": "workspaceId",
+        "type": "bigint",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "CustomField",
+        "name": "icon",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "CustomField",
+        "name": "options",
+        "type": "jsonb",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "KanbanBoard",
+        "name": "id",
+        "type": "bigint",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "KanbanBoard",
+        "name": "createdAt",
+        "type": "timestamp(6) with time zone",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "now()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "KanbanBoard",
+        "name": "updatedAt",
+        "type": "timestamp(6) with time zone",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "now()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "KanbanBoard",
+        "name": "name",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "KanbanBoard",
+        "name": "stages",
+        "type": "jsonb",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "'[]'",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "KanbanBoard",
+        "name": "cardProperties",
+        "type": "jsonb",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "KanbanBoard",
+        "name": "customFieldId",
+        "type": "bigint",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "KanbanBoard",
+        "name": "flowId",
+        "type": "bigint",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "KanbanBoard",
+        "name": "workspaceId",
+        "type": "bigint",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "LeadMagnet",
+        "name": "id",
+        "type": "bigint",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "LeadMagnet",
+        "name": "createdAt",
+        "type": "timestamp(6) with time zone",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "now()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "LeadMagnet",
+        "name": "updatedAt",
+        "type": "timestamp(6) with time zone",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "now()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "LeadMagnet",
+        "name": "name",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "LeadMagnet",
+        "name": "kind",
+        "type": "leadMagnetKind",
+        "typeSchema": "public",
+        "notNull": true,
+        "dimensions": 0,
+        "default": "'other'",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "LeadMagnet",
+        "name": "url",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "LeadMagnet",
+        "name": "description",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "LeadMagnet",
+        "name": "tagId",
+        "type": "bigint",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "LeadMagnet",
+        "name": "workspaceId",
+        "type": "bigint",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "PinnedFlow",
+        "name": "id",
+        "type": "bigint",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "PinnedFlow",
+        "name": "createdAt",
+        "type": "timestamp(6) with time zone",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "now()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "PinnedFlow",
+        "name": "updatedAt",
+        "type": "timestamp(6) with time zone",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "now()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "PinnedFlow",
+        "name": "userId",
+        "type": "bigint",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "PinnedFlow",
+        "name": "workspaceId",
+        "type": "bigint",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "PinnedFlow",
+        "name": "flowId",
+        "type": "bigint",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "ProcessItem",
+        "name": "id",
+        "type": "bigint",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "ProcessItem",
+        "name": "createdAt",
+        "type": "timestamp(6) with time zone",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "now()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "ProcessItem",
+        "name": "updatedAt",
+        "type": "timestamp(6) with time zone",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "now()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "ProcessItem",
+        "name": "processId",
+        "type": "bigint",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "ProcessItem",
+        "name": "workspaceId",
+        "type": "bigint",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "ProcessItem",
+        "name": "kind",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "ProcessItem",
+        "name": "entityId",
+        "type": "bigint",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "Process",
+        "name": "id",
+        "type": "bigint",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "Process",
+        "name": "createdAt",
+        "type": "timestamp(6) with time zone",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "now()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "Process",
+        "name": "updatedAt",
+        "type": "timestamp(6) with time zone",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "now()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "Process",
+        "name": "workspaceId",
+        "type": "bigint",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "Process",
+        "name": "name",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "Process",
+        "name": "description",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "Process",
+        "name": "color",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "'blue'",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "Process",
+        "name": "position",
+        "type": "integer",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "0",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "Workspace",
+        "name": "stuckContactNotifyHours",
+        "type": "integer",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "24",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "WorkspaceMember",
+        "name": "telegramChatId",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "ContactEvent",
+        "name": "ContactEvent_contactId_createdAt_idx",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "contactId",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "createdAt",
+            "isExpression": false,
+            "asc": false,
+            "nullsFirst": true,
+            "opclass": null
+          },
+          {
+            "value": "id",
+            "isExpression": false,
+            "asc": false,
+            "nullsFirst": true,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "ContactEvent",
+        "name": "ContactEvent_workspaceId_idx",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "workspaceId",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "ContactView",
+        "name": "ContactView_workspaceId_position_idx",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "workspaceId",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "position",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "KanbanBoard",
+        "name": "KanbanBoard_workspaceId_idx",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "workspaceId",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "KanbanBoard",
+        "name": "KanbanBoard_flowId_idx",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "flowId",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "KanbanBoard",
+        "name": "KanbanBoard_customFieldId_idx",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "customFieldId",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "LeadMagnet",
+        "name": "LeadMagnet_workspaceId_name_key",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "workspaceId",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "name",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": true,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "LeadMagnet",
+        "name": "LeadMagnet_tagId_idx",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "tagId",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "PinnedFlow",
+        "name": "PinnedFlow_userId_workspaceId_flowId_key",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "userId",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "workspaceId",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "flowId",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": true,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "PinnedFlow",
+        "name": "PinnedFlow_flowId_idx",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "flowId",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "ProcessItem",
+        "name": "ProcessItem_processId_kind_entityId_key",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "processId",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "kind",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "entityId",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": true,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "ProcessItem",
+        "name": "ProcessItem_workspaceId_kind_entityId_idx",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "workspaceId",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "kind",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "entityId",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "Process",
+        "name": "Process_workspaceId_idx",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "workspaceId",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "ContactEvent",
+        "name": "ContactEvent_workspaceId_Workspace_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "workspaceId"
+        ],
+        "schemaTo": "public",
+        "tableTo": "Workspace",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "CASCADE",
+        "onDelete": "CASCADE",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "ContactEvent",
+        "name": "ContactEvent_contactId_Contact_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "contactId"
+        ],
+        "schemaTo": "public",
+        "tableTo": "Contact",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "CASCADE",
+        "onDelete": "CASCADE",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "ContactEvent",
+        "name": "ContactEvent_actorUserId_User_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "actorUserId"
+        ],
+        "schemaTo": "public",
+        "tableTo": "User",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "CASCADE",
+        "onDelete": "SET NULL",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "ContactView",
+        "name": "ContactView_createdById_User_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "createdById"
+        ],
+        "schemaTo": "public",
+        "tableTo": "User",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "CASCADE",
+        "onDelete": "SET NULL",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "ContactView",
+        "name": "ContactView_workspaceId_Workspace_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "workspaceId"
+        ],
+        "schemaTo": "public",
+        "tableTo": "Workspace",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "CASCADE",
+        "onDelete": "CASCADE",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "KanbanBoard",
+        "name": "KanbanBoard_customFieldId_CustomField_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "customFieldId"
+        ],
+        "schemaTo": "public",
+        "tableTo": "CustomField",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "CASCADE",
+        "onDelete": "CASCADE",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "KanbanBoard",
+        "name": "KanbanBoard_flowId_Flow_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "flowId"
+        ],
+        "schemaTo": "public",
+        "tableTo": "Flow",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "CASCADE",
+        "onDelete": "SET NULL",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "KanbanBoard",
+        "name": "KanbanBoard_workspaceId_Workspace_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "workspaceId"
+        ],
+        "schemaTo": "public",
+        "tableTo": "Workspace",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "CASCADE",
+        "onDelete": "CASCADE",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "LeadMagnet",
+        "name": "LeadMagnet_tagId_Tag_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "tagId"
+        ],
+        "schemaTo": "public",
+        "tableTo": "Tag",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "CASCADE",
+        "onDelete": "SET NULL",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "LeadMagnet",
+        "name": "LeadMagnet_workspaceId_Workspace_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "workspaceId"
+        ],
+        "schemaTo": "public",
+        "tableTo": "Workspace",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "CASCADE",
+        "onDelete": "CASCADE",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "PinnedFlow",
+        "name": "PinnedFlow_userId_User_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "userId"
+        ],
+        "schemaTo": "public",
+        "tableTo": "User",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "CASCADE",
+        "onDelete": "CASCADE",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "PinnedFlow",
+        "name": "PinnedFlow_workspaceId_Workspace_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "workspaceId"
+        ],
+        "schemaTo": "public",
+        "tableTo": "Workspace",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "CASCADE",
+        "onDelete": "CASCADE",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "PinnedFlow",
+        "name": "PinnedFlow_flowId_Flow_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "flowId"
+        ],
+        "schemaTo": "public",
+        "tableTo": "Flow",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "CASCADE",
+        "onDelete": "CASCADE",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "ProcessItem",
+        "name": "ProcessItem_processId_Process_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "processId"
+        ],
+        "schemaTo": "public",
+        "tableTo": "Process",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "CASCADE",
+        "onDelete": "CASCADE",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "ProcessItem",
+        "name": "ProcessItem_workspaceId_Workspace_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "workspaceId"
+        ],
+        "schemaTo": "public",
+        "tableTo": "Workspace",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "CASCADE",
+        "onDelete": "CASCADE",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "Process",
+        "name": "Process_workspaceId_Workspace_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "workspaceId"
+        ],
+        "schemaTo": "public",
+        "tableTo": "Workspace",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "CASCADE",
+        "onDelete": "CASCADE",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "ContactEvent",
+        "name": "ContactEvent_pkey",
+        "columns": [
+          "id"
+        ],
+        "nameExplicit": false,
+        "entityType": "pks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "ContactView",
+        "name": "ContactView_pkey",
+        "columns": [
+          "id"
+        ],
+        "nameExplicit": false,
+        "entityType": "pks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "KanbanBoard",
+        "name": "KanbanBoard_pkey",
+        "columns": [
+          "id"
+        ],
+        "nameExplicit": false,
+        "entityType": "pks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "LeadMagnet",
+        "name": "LeadMagnet_pkey",
+        "columns": [
+          "id"
+        ],
+        "nameExplicit": false,
+        "entityType": "pks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "PinnedFlow",
+        "name": "PinnedFlow_pkey",
+        "columns": [
+          "id"
+        ],
+        "nameExplicit": false,
+        "entityType": "pks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "ProcessItem",
+        "name": "ProcessItem_pkey",
+        "columns": [
+          "id"
+        ],
+        "nameExplicit": false,
+        "entityType": "pks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "Process",
+        "name": "Process_pkey",
+        "columns": [
+          "id"
+        ],
+        "nameExplicit": false,
+        "entityType": "pks"
+      }
+    },
+    {
+      "op": "alter",
+      "key": "enums\u0000[\"public\",\"customFieldType\"]",
+      "set": {
+        "values": [
+          "shortText",
+          "email",
+          "phoneNumber",
+          "number",
+          "date",
+          "datetime",
+          "boolean",
+          "longText",
+          "select",
+          "multiSelect"
+        ]
+      }
+    }
+  ]
+}

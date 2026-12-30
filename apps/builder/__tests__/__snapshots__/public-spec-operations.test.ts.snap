@@ -1,0 +1,6051 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`public API spec — operation naming guard > operation list (operationId, method, path) matches the committed snapshot 1`] = `
+[
+  {
+    "method": "GET",
+    "operationId": "accountAiCreditUsage.exportTransactions",
+    "path": "/v1/account-ai-credit-usage/export",
+  },
+  {
+    "method": "GET",
+    "operationId": "accountAiCreditUsage.getBalance",
+    "path": "/v1/account-ai-credit-usage/balance",
+  },
+  {
+    "method": "GET",
+    "operationId": "accountAiCreditUsage.getOverview",
+    "path": "/v1/account-ai-credit-usage/overview",
+  },
+  {
+    "method": "GET",
+    "operationId": "accountAiCreditUsage.getTransaction",
+    "path": "/v1/account-ai-credit-usage/transactions/{callId}",
+  },
+  {
+    "method": "GET",
+    "operationId": "accountAiCreditUsage.listTransactions",
+    "path": "/v1/account-ai-credit-usage/transactions",
+  },
+  {
+    "method": "GET",
+    "operationId": "accountAiCreditUsage.listWorkspaces",
+    "path": "/v1/account-ai-credit-usage/workspaces",
+  },
+  {
+    "method": "POST",
+    "operationId": "ads.batchCreateRules",
+    "path": "/v1/ads/conversion-rules/batch",
+  },
+  {
+    "method": "DELETE",
+    "operationId": "ads.cancelSyncJob",
+    "path": "/v1/ads/sync-jobs/{jobId}",
+  },
+  {
+    "method": "GET",
+    "operationId": "ads.checkCampaignPrerequisites",
+    "path": "/v1/ads/campaigns/prerequisites",
+  },
+  {
+    "method": "POST",
+    "operationId": "ads.createCampaign",
+    "path": "/v1/ads/campaigns",
+  },
+  {
+    "method": "POST",
+    "operationId": "ads.createCampaignImageUpload",
+    "path": "/v1/ads/campaigns/upload-image",
+  },
+  {
+    "method": "POST",
+    "operationId": "ads.createCostEntry",
+    "path": "/v1/ads/tracking-links/{trackingLinkId}/cost-entries",
+  },
+  {
+    "method": "POST",
+    "operationId": "ads.createPartnershipAd",
+    "path": "/v1/ads/partnership-ads",
+  },
+  {
+    "method": "POST",
+    "operationId": "ads.createRule",
+    "path": "/v1/ads/conversion-rules",
+  },
+  {
+    "method": "POST",
+    "operationId": "ads.createTrackingLink",
+    "path": "/v1/ads/tracking-links",
+  },
+  {
+    "method": "DELETE",
+    "operationId": "ads.deleteCampaign",
+    "path": "/v1/ads/campaigns/{id}",
+  },
+  {
+    "method": "DELETE",
+    "operationId": "ads.deleteCostEntry",
+    "path": "/v1/ads/cost-entries/{id}",
+  },
+  {
+    "method": "DELETE",
+    "operationId": "ads.deleteRule",
+    "path": "/v1/ads/conversion-rules/{id}",
+  },
+  {
+    "method": "DELETE",
+    "operationId": "ads.deleteTrackingLink",
+    "path": "/v1/ads/tracking-links/{id}",
+  },
+  {
+    "method": "DELETE",
+    "operationId": "ads.disconnectConnection",
+    "path": "/v1/ads/connections/{channel}/{integrationId}",
+  },
+  {
+    "method": "DELETE",
+    "operationId": "ads.disconnectReportingConnection",
+    "path": "/v1/ads/reporting-connections/workspace",
+  },
+  {
+    "method": "DELETE",
+    "operationId": "ads.disconnectTikTokAds",
+    "path": "/v1/ads/tiktok-connection",
+  },
+  {
+    "method": "GET",
+    "operationId": "ads.exportReport",
+    "path": "/v1/ads/reports/export",
+  },
+  {
+    "method": "GET",
+    "operationId": "ads.getAdConversationsReport",
+    "path": "/v1/ads/reports/conversations",
+  },
+  {
+    "method": "GET",
+    "operationId": "ads.getAdPerformanceReport",
+    "path": "/v1/ads/reports/ad-performance",
+  },
+  {
+    "method": "GET",
+    "operationId": "ads.getAnalyticsOverview",
+    "path": "/v1/ads/analytics/overview",
+  },
+  {
+    "method": "GET",
+    "operationId": "ads.getAnalyticsTimeseries",
+    "path": "/v1/ads/analytics/timeseries",
+  },
+  {
+    "method": "GET",
+    "operationId": "ads.getAttributedAds",
+    "path": "/v1/ads/reports/attributed-ads",
+  },
+  {
+    "method": "GET",
+    "operationId": "ads.getCampaignAdAccountDetails",
+    "path": "/v1/ads/campaigns/ad-accounts/{adAccountId}",
+  },
+  {
+    "method": "GET",
+    "operationId": "ads.getCampaignPerformanceReport",
+    "path": "/v1/ads/reports/campaign-performance",
+  },
+  {
+    "method": "POST",
+    "operationId": "ads.getCampaignsInsights",
+    "path": "/v1/ads/campaigns/insights",
+  },
+  {
+    "method": "GET",
+    "operationId": "ads.getCampaignVideoStatus",
+    "path": "/v1/ads/campaigns/videos/{videoId}/status",
+  },
+  {
+    "method": "GET",
+    "operationId": "ads.getCapiDelivery",
+    "path": "/v1/ads/capi-delivery",
+  },
+  {
+    "method": "GET",
+    "operationId": "ads.getConversion",
+    "path": "/v1/ads/conversions/{id}",
+  },
+  {
+    "method": "GET",
+    "operationId": "ads.getDailyPerformanceReport",
+    "path": "/v1/ads/reports/daily-performance",
+  },
+  {
+    "method": "GET",
+    "operationId": "ads.getEntityRecommendations",
+    "path": "/v1/ads/entities/recommendations",
+  },
+  {
+    "method": "GET",
+    "operationId": "ads.getFunnel",
+    "path": "/v1/ads/funnel",
+  },
+  {
+    "method": "GET",
+    "operationId": "ads.getFunnelTimeseries",
+    "path": "/v1/ads/funnel/timeseries",
+  },
+  {
+    "method": "GET",
+    "operationId": "ads.getRule",
+    "path": "/v1/ads/conversion-rules/{id}",
+  },
+  {
+    "method": "GET",
+    "operationId": "ads.getSettings",
+    "path": "/v1/ads/settings",
+  },
+  {
+    "method": "GET",
+    "operationId": "ads.getSyncHealth",
+    "path": "/v1/ads/sync-health",
+  },
+  {
+    "method": "GET",
+    "operationId": "ads.getSyncJob",
+    "path": "/v1/ads/sync-jobs/{jobId}",
+  },
+  {
+    "method": "GET",
+    "operationId": "ads.getTimeReport",
+    "path": "/v1/ads/reports/time",
+  },
+  {
+    "method": "GET",
+    "operationId": "ads.listCampaignAdAccounts",
+    "path": "/v1/ads/campaigns/{channel}/{integrationId}/ad-accounts",
+  },
+  {
+    "method": "GET",
+    "operationId": "ads.listCampaignMessengerPages",
+    "path": "/v1/ads/campaigns/messenger-pages",
+  },
+  {
+    "method": "GET",
+    "operationId": "ads.listCampaigns",
+    "path": "/v1/ads/campaigns",
+  },
+  {
+    "method": "GET",
+    "operationId": "ads.listChannelAdAccounts",
+    "path": "/v1/ads/{channel}/ad-accounts",
+  },
+  {
+    "method": "GET",
+    "operationId": "ads.listConnections",
+    "path": "/v1/ads/connections",
+  },
+  {
+    "method": "GET",
+    "operationId": "ads.listConnectionStatuses",
+    "path": "/v1/ads/connection-statuses",
+  },
+  {
+    "method": "GET",
+    "operationId": "ads.listConversionExportRows",
+    "path": "/v1/ads/conversions/export",
+  },
+  {
+    "method": "GET",
+    "operationId": "ads.listCostEntries",
+    "path": "/v1/ads/tracking-links/{trackingLinkId}/cost-entries",
+  },
+  {
+    "method": "GET",
+    "operationId": "ads.listCustomAudiences",
+    "path": "/v1/ads/custom-audiences",
+  },
+  {
+    "method": "GET",
+    "operationId": "ads.listPartnershipContent",
+    "path": "/v1/ads/partnership-content",
+  },
+  {
+    "method": "GET",
+    "operationId": "ads.listReferralAds",
+    "path": "/v1/ads/referral-ads",
+  },
+  {
+    "method": "GET",
+    "operationId": "ads.listReportingAdAccounts",
+    "path": "/v1/ads/ad-accounts",
+  },
+  {
+    "method": "GET",
+    "operationId": "ads.listRules",
+    "path": "/v1/ads/conversion-rules",
+  },
+  {
+    "method": "GET",
+    "operationId": "ads.listRuleStats",
+    "path": "/v1/ads/conversion-rules/stats",
+  },
+  {
+    "method": "GET",
+    "operationId": "ads.listSyncHealthAccounts",
+    "path": "/v1/ads/sync-health/accounts",
+  },
+  {
+    "method": "GET",
+    "operationId": "ads.listTrackingLinks",
+    "path": "/v1/ads/tracking-links",
+  },
+  {
+    "method": "POST",
+    "operationId": "ads.pauseCampaign",
+    "path": "/v1/ads/campaigns/{id}/pause",
+  },
+  {
+    "method": "POST",
+    "operationId": "ads.publishCampaign",
+    "path": "/v1/ads/campaigns/{id}/publish",
+  },
+  {
+    "method": "POST",
+    "operationId": "ads.rediscoverAdAccounts",
+    "path": "/v1/ads/ad-accounts/rediscover",
+  },
+  {
+    "method": "GET",
+    "operationId": "ads.referralStats",
+    "path": "/v1/ads/referral-stats",
+  },
+  {
+    "method": "POST",
+    "operationId": "ads.retryCampaign",
+    "path": "/v1/ads/campaigns/{id}/retry",
+  },
+  {
+    "method": "POST",
+    "operationId": "ads.startRetargetAudienceSync",
+    "path": "/v1/ads/retarget-audiences",
+  },
+  {
+    "method": "GET",
+    "operationId": "ads.suggestRules",
+    "path": "/v1/ads/conversion-rules/suggestions",
+  },
+  {
+    "method": "POST",
+    "operationId": "ads.syncAdAccount",
+    "path": "/v1/ads/ad-accounts/sync",
+  },
+  {
+    "method": "POST",
+    "operationId": "ads.testRule",
+    "path": "/v1/ads/conversion-rules/{id}/test",
+  },
+  {
+    "method": "PATCH",
+    "operationId": "ads.toggleRuleStatus",
+    "path": "/v1/ads/conversion-rules/{id}/status",
+  },
+  {
+    "method": "PATCH",
+    "operationId": "ads.updateEntityStatus",
+    "path": "/v1/ads/entities/status",
+  },
+  {
+    "method": "PATCH",
+    "operationId": "ads.updateRule",
+    "path": "/v1/ads/conversion-rules/{id}",
+  },
+  {
+    "method": "PUT",
+    "operationId": "ads.updateRuleLegacy",
+    "path": "/v1/ads/conversion-rules/{id}",
+  },
+  {
+    "method": "PATCH",
+    "operationId": "ads.updateSettings",
+    "path": "/v1/ads/settings",
+  },
+  {
+    "method": "PATCH",
+    "operationId": "ads.updateTrackingLink",
+    "path": "/v1/ads/tracking-links/{id}",
+  },
+  {
+    "method": "POST",
+    "operationId": "ads.uploadCampaignVideo",
+    "path": "/v1/ads/campaigns/upload-video",
+  },
+  {
+    "method": "POST",
+    "operationId": "aiAgents.create",
+    "path": "/v1/ai-agents",
+  },
+  {
+    "method": "DELETE",
+    "operationId": "aiAgents.delete",
+    "path": "/v1/ai-agents/{id}",
+  },
+  {
+    "method": "GET",
+    "operationId": "aiAgents.get",
+    "path": "/v1/ai-agents/{id}",
+  },
+  {
+    "method": "GET",
+    "operationId": "aiAgents.list",
+    "path": "/v1/ai-agents",
+  },
+  {
+    "method": "PATCH",
+    "operationId": "aiAgents.update",
+    "path": "/v1/ai-agents/{id}",
+  },
+  {
+    "method": "POST",
+    "operationId": "aiFiles.create",
+    "path": "/v1/ai-files",
+  },
+  {
+    "method": "DELETE",
+    "operationId": "aiFiles.delete",
+    "path": "/v1/ai-files/{id}",
+  },
+  {
+    "method": "GET",
+    "operationId": "aiFiles.get",
+    "path": "/v1/ai-files/{id}",
+  },
+  {
+    "method": "GET",
+    "operationId": "aiFiles.list",
+    "path": "/v1/ai-files",
+  },
+  {
+    "method": "GET",
+    "operationId": "aiFiles.listChunks",
+    "path": "/v1/ai-files/{id}/chunks",
+  },
+  {
+    "method": "POST",
+    "operationId": "aiFiles.reindex",
+    "path": "/v1/ai-files/{id}/reindex",
+  },
+  {
+    "method": "POST",
+    "operationId": "aiFiles.search",
+    "path": "/v1/ai-files/search",
+  },
+  {
+    "method": "POST",
+    "operationId": "aiFunctions.create",
+    "path": "/v1/ai-functions",
+  },
+  {
+    "method": "DELETE",
+    "operationId": "aiFunctions.delete",
+    "path": "/v1/ai-functions/{id}",
+  },
+  {
+    "method": "GET",
+    "operationId": "aiFunctions.get",
+    "path": "/v1/ai-functions/{id}",
+  },
+  {
+    "method": "GET",
+    "operationId": "aiFunctions.list",
+    "path": "/v1/ai-functions",
+  },
+  {
+    "method": "PUT",
+    "operationId": "aiFunctions.update",
+    "path": "/v1/ai-functions/{id}",
+  },
+  {
+    "method": "GET",
+    "operationId": "aiHandover.getSettings",
+    "path": "/v1/inboxes/{inboxId}/ai-handover/settings",
+  },
+  {
+    "method": "GET",
+    "operationId": "aiHandover.listHistory",
+    "path": "/v1/inboxes/{inboxId}/ai-handover/history",
+  },
+  {
+    "method": "PATCH",
+    "operationId": "aiHandover.patchSettings",
+    "path": "/v1/inboxes/{inboxId}/ai-handover/settings",
+  },
+  {
+    "method": "POST",
+    "operationId": "aiHandover.retryApplyToAll",
+    "path": "/v1/inboxes/{inboxId}/ai-handover/apply-to-all/retry",
+  },
+  {
+    "method": "PUT",
+    "operationId": "aiHandover.saveSettings",
+    "path": "/v1/inboxes/{inboxId}/ai-handover/settings",
+  },
+  {
+    "method": "POST",
+    "operationId": "aiHandover.setApplyToAll",
+    "path": "/v1/inboxes/{inboxId}/ai-handover/apply-to-all",
+  },
+  {
+    "method": "POST",
+    "operationId": "aiMcpServers.create",
+    "path": "/v1/ai-mcp-servers",
+  },
+  {
+    "method": "DELETE",
+    "operationId": "aiMcpServers.delete",
+    "path": "/v1/ai-mcp-servers/{id}",
+  },
+  {
+    "method": "GET",
+    "operationId": "aiMcpServers.get",
+    "path": "/v1/ai-mcp-servers/{id}",
+  },
+  {
+    "method": "GET",
+    "operationId": "aiMcpServers.list",
+    "path": "/v1/ai-mcp-servers",
+  },
+  {
+    "method": "PUT",
+    "operationId": "aiMcpServers.update",
+    "path": "/v1/ai-mcp-servers/{id}",
+  },
+  {
+    "method": "GET",
+    "operationId": "aiPlatform.get",
+    "path": "/v1/ai-platform",
+  },
+  {
+    "method": "PATCH",
+    "operationId": "aiPlatform.update",
+    "path": "/v1/ai-platform",
+  },
+  {
+    "method": "GET",
+    "operationId": "analytics.activeContactsCount",
+    "path": "/v1/analytics/active-contacts-count",
+  },
+  {
+    "method": "GET",
+    "operationId": "analytics.agentResponseSeries",
+    "path": "/v1/analytics/agent-response-series",
+  },
+  {
+    "method": "GET",
+    "operationId": "analytics.blockedContactsCount",
+    "path": "/v1/analytics/blocked-contacts-count",
+  },
+  {
+    "method": "GET",
+    "operationId": "analytics.blockedContactsPerDay",
+    "path": "/v1/analytics/blocked-contacts-per-day",
+  },
+  {
+    "method": "GET",
+    "operationId": "analytics.botMessagesAiProviders",
+    "path": "/v1/analytics/bot-messages-ai-providers",
+  },
+  {
+    "method": "GET",
+    "operationId": "analytics.botMessagesByResult",
+    "path": "/v1/analytics/bot-messages-by-result",
+  },
+  {
+    "method": "GET",
+    "operationId": "analytics.botMessagesNoResponse",
+    "path": "/v1/analytics/bot-messages-no-response",
+  },
+  {
+    "method": "GET",
+    "operationId": "analytics.botMessagesWithResponse",
+    "path": "/v1/analytics/bot-messages-with-response",
+  },
+  {
+    "method": "GET",
+    "operationId": "analytics.broadcastStats",
+    "path": "/v1/analytics/broadcasts/{broadcastId}/stats",
+  },
+  {
+    "method": "GET",
+    "operationId": "analytics.commentAutomationBotReplies",
+    "path": "/v1/analytics/comment-automation/bot-replies",
+  },
+  {
+    "method": "GET",
+    "operationId": "analytics.commentAutomationContacts",
+    "path": "/v1/analytics/comment-automation/contacts",
+  },
+  {
+    "method": "GET",
+    "operationId": "analytics.commentAutomationErrors",
+    "path": "/v1/analytics/comment-automation/errors",
+  },
+  {
+    "method": "GET",
+    "operationId": "analytics.commentAutomationReplyStats",
+    "path": "/v1/analytics/comment-automation/replies",
+  },
+  {
+    "method": "GET",
+    "operationId": "analytics.commentAutomationUserComments",
+    "path": "/v1/analytics/comment-automation/user-comments",
+  },
+  {
+    "method": "GET",
+    "operationId": "analytics.contactCountsPerDay",
+    "path": "/v1/analytics/contact-counts-per-day",
+  },
+  {
+    "method": "GET",
+    "operationId": "analytics.contactsByDimension",
+    "path": "/v1/analytics/contacts-by-dimension",
+  },
+  {
+    "method": "GET",
+    "operationId": "analytics.contactsCount",
+    "path": "/v1/analytics/contacts-count",
+  },
+  {
+    "method": "GET",
+    "operationId": "analytics.conversationArchived",
+    "path": "/v1/analytics/conversation-archived",
+  },
+  {
+    "method": "GET",
+    "operationId": "analytics.conversationAssigned",
+    "path": "/v1/analytics/conversation-assigned",
+  },
+  {
+    "method": "GET",
+    "operationId": "analytics.conversationAssignedByAdmin",
+    "path": "/v1/analytics/conversation-assigned-by-admin",
+  },
+  {
+    "method": "GET",
+    "operationId": "analytics.conversationFollowUps",
+    "path": "/v1/analytics/conversation-followups",
+  },
+  {
+    "method": "GET",
+    "operationId": "analytics.conversationHandoffs",
+    "path": "/v1/analytics/conversation-handoffs",
+  },
+  {
+    "method": "GET",
+    "operationId": "analytics.filterOptions",
+    "path": "/v1/analytics/filter-options",
+  },
+  {
+    "method": "GET",
+    "operationId": "analytics.flowSmartDelayStats",
+    "path": "/v1/analytics/flows/{flowId}/smart-delay-stats",
+  },
+  {
+    "method": "GET",
+    "operationId": "analytics.flowStats",
+    "path": "/v1/analytics/flows/{flowId}/stats",
+  },
+  {
+    "method": "GET",
+    "operationId": "analytics.humanAgentStats",
+    "path": "/v1/analytics/human-agent-stats",
+  },
+  {
+    "method": "GET",
+    "operationId": "analytics.macActiveContactCount",
+    "path": "/v1/analytics/mac/active-count",
+  },
+  {
+    "method": "GET",
+    "operationId": "analytics.magicLinkContacts",
+    "path": "/v1/analytics/magic-links/contacts",
+  },
+  {
+    "method": "GET",
+    "operationId": "analytics.magicLinkStats",
+    "path": "/v1/analytics/magic-links/stats",
+  },
+  {
+    "method": "GET",
+    "operationId": "analytics.messagesByAdmin",
+    "path": "/v1/analytics/messages-by-admin",
+  },
+  {
+    "method": "GET",
+    "operationId": "analytics.messagesBySender",
+    "path": "/v1/analytics/messages-by-sender",
+  },
+  {
+    "method": "GET",
+    "operationId": "analytics.newContactCountsPerDay",
+    "path": "/v1/analytics/new-contact-counts-per-day",
+  },
+  {
+    "method": "GET",
+    "operationId": "analytics.newContactsCount",
+    "path": "/v1/analytics/new-contacts-count",
+  },
+  {
+    "method": "GET",
+    "operationId": "analytics.overviewContactsByDimension",
+    "path": "/v1/analytics/contacts/by-dimension",
+  },
+  {
+    "method": "GET",
+    "operationId": "analytics.overviewContactsPerDay",
+    "path": "/v1/analytics/contacts/per-day",
+  },
+  {
+    "method": "GET",
+    "operationId": "analytics.overviewMessagesBySender",
+    "path": "/v1/analytics/messages/by-sender",
+  },
+  {
+    "method": "GET",
+    "operationId": "analytics.overviewSummary",
+    "path": "/v1/analytics/contacts/summary",
+  },
+  {
+    "method": "GET",
+    "operationId": "analytics.overviewTags",
+    "path": "/v1/analytics/tags",
+  },
+  {
+    "method": "GET",
+    "operationId": "analytics.refLinkContacts",
+    "path": "/v1/analytics/ref-links/contacts",
+  },
+  {
+    "method": "GET",
+    "operationId": "analytics.refLinkStats",
+    "path": "/v1/analytics/ref-links/stats",
+  },
+  {
+    "method": "DELETE",
+    "operationId": "analytics.resetFlowStats",
+    "path": "/v1/analytics/flows/{flowId}/stats",
+  },
+  {
+    "method": "GET",
+    "operationId": "analytics.sequenceStepStats",
+    "path": "/v1/analytics/sequences/{sequenceId}/steps/{stepId}/stats",
+  },
+  {
+    "method": "GET",
+    "operationId": "analytics.uniqueConversationsByAdmin",
+    "path": "/v1/analytics/unique-conversations-by-admin",
+  },
+  {
+    "method": "POST",
+    "operationId": "appointmentCalendars.create",
+    "path": "/v1/appointment-calendars",
+  },
+  {
+    "method": "DELETE",
+    "operationId": "appointmentCalendars.delete",
+    "path": "/v1/appointment-calendars/{id}",
+  },
+  {
+    "method": "POST",
+    "operationId": "appointmentCalendars.duplicate",
+    "path": "/v1/appointment-calendars/{id}/duplicate",
+  },
+  {
+    "method": "GET",
+    "operationId": "appointmentCalendars.get",
+    "path": "/v1/appointment-calendars/{id}",
+  },
+  {
+    "method": "GET",
+    "operationId": "appointmentCalendars.getAvailability",
+    "path": "/v1/appointment-calendars/{id}/availability",
+  },
+  {
+    "method": "GET",
+    "operationId": "appointmentCalendars.list",
+    "path": "/v1/appointment-calendars",
+  },
+  {
+    "method": "PATCH",
+    "operationId": "appointmentCalendars.setActive",
+    "path": "/v1/appointment-calendars/{id}/active",
+  },
+  {
+    "method": "PUT",
+    "operationId": "appointmentCalendars.update",
+    "path": "/v1/appointment-calendars/{id}",
+  },
+  {
+    "method": "DELETE",
+    "operationId": "appointmentExternalCalendars.disconnect",
+    "path": "/v1/appointment-external-calendars/{integrationId}",
+  },
+  {
+    "method": "GET",
+    "operationId": "appointmentExternalCalendars.list",
+    "path": "/v1/appointment-external-calendars",
+  },
+  {
+    "method": "GET",
+    "operationId": "appointmentReminders.list",
+    "path": "/v1/appointment-reminders",
+  },
+  {
+    "method": "POST",
+    "operationId": "appointments.book",
+    "path": "/v1/appointments",
+  },
+  {
+    "method": "POST",
+    "operationId": "appointments.cancel",
+    "path": "/v1/appointments/{id}/cancel",
+  },
+  {
+    "method": "POST",
+    "operationId": "appointments.createBookingLink",
+    "path": "/v1/conversations/{conversationId}/appointment-booking-link",
+  },
+  {
+    "method": "DELETE",
+    "operationId": "appointments.delete",
+    "path": "/v1/appointments/{id}",
+  },
+  {
+    "method": "GET",
+    "operationId": "appointments.get",
+    "path": "/v1/appointments/{id}",
+  },
+  {
+    "method": "GET",
+    "operationId": "appointments.list",
+    "path": "/v1/appointments",
+  },
+  {
+    "method": "POST",
+    "operationId": "botFields.applyOperation",
+    "path": "/v1/bot-fields/{idOrName}/operations",
+  },
+  {
+    "method": "PUT",
+    "operationId": "botFields.bulkUpdate",
+    "path": "/v1/bot-fields/bulk-update",
+  },
+  {
+    "method": "POST",
+    "operationId": "botFields.create",
+    "path": "/v1/bot-fields",
+  },
+  {
+    "method": "DELETE",
+    "operationId": "botFields.delete",
+    "path": "/v1/bot-fields/{idOrName}",
+  },
+  {
+    "method": "GET",
+    "operationId": "botFields.get",
+    "path": "/v1/bot-fields/{idOrName}",
+  },
+  {
+    "method": "GET",
+    "operationId": "botFields.list",
+    "path": "/v1/bot-fields",
+  },
+  {
+    "method": "POST",
+    "operationId": "botFields.reset",
+    "path": "/v1/bot-fields/{idOrName}/reset",
+  },
+  {
+    "method": "POST",
+    "operationId": "botFields.resetMany",
+    "path": "/v1/bot-fields/bulk-reset",
+  },
+  {
+    "method": "PUT",
+    "operationId": "botFields.set",
+    "path": "/v1/bot-fields/{idOrName}",
+  },
+  {
+    "method": "PUT",
+    "operationId": "botFields.setMany",
+    "path": "/v1/bot-fields",
+  },
+  {
+    "method": "PATCH",
+    "operationId": "botFields.update",
+    "path": "/v1/bot-fields/{idOrName}",
+  },
+  {
+    "method": "GET",
+    "operationId": "botSimulator.getLink",
+    "path": "/v1/bot-simulator/link",
+  },
+  {
+    "method": "POST",
+    "operationId": "broadcasts.cancel",
+    "path": "/v1/broadcasts/{idOrName}/cancel",
+  },
+  {
+    "method": "POST",
+    "operationId": "broadcasts.clone",
+    "path": "/v1/broadcasts/{id}/clone",
+  },
+  {
+    "method": "POST",
+    "operationId": "broadcasts.create",
+    "path": "/v1/broadcasts",
+  },
+  {
+    "method": "DELETE",
+    "operationId": "broadcasts.delete",
+    "path": "/v1/broadcasts/{id}",
+  },
+  {
+    "method": "GET",
+    "operationId": "broadcasts.deliveryStats",
+    "path": "/v1/broadcasts/{idOrName}/stats",
+  },
+  {
+    "method": "POST",
+    "operationId": "broadcasts.duplicate",
+    "path": "/v1/broadcasts/{id}/duplicate",
+  },
+  {
+    "method": "GET",
+    "operationId": "broadcasts.get",
+    "path": "/v1/broadcasts/{idOrName}",
+  },
+  {
+    "method": "GET",
+    "operationId": "broadcasts.getAudience",
+    "path": "/v1/broadcasts/{idOrName}/audience",
+  },
+  {
+    "method": "GET",
+    "operationId": "broadcasts.list",
+    "path": "/v1/broadcasts",
+  },
+  {
+    "method": "GET",
+    "operationId": "broadcasts.listContacts",
+    "path": "/v1/broadcasts/{id}/contacts",
+  },
+  {
+    "method": "GET",
+    "operationId": "broadcasts.listOccurrences",
+    "path": "/v1/broadcasts/{idOrName}/occurrences",
+  },
+  {
+    "method": "GET",
+    "operationId": "broadcasts.listRunGroups",
+    "path": "/v1/broadcasts/{idOrName}/run-groups",
+  },
+  {
+    "method": "POST",
+    "operationId": "broadcasts.moveToDraft",
+    "path": "/v1/broadcasts/{id}/move-to-draft",
+  },
+  {
+    "method": "POST",
+    "operationId": "broadcasts.previewAudience",
+    "path": "/v1/broadcasts/audience/preview",
+  },
+  {
+    "method": "POST",
+    "operationId": "broadcasts.previewRecurrence",
+    "path": "/v1/broadcasts/preview-recurrence",
+  },
+  {
+    "method": "PATCH",
+    "operationId": "broadcasts.renameByKey",
+    "path": "/v1/broadcasts/{idOrName}",
+  },
+  {
+    "method": "PUT",
+    "operationId": "broadcasts.reschedule",
+    "path": "/v1/broadcasts/{idOrName}/schedule",
+  },
+  {
+    "method": "POST",
+    "operationId": "broadcasts.resend",
+    "path": "/v1/broadcasts/{id}/resend",
+  },
+  {
+    "method": "POST",
+    "operationId": "broadcasts.restoreOccurrence",
+    "path": "/v1/broadcasts/{id}/restore-occurrence",
+  },
+  {
+    "method": "POST",
+    "operationId": "broadcasts.resume",
+    "path": "/v1/broadcasts/{id}/resume",
+  },
+  {
+    "method": "POST",
+    "operationId": "broadcasts.schedule",
+    "path": "/v1/broadcasts/{id}/schedule",
+  },
+  {
+    "method": "POST",
+    "operationId": "broadcasts.skipOccurrence",
+    "path": "/v1/broadcasts/{id}/skip-occurrence",
+  },
+  {
+    "method": "POST",
+    "operationId": "broadcasts.stop",
+    "path": "/v1/broadcasts/{id}/stop",
+  },
+  {
+    "method": "PUT",
+    "operationId": "broadcasts.update",
+    "path": "/v1/broadcasts/{id}",
+  },
+  {
+    "method": "PUT",
+    "operationId": "broadcasts.updateDraft",
+    "path": "/v1/broadcasts/{id}/draft",
+  },
+  {
+    "method": "GET",
+    "operationId": "capabilities.get",
+    "path": "/v1/capabilities",
+  },
+  {
+    "method": "GET",
+    "operationId": "carts.get",
+    "path": "/v1/carts/{identifier}",
+  },
+  {
+    "method": "GET",
+    "operationId": "channelIntegrations.list",
+    "path": "/v1/channel-integrations",
+  },
+  {
+    "method": "POST",
+    "operationId": "channelPostManagement.bulkUpdate",
+    "path": "/v1/channel-posts/management/bulk-update",
+  },
+  {
+    "method": "DELETE",
+    "operationId": "channelPostManagement.deleteComment",
+    "path": "/v1/channel-posts/management/{id}/comments/{commentId}",
+  },
+  {
+    "method": "POST",
+    "operationId": "channelPostManagement.exportComments",
+    "path": "/v1/channel-posts/management/export",
+  },
+  {
+    "method": "GET",
+    "operationId": "channelPostManagement.get",
+    "path": "/v1/channel-posts/management/{id}",
+  },
+  {
+    "method": "GET",
+    "operationId": "channelPostManagement.getCommentExport",
+    "path": "/v1/channel-posts/management/exports/{fileId}",
+  },
+  {
+    "method": "GET",
+    "operationId": "channelPostManagement.getMetrics",
+    "path": "/v1/channel-posts/management/{id}/metrics",
+  },
+  {
+    "method": "POST",
+    "operationId": "channelPostManagement.likeComment",
+    "path": "/v1/channel-posts/management/{id}/comments/{commentId}/like",
+  },
+  {
+    "method": "GET",
+    "operationId": "channelPostManagement.list",
+    "path": "/v1/channel-posts/management",
+  },
+  {
+    "method": "GET",
+    "operationId": "channelPostManagement.listAuthors",
+    "path": "/v1/channel-posts/management/authors",
+  },
+  {
+    "method": "GET",
+    "operationId": "channelPostManagement.listComments",
+    "path": "/v1/channel-posts/management/{id}/comments",
+  },
+  {
+    "method": "GET",
+    "operationId": "channelPostManagement.listConnections",
+    "path": "/v1/channel-posts/management/connections",
+  },
+  {
+    "method": "POST",
+    "operationId": "channelPostManagement.mergeComments",
+    "path": "/v1/channel-posts/management/merge-view",
+  },
+  {
+    "method": "POST",
+    "operationId": "channelPostManagement.refresh",
+    "path": "/v1/channel-posts/management/{id}/refresh",
+  },
+  {
+    "method": "POST",
+    "operationId": "channelPostManagement.refreshMetrics",
+    "path": "/v1/channel-posts/management/refresh-metrics",
+  },
+  {
+    "method": "POST",
+    "operationId": "channelPostManagement.startCommentExport",
+    "path": "/v1/channel-posts/management/exports",
+  },
+  {
+    "method": "POST",
+    "operationId": "channelPostManagement.startSync",
+    "path": "/v1/channel-posts/sync",
+  },
+  {
+    "method": "GET",
+    "operationId": "channelPostManagement.syncStatus",
+    "path": "/v1/channel-posts/sync/status",
+  },
+  {
+    "method": "PATCH",
+    "operationId": "channelPostManagement.update",
+    "path": "/v1/channel-posts/management/{id}",
+  },
+  {
+    "method": "GET",
+    "operationId": "channelPosts.list",
+    "path": "/v1/channel-posts",
+  },
+  {
+    "method": "GET",
+    "operationId": "channelPosts.listSelected",
+    "path": "/v1/channel-posts/options/by-ids",
+  },
+  {
+    "method": "POST",
+    "operationId": "channels.deliveryStatus",
+    "path": "/v1/channels/api/delivery-status",
+  },
+  {
+    "method": "POST",
+    "operationId": "channels.markRead",
+    "path": "/v1/channels/api/read",
+  },
+  {
+    "method": "GET",
+    "operationId": "channels.me",
+    "path": "/v1/channels/api/me",
+  },
+  {
+    "method": "POST",
+    "operationId": "channels.sendMessage",
+    "path": "/v1/channels/api/messages",
+  },
+  {
+    "method": "POST",
+    "operationId": "channels.typing",
+    "path": "/v1/channels/api/typing",
+  },
+  {
+    "method": "POST",
+    "operationId": "commentAutomations.createTestLink",
+    "path": "/v1/comment-automations/{id}/test-links",
+  },
+  {
+    "method": "GET",
+    "operationId": "commentAutomations.getMissedCommentRun",
+    "path": "/v1/comment-automations/{id}/missed-comment-runs",
+  },
+  {
+    "method": "GET",
+    "operationId": "commentAutomations.getModerationSummary",
+    "path": "/v1/comment-automations/{id}/moderation-summary",
+  },
+  {
+    "method": "GET",
+    "operationId": "commentAutomations.listAccounts",
+    "path": "/v1/comment-automations/accounts",
+  },
+  {
+    "method": "GET",
+    "operationId": "commentAutomations.listModerationLogs",
+    "path": "/v1/comment-automations/{id}/moderation-logs",
+  },
+  {
+    "method": "POST",
+    "operationId": "commentAutomations.processMissedComments",
+    "path": "/v1/comment-automations/{id}/missed-comment-runs",
+  },
+  {
+    "method": "GET",
+    "operationId": "connectionProviders.list",
+    "path": "/v1/connection-providers",
+  },
+  {
+    "method": "POST",
+    "operationId": "connections.create",
+    "path": "/v1/connections",
+  },
+  {
+    "method": "DELETE",
+    "operationId": "connections.disconnect",
+    "path": "/v1/connections/{id}",
+  },
+  {
+    "method": "GET",
+    "operationId": "connections.get",
+    "path": "/v1/connections/{id}",
+  },
+  {
+    "method": "GET",
+    "operationId": "connections.list",
+    "path": "/v1/connections",
+  },
+  {
+    "method": "POST",
+    "operationId": "connections.reconnect",
+    "path": "/v1/connections/{id}/reconnect",
+  },
+  {
+    "method": "POST",
+    "operationId": "connections.refresh",
+    "path": "/v1/connections/{id}/refresh",
+  },
+  {
+    "method": "PUT",
+    "operationId": "connections.update",
+    "path": "/v1/connections/{id}",
+  },
+  {
+    "method": "POST",
+    "operationId": "connections.verify",
+    "path": "/v1/connections/{id}/verify",
+  },
+  {
+    "method": "POST",
+    "operationId": "connectLinks.create",
+    "path": "/v1/connect-links",
+  },
+  {
+    "method": "GET",
+    "operationId": "connectLinks.get",
+    "path": "/v1/connect-links/{id}",
+  },
+  {
+    "method": "GET",
+    "operationId": "connectLinks.list",
+    "path": "/v1/connect-links",
+  },
+  {
+    "method": "DELETE",
+    "operationId": "connectLinks.revoke",
+    "path": "/v1/connect-links/{id}",
+  },
+  {
+    "method": "DELETE",
+    "operationId": "connectSessions.cancel",
+    "path": "/v1/connect-sessions/{id}",
+  },
+  {
+    "method": "POST",
+    "operationId": "connectSessions.connectTargets",
+    "path": "/v1/connect-sessions/{id}/targets",
+  },
+  {
+    "method": "GET",
+    "operationId": "connectSessions.get",
+    "path": "/v1/connect-sessions/{id}",
+  },
+  {
+    "method": "POST",
+    "operationId": "contacts.addTags",
+    "path": "/v1/contacts/{identifier}/tags",
+  },
+  {
+    "method": "POST",
+    "operationId": "contacts.addTagsByName",
+    "path": "/v1/contacts/{identifier}/tags/by-name",
+  },
+  {
+    "method": "PATCH",
+    "operationId": "contacts.applyCustomFieldOperations",
+    "path": "/v1/contacts/{identifier}/custom-fields",
+  },
+  {
+    "method": "POST",
+    "operationId": "contacts.block",
+    "path": "/v1/contacts/{identifier}/block",
+  },
+  {
+    "method": "POST",
+    "operationId": "contacts.bulkAddTags",
+    "path": "/v1/contacts/bulk/tags",
+  },
+  {
+    "method": "POST",
+    "operationId": "contacts.bulkDelete",
+    "path": "/v1/contacts/bulk/delete",
+  },
+  {
+    "method": "POST",
+    "operationId": "contacts.bulkRemoveTags",
+    "path": "/v1/contacts/bulk/tags/remove",
+  },
+  {
+    "method": "POST",
+    "operationId": "contacts.bulkSubscribeSequences",
+    "path": "/v1/contacts/bulk/sequences",
+  },
+  {
+    "method": "POST",
+    "operationId": "contacts.bulkTagByStats",
+    "path": "/v1/contacts/bulk/tags/by-stats",
+  },
+  {
+    "method": "POST",
+    "operationId": "contacts.bulkUnsubscribeSequences",
+    "path": "/v1/contacts/bulk/sequences/remove",
+  },
+  {
+    "method": "DELETE",
+    "operationId": "contacts.clearCustomField",
+    "path": "/v1/contacts/{identifier}/custom-fields/{idOrName}",
+  },
+  {
+    "method": "DELETE",
+    "operationId": "contacts.clearCustomFields",
+    "path": "/v1/contacts/{identifier}/custom-fields",
+  },
+  {
+    "method": "GET",
+    "operationId": "contacts.count",
+    "path": "/v1/contacts/count",
+  },
+  {
+    "method": "POST",
+    "operationId": "contacts.create",
+    "path": "/v1/contacts",
+  },
+  {
+    "method": "POST",
+    "operationId": "contacts.createImportUpload",
+    "path": "/v1/contacts/imports/upload-url",
+  },
+  {
+    "method": "POST",
+    "operationId": "contacts.createNote",
+    "path": "/v1/contacts/{identifier}/notes",
+  },
+  {
+    "method": "DELETE",
+    "operationId": "contacts.delete",
+    "path": "/v1/contacts/{identifier}",
+  },
+  {
+    "method": "DELETE",
+    "operationId": "contacts.deleteNote",
+    "path": "/v1/contacts/{identifier}/notes/{noteId}",
+  },
+  {
+    "method": "POST",
+    "operationId": "contacts.export",
+    "path": "/v1/contacts/export",
+  },
+  {
+    "method": "GET",
+    "operationId": "contacts.findByCustomField",
+    "path": "/v1/contacts/find-by-custom-field",
+  },
+  {
+    "method": "GET",
+    "operationId": "contacts.get",
+    "path": "/v1/contacts/{identifier}",
+  },
+  {
+    "method": "GET",
+    "operationId": "contacts.getCustomField",
+    "path": "/v1/contacts/{identifier}/custom-fields/{idOrName}",
+  },
+  {
+    "method": "GET",
+    "operationId": "contacts.getExportFile",
+    "path": "/v1/contacts/export-files/{fileId}",
+  },
+  {
+    "method": "GET",
+    "operationId": "contacts.getImport",
+    "path": "/v1/contacts/imports/{id}",
+  },
+  {
+    "method": "GET",
+    "operationId": "contacts.getImportTemplate",
+    "path": "/v1/contacts/import-template",
+  },
+  {
+    "method": "GET",
+    "operationId": "contacts.getMessage",
+    "path": "/v1/contacts/{identifier}/messages/{messageId}",
+  },
+  {
+    "method": "POST",
+    "operationId": "contacts.import",
+    "path": "/v1/contacts/import",
+  },
+  {
+    "method": "GET",
+    "operationId": "contacts.list",
+    "path": "/v1/contacts",
+  },
+  {
+    "method": "GET",
+    "operationId": "contacts.listAdReferrals",
+    "path": "/v1/contacts/{identifier}/ad-referrals",
+  },
+  {
+    "method": "GET",
+    "operationId": "contacts.listBroadcasts",
+    "path": "/v1/contacts/{identifier}/broadcasts",
+  },
+  {
+    "method": "GET",
+    "operationId": "contacts.listCustomFields",
+    "path": "/v1/contacts/{identifier}/custom-fields",
+  },
+  {
+    "method": "GET",
+    "operationId": "contacts.listExportFiles",
+    "path": "/v1/contacts/export-files",
+  },
+  {
+    "method": "GET",
+    "operationId": "contacts.listFilterFields",
+    "path": "/v1/contacts/filter-fields",
+  },
+  {
+    "method": "GET",
+    "operationId": "contacts.listImports",
+    "path": "/v1/contacts/imports",
+  },
+  {
+    "method": "GET",
+    "operationId": "contacts.listInboxes",
+    "path": "/v1/contacts/{identifier}/inboxes",
+  },
+  {
+    "method": "GET",
+    "operationId": "contacts.listMessages",
+    "path": "/v1/contacts/{identifier}/messages",
+  },
+  {
+    "method": "GET",
+    "operationId": "contacts.listNotes",
+    "path": "/v1/contacts/{identifier}/notes",
+  },
+  {
+    "method": "GET",
+    "operationId": "contacts.listSequences",
+    "path": "/v1/contacts/{identifier}/sequences",
+  },
+  {
+    "method": "GET",
+    "operationId": "contacts.listTags",
+    "path": "/v1/contacts/{identifier}/tags",
+  },
+  {
+    "method": "GET",
+    "operationId": "contacts.listTouchpoints",
+    "path": "/v1/contacts/{identifier}/touchpoints",
+  },
+  {
+    "method": "GET",
+    "operationId": "contacts.peekImportHeaders",
+    "path": "/v1/contacts/imports/files/{fileId}/headers",
+  },
+  {
+    "method": "POST",
+    "operationId": "contacts.refreshProfile",
+    "path": "/v1/contacts/{identifier}/refresh-profile",
+  },
+  {
+    "method": "DELETE",
+    "operationId": "contacts.removeFromSequence",
+    "path": "/v1/contacts/{identifier}/sequences/{sequenceId}",
+  },
+  {
+    "method": "DELETE",
+    "operationId": "contacts.removeTags",
+    "path": "/v1/contacts/{identifier}/tags",
+  },
+  {
+    "method": "DELETE",
+    "operationId": "contacts.removeTagsByName",
+    "path": "/v1/contacts/{identifier}/tags/by-name",
+  },
+  {
+    "method": "POST",
+    "operationId": "contacts.resolveFilterValueLabels",
+    "path": "/v1/contacts/filter-value-labels",
+  },
+  {
+    "method": "POST",
+    "operationId": "contacts.search",
+    "path": "/v1/contacts/search",
+  },
+  {
+    "method": "POST",
+    "operationId": "contacts.sendFlow",
+    "path": "/v1/contacts/{identifier}/flows",
+  },
+  {
+    "method": "POST",
+    "operationId": "contacts.sendMessage",
+    "path": "/v1/contacts/{identifier}/messages",
+  },
+  {
+    "method": "PUT",
+    "operationId": "contacts.setCustomField",
+    "path": "/v1/contacts/{identifier}/custom-fields/{idOrName}",
+  },
+  {
+    "method": "POST",
+    "operationId": "contacts.setCustomFieldLegacy",
+    "path": "/v1/contacts/{identifier}/custom-fields/{customFieldId}",
+  },
+  {
+    "method": "PUT",
+    "operationId": "contacts.setSequences",
+    "path": "/v1/contacts/{identifier}/sequences",
+  },
+  {
+    "method": "PUT",
+    "operationId": "contacts.setTags",
+    "path": "/v1/contacts/{identifier}/tags",
+  },
+  {
+    "method": "POST",
+    "operationId": "contacts.subscribeSequences",
+    "path": "/v1/contacts/{identifier}/sequences",
+  },
+  {
+    "method": "POST",
+    "operationId": "contacts.triggerAutoReply",
+    "path": "/v1/contacts/{identifier}/auto-replies",
+  },
+  {
+    "method": "POST",
+    "operationId": "contacts.unblock",
+    "path": "/v1/contacts/{identifier}/unblock",
+  },
+  {
+    "method": "DELETE",
+    "operationId": "contacts.unsubscribeSequences",
+    "path": "/v1/contacts/{identifier}/sequences",
+  },
+  {
+    "method": "PATCH",
+    "operationId": "contacts.update",
+    "path": "/v1/contacts/{identifier}",
+  },
+  {
+    "method": "PUT",
+    "operationId": "contacts.updateLegacy",
+    "path": "/v1/contacts/{identifier}",
+  },
+  {
+    "method": "PUT",
+    "operationId": "contacts.updateNote",
+    "path": "/v1/contacts/{identifier}/notes/{noteId}",
+  },
+  {
+    "method": "POST",
+    "operationId": "contacts.upsert",
+    "path": "/v1/contacts/{identifier}/upsert",
+  },
+  {
+    "method": "POST",
+    "operationId": "contactScans.cancel",
+    "path": "/v1/contact-scans/cancel",
+  },
+  {
+    "method": "POST",
+    "operationId": "contactScans.create",
+    "path": "/v1/contact-scans",
+  },
+  {
+    "method": "GET",
+    "operationId": "contactScans.getStatus",
+    "path": "/v1/contact-scans/status",
+  },
+  {
+    "method": "GET",
+    "operationId": "contactScans.list",
+    "path": "/v1/contact-scans",
+  },
+  {
+    "method": "POST",
+    "operationId": "contactSyncs.cancel",
+    "path": "/v1/contact-syncs/{runId}/cancel",
+  },
+  {
+    "method": "POST",
+    "operationId": "contactSyncs.create",
+    "path": "/v1/contact-syncs",
+  },
+  {
+    "method": "GET",
+    "operationId": "contactSyncs.get",
+    "path": "/v1/contact-syncs/{runId}",
+  },
+  {
+    "method": "GET",
+    "operationId": "contactSyncs.getAvailability",
+    "path": "/v1/contact-syncs/availability",
+  },
+  {
+    "method": "GET",
+    "operationId": "contactSyncs.getSchema",
+    "path": "/v1/contact-syncs/sources/{inboxId}/schema",
+  },
+  {
+    "method": "GET",
+    "operationId": "contactSyncs.list",
+    "path": "/v1/contact-syncs",
+  },
+  {
+    "method": "GET",
+    "operationId": "contactSyncs.listSources",
+    "path": "/v1/contact-syncs/sources",
+  },
+  {
+    "method": "POST",
+    "operationId": "contactSyncs.retryHistory",
+    "path": "/v1/contact-syncs/sources/{inboxId}/retry-history",
+  },
+  {
+    "method": "PUT",
+    "operationId": "contactSyncs.saveMappings",
+    "path": "/v1/contact-syncs/sources/{inboxId}/mappings",
+  },
+  {
+    "method": "POST",
+    "operationId": "contactSyncs.startConnectImport",
+    "path": "/v1/contact-syncs/connect-import",
+  },
+  {
+    "method": "POST",
+    "operationId": "conversations.archive",
+    "path": "/v1/conversations/{id}/archive",
+  },
+  {
+    "method": "POST",
+    "operationId": "conversations.assign",
+    "path": "/v1/conversations/{id}/assign",
+  },
+  {
+    "method": "POST",
+    "operationId": "conversations.disableBot",
+    "path": "/v1/conversations/{id}/disable-bot",
+  },
+  {
+    "method": "POST",
+    "operationId": "conversations.enableBot",
+    "path": "/v1/conversations/{id}/enable-bot",
+  },
+  {
+    "method": "POST",
+    "operationId": "conversations.follow",
+    "path": "/v1/conversations/{id}/follow",
+  },
+  {
+    "method": "GET",
+    "operationId": "conversations.get",
+    "path": "/v1/conversations/{id}",
+  },
+  {
+    "method": "GET",
+    "operationId": "conversations.list",
+    "path": "/v1/conversations",
+  },
+  {
+    "method": "GET",
+    "operationId": "conversations.listParticipants",
+    "path": "/v1/conversations/{id}/participants",
+  },
+  {
+    "method": "GET",
+    "operationId": "conversations.listWebsiteSources",
+    "path": "/v1/conversations/website-sources",
+  },
+  {
+    "method": "POST",
+    "operationId": "conversations.markOrder",
+    "path": "/v1/conversations/{id}/mark-order",
+  },
+  {
+    "method": "POST",
+    "operationId": "conversations.read",
+    "path": "/v1/conversations/{id}/read",
+  },
+  {
+    "method": "POST",
+    "operationId": "conversations.syncMessages",
+    "path": "/v1/conversations/{id}/sync-messages",
+  },
+  {
+    "method": "POST",
+    "operationId": "conversations.threadControl",
+    "path": "/v1/conversations/{id}/thread-control",
+  },
+  {
+    "method": "POST",
+    "operationId": "conversations.unarchive",
+    "path": "/v1/conversations/{id}/unarchive",
+  },
+  {
+    "method": "POST",
+    "operationId": "conversations.unfollow",
+    "path": "/v1/conversations/{id}/unfollow",
+  },
+  {
+    "method": "POST",
+    "operationId": "conversations.unmarkOrder",
+    "path": "/v1/conversations/{id}/unmark-order",
+  },
+  {
+    "method": "POST",
+    "operationId": "conversations.unread",
+    "path": "/v1/conversations/{id}/unread",
+  },
+  {
+    "method": "GET",
+    "operationId": "conversionDestinations.get",
+    "path": "/v1/conversion-destinations/{destinationKey}",
+  },
+  {
+    "method": "GET",
+    "operationId": "conversionDestinations.list",
+    "path": "/v1/conversion-destinations",
+  },
+  {
+    "method": "POST",
+    "operationId": "conversionEvents.cancelImport",
+    "path": "/v1/conversion-events/imports/{id}/cancel",
+  },
+  {
+    "method": "POST",
+    "operationId": "conversionEvents.createImportUpload",
+    "path": "/v1/conversion-events/imports/upload-url",
+  },
+  {
+    "method": "GET",
+    "operationId": "conversionEvents.get",
+    "path": "/v1/conversion-events/{id}",
+  },
+  {
+    "method": "GET",
+    "operationId": "conversionEvents.getImport",
+    "path": "/v1/conversion-events/imports/{id}",
+  },
+  {
+    "method": "GET",
+    "operationId": "conversionEvents.getImportTemplate",
+    "path": "/v1/conversion-events/import-template",
+  },
+  {
+    "method": "GET",
+    "operationId": "conversionEvents.list",
+    "path": "/v1/conversion-events",
+  },
+  {
+    "method": "GET",
+    "operationId": "conversionEvents.listImports",
+    "path": "/v1/conversion-events/imports",
+  },
+  {
+    "method": "GET",
+    "operationId": "conversionEvents.peekImportHeaders",
+    "path": "/v1/conversion-events/imports/files/{fileId}/headers",
+  },
+  {
+    "method": "POST",
+    "operationId": "conversionEvents.resend",
+    "path": "/v1/conversion-events/{id}/resend",
+  },
+  {
+    "method": "POST",
+    "operationId": "conversionEvents.retry",
+    "path": "/v1/conversion-events/{id}/retry",
+  },
+  {
+    "method": "POST",
+    "operationId": "conversionEvents.send",
+    "path": "/v1/conversion-events",
+  },
+  {
+    "method": "POST",
+    "operationId": "conversionEvents.startImport",
+    "path": "/v1/conversion-events/imports",
+  },
+  {
+    "method": "POST",
+    "operationId": "conversionEvents.testImportRow",
+    "path": "/v1/conversion-events/imports/test-row",
+  },
+  {
+    "method": "GET",
+    "operationId": "conversions.getOverview",
+    "path": "/v1/conversions/overview",
+  },
+  {
+    "method": "GET",
+    "operationId": "conversionSettings.get",
+    "path": "/v1/conversions/settings",
+  },
+  {
+    "method": "PATCH",
+    "operationId": "conversionSettings.update",
+    "path": "/v1/conversions/settings",
+  },
+  {
+    "method": "POST",
+    "operationId": "coupons.archiveTopic",
+    "path": "/v1/coupon-topics/{id}/archive",
+  },
+  {
+    "method": "POST",
+    "operationId": "coupons.bulkCreate",
+    "path": "/v1/coupon-topics/{topicId}/coupons/bulk",
+  },
+  {
+    "method": "POST",
+    "operationId": "coupons.createImportUploadUrl",
+    "path": "/v1/coupon-imports/upload-url",
+  },
+  {
+    "method": "POST",
+    "operationId": "coupons.createTopic",
+    "path": "/v1/coupon-topics",
+  },
+  {
+    "method": "DELETE",
+    "operationId": "coupons.deleteTopic",
+    "path": "/v1/coupon-topics/{id}",
+  },
+  {
+    "method": "POST",
+    "operationId": "coupons.export",
+    "path": "/v1/coupon-exports",
+  },
+  {
+    "method": "GET",
+    "operationId": "coupons.getExport",
+    "path": "/v1/coupon-exports/{fileId}",
+  },
+  {
+    "method": "GET",
+    "operationId": "coupons.getTopic",
+    "path": "/v1/coupon-topics/{id}",
+  },
+  {
+    "method": "POST",
+    "operationId": "coupons.import",
+    "path": "/v1/coupon-imports",
+  },
+  {
+    "method": "POST",
+    "operationId": "coupons.issueCoupon",
+    "path": "/v1/coupon-topics/{id}/issue",
+  },
+  {
+    "method": "GET",
+    "operationId": "coupons.listContactCoupons",
+    "path": "/v1/contacts/{identifier}/coupons",
+  },
+  {
+    "method": "GET",
+    "operationId": "coupons.listCoupons",
+    "path": "/v1/coupons",
+  },
+  {
+    "method": "GET",
+    "operationId": "coupons.listTopics",
+    "path": "/v1/coupon-topics",
+  },
+  {
+    "method": "POST",
+    "operationId": "coupons.markCouponUsed",
+    "path": "/v1/coupon-topics/{id}/mark-used",
+  },
+  {
+    "method": "POST",
+    "operationId": "coupons.unarchiveTopic",
+    "path": "/v1/coupon-topics/{id}/unarchive",
+  },
+  {
+    "method": "PUT",
+    "operationId": "coupons.updateTopic",
+    "path": "/v1/coupon-topics/{id}",
+  },
+  {
+    "method": "POST",
+    "operationId": "customFields.create",
+    "path": "/v1/custom-fields",
+  },
+  {
+    "method": "DELETE",
+    "operationId": "customFields.delete",
+    "path": "/v1/custom-fields/{id}",
+  },
+  {
+    "method": "GET",
+    "operationId": "customFields.get",
+    "path": "/v1/custom-fields/{idOrName}",
+  },
+  {
+    "method": "GET",
+    "operationId": "customFields.list",
+    "path": "/v1/custom-fields",
+  },
+  {
+    "method": "PUT",
+    "operationId": "customFields.update",
+    "path": "/v1/custom-fields/{id}",
+  },
+  {
+    "method": "POST",
+    "operationId": "decisionConnections.create",
+    "path": "/v1/decision-connections",
+  },
+  {
+    "method": "GET",
+    "operationId": "decisionConnections.list",
+    "path": "/v1/decision-connections",
+  },
+  {
+    "method": "PATCH",
+    "operationId": "decisionConnections.setEnabled",
+    "path": "/v1/decision-connections/{id}/status",
+  },
+  {
+    "method": "POST",
+    "operationId": "decisionConnections.test",
+    "path": "/v1/decision-connections/{id}/test",
+  },
+  {
+    "method": "PUT",
+    "operationId": "decisionConnections.update",
+    "path": "/v1/decision-connections/{id}",
+  },
+  {
+    "method": "POST",
+    "operationId": "decisionProfiles.create",
+    "path": "/v1/decision-profiles",
+  },
+  {
+    "method": "DELETE",
+    "operationId": "decisionProfiles.deleteMany",
+    "path": "/v1/decision-profiles",
+  },
+  {
+    "method": "GET",
+    "operationId": "decisionProfiles.get",
+    "path": "/v1/decision-profiles/{id}",
+  },
+  {
+    "method": "GET",
+    "operationId": "decisionProfiles.list",
+    "path": "/v1/decision-profiles",
+  },
+  {
+    "method": "GET",
+    "operationId": "decisionProfiles.listGlobalRouterDestinations",
+    "path": "/v1/decision-profiles/global-router-destinations",
+  },
+  {
+    "method": "PATCH",
+    "operationId": "decisionProfiles.setEnabled",
+    "path": "/v1/decision-profiles/{id}/status",
+  },
+  {
+    "method": "PUT",
+    "operationId": "decisionProfiles.update",
+    "path": "/v1/decision-profiles/{id}",
+  },
+  {
+    "method": "POST",
+    "operationId": "discountCodes.create",
+    "path": "/v1/discount-codes",
+  },
+  {
+    "method": "DELETE",
+    "operationId": "discountCodes.delete",
+    "path": "/v1/discount-codes/{id}",
+  },
+  {
+    "method": "GET",
+    "operationId": "discountCodes.generateCode",
+    "path": "/v1/discount-codes/generate-code",
+  },
+  {
+    "method": "GET",
+    "operationId": "discountCodes.get",
+    "path": "/v1/discount-codes/{id}",
+  },
+  {
+    "method": "GET",
+    "operationId": "discountCodes.list",
+    "path": "/v1/discount-codes",
+  },
+  {
+    "method": "PATCH",
+    "operationId": "discountCodes.setActive",
+    "path": "/v1/discount-codes/{id}/active",
+  },
+  {
+    "method": "PATCH",
+    "operationId": "discountCodes.update",
+    "path": "/v1/discount-codes/{id}",
+  },
+  {
+    "method": "POST",
+    "operationId": "discountCodes.validate",
+    "path": "/v1/discount-codes/validate",
+  },
+  {
+    "method": "POST",
+    "operationId": "dynamicImages.create",
+    "path": "/v1/dynamic-images",
+  },
+  {
+    "method": "DELETE",
+    "operationId": "dynamicImages.delete",
+    "path": "/v1/dynamic-images/{id}",
+  },
+  {
+    "method": "GET",
+    "operationId": "dynamicImages.get",
+    "path": "/v1/dynamic-images/{id}",
+  },
+  {
+    "method": "GET",
+    "operationId": "dynamicImages.list",
+    "path": "/v1/dynamic-images",
+  },
+  {
+    "method": "PATCH",
+    "operationId": "dynamicImages.setEnabled",
+    "path": "/v1/dynamic-images/{id}/enabled",
+  },
+  {
+    "method": "PUT",
+    "operationId": "dynamicImages.update",
+    "path": "/v1/dynamic-images/{id}",
+  },
+  {
+    "method": "GET",
+    "operationId": "ecommerceAnalytics.get",
+    "path": "/v1/ecommerce/analytics",
+  },
+  {
+    "method": "GET",
+    "operationId": "ecommerceSettings.get",
+    "path": "/v1/ecommerce/settings",
+  },
+  {
+    "method": "GET",
+    "operationId": "ecommerceSettings.getAdSignals",
+    "path": "/v1/ecommerce/ad-signals",
+  },
+  {
+    "method": "GET",
+    "operationId": "ecommerceSettings.getOrderMessageTemplates",
+    "path": "/v1/ecommerce/order-message-templates",
+  },
+  {
+    "method": "PATCH",
+    "operationId": "ecommerceSettings.update",
+    "path": "/v1/ecommerce/settings",
+  },
+  {
+    "method": "PATCH",
+    "operationId": "ecommerceSettings.updateAdSignals",
+    "path": "/v1/ecommerce/ad-signals",
+  },
+  {
+    "method": "PUT",
+    "operationId": "ecommerceSettings.updateOrderMessageTemplates",
+    "path": "/v1/ecommerce/order-message-templates",
+  },
+  {
+    "method": "GET",
+    "operationId": "elevenlabs.listVoices",
+    "path": "/v1/integrations/elevenlabs/voices",
+  },
+  {
+    "method": "POST",
+    "operationId": "emailTopics.create",
+    "path": "/v1/email-topics",
+  },
+  {
+    "method": "DELETE",
+    "operationId": "emailTopics.delete",
+    "path": "/v1/email-topics/{id}",
+  },
+  {
+    "method": "GET",
+    "operationId": "emailTopics.get",
+    "path": "/v1/email-topics/{id}",
+  },
+  {
+    "method": "GET",
+    "operationId": "emailTopics.list",
+    "path": "/v1/email-topics",
+  },
+  {
+    "method": "PUT",
+    "operationId": "emailTopics.update",
+    "path": "/v1/email-topics/{id}",
+  },
+  {
+    "method": "GET",
+    "operationId": "errorLogs.list",
+    "path": "/v1/error-logs",
+  },
+  {
+    "method": "POST",
+    "operationId": "externalWebhooks.create",
+    "path": "/v1/external-webhooks",
+  },
+  {
+    "method": "DELETE",
+    "operationId": "externalWebhooks.delete",
+    "path": "/v1/external-webhooks/{id}",
+  },
+  {
+    "method": "GET",
+    "operationId": "externalWebhooks.list",
+    "path": "/v1/external-webhooks",
+  },
+  {
+    "method": "POST",
+    "operationId": "facebookLeadAds.create",
+    "path": "/v1/facebook-lead-ads",
+  },
+  {
+    "method": "DELETE",
+    "operationId": "facebookLeadAds.delete",
+    "path": "/v1/facebook-lead-ads/{id}",
+  },
+  {
+    "method": "GET",
+    "operationId": "facebookLeadAds.get",
+    "path": "/v1/facebook-lead-ads/{id}",
+  },
+  {
+    "method": "GET",
+    "operationId": "facebookLeadAds.list",
+    "path": "/v1/facebook-lead-ads",
+  },
+  {
+    "method": "GET",
+    "operationId": "facebookLeadAds.listForms",
+    "path": "/v1/facebook-lead-ads/forms",
+  },
+  {
+    "method": "GET",
+    "operationId": "facebookLeadAds.listPages",
+    "path": "/v1/facebook-lead-ads/pages",
+  },
+  {
+    "method": "PATCH",
+    "operationId": "facebookLeadAds.update",
+    "path": "/v1/facebook-lead-ads/{id}",
+  },
+  {
+    "method": "GET",
+    "operationId": "facebookMarketingMessages.adAccounts.list",
+    "path": "/v1/marketing-messages/ad-accounts",
+  },
+  {
+    "method": "POST",
+    "operationId": "facebookMarketingMessages.audiences.create",
+    "path": "/v1/marketing-messages/audiences",
+  },
+  {
+    "method": "DELETE",
+    "operationId": "facebookMarketingMessages.audiences.delete",
+    "path": "/v1/marketing-messages/audiences/{id}",
+  },
+  {
+    "method": "GET",
+    "operationId": "facebookMarketingMessages.audiences.list",
+    "path": "/v1/marketing-messages/audiences",
+  },
+  {
+    "method": "GET",
+    "operationId": "facebookMarketingMessages.audiences.liveStatus",
+    "path": "/v1/marketing-messages/audiences/live",
+  },
+  {
+    "method": "POST",
+    "operationId": "facebookMarketingMessages.audiences.uploadMore",
+    "path": "/v1/marketing-messages/audiences/{id}/rows",
+  },
+  {
+    "method": "POST",
+    "operationId": "facebookMarketingMessages.campaigns.create",
+    "path": "/v1/marketing-messages/campaigns",
+  },
+  {
+    "method": "DELETE",
+    "operationId": "facebookMarketingMessages.campaigns.delete",
+    "path": "/v1/marketing-messages/campaigns/{id}",
+  },
+  {
+    "method": "GET",
+    "operationId": "facebookMarketingMessages.campaigns.get",
+    "path": "/v1/marketing-messages/campaigns/{id}",
+  },
+  {
+    "method": "GET",
+    "operationId": "facebookMarketingMessages.campaigns.list",
+    "path": "/v1/marketing-messages/campaigns",
+  },
+  {
+    "method": "POST",
+    "operationId": "facebookMarketingMessages.campaigns.resume",
+    "path": "/v1/marketing-messages/campaigns/{id}/resume",
+  },
+  {
+    "method": "POST",
+    "operationId": "facebookMarketingMessages.campaigns.send",
+    "path": "/v1/marketing-messages/campaigns/{id}/send",
+  },
+  {
+    "method": "POST",
+    "operationId": "facebookMarketingMessages.campaigns.stop",
+    "path": "/v1/marketing-messages/campaigns/{id}/stop",
+  },
+  {
+    "method": "PUT",
+    "operationId": "facebookMarketingMessages.campaigns.update",
+    "path": "/v1/marketing-messages/campaigns/{id}",
+  },
+  {
+    "method": "GET",
+    "operationId": "facebookMarketingMessages.pages.list",
+    "path": "/v1/marketing-messages/pages",
+  },
+  {
+    "method": "GET",
+    "operationId": "facebookMarketingMessages.statistics.get",
+    "path": "/v1/marketing-messages/statistics",
+  },
+  {
+    "method": "POST",
+    "operationId": "fbComments.create",
+    "path": "/v1/fb-comments",
+  },
+  {
+    "method": "DELETE",
+    "operationId": "fbComments.delete",
+    "path": "/v1/fb-comments/{id}",
+  },
+  {
+    "method": "POST",
+    "operationId": "fbComments.deleteMany",
+    "path": "/v1/fb-comments/bulk-delete",
+  },
+  {
+    "method": "GET",
+    "operationId": "fbComments.get",
+    "path": "/v1/fb-comments/{id}",
+  },
+  {
+    "method": "GET",
+    "operationId": "fbComments.list",
+    "path": "/v1/fb-comments",
+  },
+  {
+    "method": "GET",
+    "operationId": "fbComments.listPosts",
+    "path": "/v1/fb-comments/facebook-posts",
+  },
+  {
+    "method": "PATCH",
+    "operationId": "fbComments.update",
+    "path": "/v1/fb-comments/{id}",
+  },
+  {
+    "method": "POST",
+    "operationId": "flows.create",
+    "path": "/v1/flows",
+  },
+  {
+    "method": "DELETE",
+    "operationId": "flows.delete",
+    "path": "/v1/flows/{id}",
+  },
+  {
+    "method": "POST",
+    "operationId": "flows.duplicate",
+    "path": "/v1/flows/{id}/duplicate",
+  },
+  {
+    "method": "GET",
+    "operationId": "flows.export",
+    "path": "/v1/flows/{id}/export",
+  },
+  {
+    "method": "GET",
+    "operationId": "flows.get",
+    "path": "/v1/flows/{id}",
+  },
+  {
+    "method": "POST",
+    "operationId": "flows.import",
+    "path": "/v1/flows/import",
+  },
+  {
+    "method": "GET",
+    "operationId": "flows.list",
+    "path": "/v1/flows",
+  },
+  {
+    "method": "GET",
+    "operationId": "flows.listNodes",
+    "path": "/v1/flows/{id}/nodes",
+  },
+  {
+    "method": "PUT",
+    "operationId": "flows.moveToFolder",
+    "path": "/v1/flows/{id}/folder",
+  },
+  {
+    "method": "GET",
+    "operationId": "flows.nodeStats",
+    "path": "/v1/flows/{id}/stats",
+  },
+  {
+    "method": "POST",
+    "operationId": "flows.publish",
+    "path": "/v1/flows/{id}/publish",
+  },
+  {
+    "method": "PATCH",
+    "operationId": "flows.update",
+    "path": "/v1/flows/{id}",
+  },
+  {
+    "method": "PUT",
+    "operationId": "flows.updateDraft",
+    "path": "/v1/flows/{id}/draft",
+  },
+  {
+    "method": "POST",
+    "operationId": "flows.validate",
+    "path": "/v1/flows/validate",
+  },
+  {
+    "method": "GET",
+    "operationId": "flows.versions",
+    "path": "/v1/flows/{id}/versions",
+  },
+  {
+    "method": "POST",
+    "operationId": "folders.create",
+    "path": "/v1/folders",
+  },
+  {
+    "method": "DELETE",
+    "operationId": "folders.delete",
+    "path": "/v1/folders/{id}",
+  },
+  {
+    "method": "GET",
+    "operationId": "folders.list",
+    "path": "/v1/folders",
+  },
+  {
+    "method": "POST",
+    "operationId": "folders.move",
+    "path": "/v1/folders/move",
+  },
+  {
+    "method": "PATCH",
+    "operationId": "folders.rename",
+    "path": "/v1/folders/{id}",
+  },
+  {
+    "method": "PUT",
+    "operationId": "folders.update",
+    "path": "/v1/folders/{id}",
+  },
+  {
+    "method": "GET",
+    "operationId": "googleAds.getConnection",
+    "path": "/v1/google-ads/connection",
+  },
+  {
+    "method": "GET",
+    "operationId": "googleAds.getOrderSettings",
+    "path": "/v1/google-ads/order-settings",
+  },
+  {
+    "method": "GET",
+    "operationId": "googleAds.getStats",
+    "path": "/v1/google-ads/stats",
+  },
+  {
+    "method": "GET",
+    "operationId": "googleAds.listEvents",
+    "path": "/v1/google-ads/events",
+  },
+  {
+    "method": "PATCH",
+    "operationId": "googleAds.updateOrderSettings",
+    "path": "/v1/google-ads/order-settings",
+  },
+  {
+    "method": "POST",
+    "operationId": "igComments.create",
+    "path": "/v1/ig-comments",
+  },
+  {
+    "method": "DELETE",
+    "operationId": "igComments.delete",
+    "path": "/v1/ig-comments/{id}",
+  },
+  {
+    "method": "POST",
+    "operationId": "igComments.deleteMany",
+    "path": "/v1/ig-comments/bulk-delete",
+  },
+  {
+    "method": "GET",
+    "operationId": "igComments.get",
+    "path": "/v1/ig-comments/{id}",
+  },
+  {
+    "method": "GET",
+    "operationId": "igComments.list",
+    "path": "/v1/ig-comments",
+  },
+  {
+    "method": "GET",
+    "operationId": "igComments.listMedia",
+    "path": "/v1/ig-comments/instagram-media",
+  },
+  {
+    "method": "PATCH",
+    "operationId": "igComments.update",
+    "path": "/v1/ig-comments/{id}",
+  },
+  {
+    "method": "POST",
+    "operationId": "igStories.create",
+    "path": "/v1/ig-stories",
+  },
+  {
+    "method": "DELETE",
+    "operationId": "igStories.delete",
+    "path": "/v1/ig-stories/{id}",
+  },
+  {
+    "method": "POST",
+    "operationId": "igStories.deleteMany",
+    "path": "/v1/ig-stories/bulk-delete",
+  },
+  {
+    "method": "GET",
+    "operationId": "igStories.get",
+    "path": "/v1/ig-stories/{id}",
+  },
+  {
+    "method": "GET",
+    "operationId": "igStories.list",
+    "path": "/v1/ig-stories",
+  },
+  {
+    "method": "GET",
+    "operationId": "igStories.listStories",
+    "path": "/v1/ig-stories/instagram-stories",
+  },
+  {
+    "method": "PATCH",
+    "operationId": "igStories.update",
+    "path": "/v1/ig-stories/{id}",
+  },
+  {
+    "method": "GET",
+    "operationId": "inboundWebhookChannels.list",
+    "path": "/v1/inbound-webhook-channels",
+  },
+  {
+    "method": "POST",
+    "operationId": "inboundWebhooks.create",
+    "path": "/v1/inbound-webhooks",
+  },
+  {
+    "method": "DELETE",
+    "operationId": "inboundWebhooks.delete",
+    "path": "/v1/inbound-webhooks/{id}",
+  },
+  {
+    "method": "POST",
+    "operationId": "inboundWebhooks.deleteMany",
+    "path": "/v1/inbound-webhooks/bulk-delete",
+  },
+  {
+    "method": "GET",
+    "operationId": "inboundWebhooks.get",
+    "path": "/v1/inbound-webhooks/{id}",
+  },
+  {
+    "method": "GET",
+    "operationId": "inboundWebhooks.getRequest",
+    "path": "/v1/inbound-webhooks/{id}/requests/{requestId}",
+  },
+  {
+    "method": "GET",
+    "operationId": "inboundWebhooks.list",
+    "path": "/v1/inbound-webhooks",
+  },
+  {
+    "method": "GET",
+    "operationId": "inboundWebhooks.listRequests",
+    "path": "/v1/inbound-webhooks/{id}/requests",
+  },
+  {
+    "method": "POST",
+    "operationId": "inboundWebhooks.previewMapping",
+    "path": "/v1/inbound-webhooks/preview-mapping",
+  },
+  {
+    "method": "POST",
+    "operationId": "inboundWebhooks.regenerateToken",
+    "path": "/v1/inbound-webhooks/{id}/regenerate-token",
+  },
+  {
+    "method": "PUT",
+    "operationId": "inboundWebhooks.update",
+    "path": "/v1/inbound-webhooks/{id}",
+  },
+  {
+    "method": "PATCH",
+    "operationId": "inboundWebhooks.updateSettings",
+    "path": "/v1/inbound-webhooks/{id}/settings",
+  },
+  {
+    "method": "GET",
+    "operationId": "inboxes.getHealth",
+    "path": "/v1/inboxes/{id}/health",
+  },
+  {
+    "method": "GET",
+    "operationId": "inboxes.list",
+    "path": "/v1/inboxes",
+  },
+  {
+    "method": "GET",
+    "operationId": "inboxes.listAvatars",
+    "path": "/v1/inboxes/avatars",
+  },
+  {
+    "method": "GET",
+    "operationId": "inboxes.listChannels",
+    "path": "/v1/channels",
+  },
+  {
+    "method": "GET",
+    "operationId": "inboxes.listContactCounts",
+    "path": "/v1/inboxes/contact-counts",
+  },
+  {
+    "method": "POST",
+    "operationId": "inboxes.refreshInfo",
+    "path": "/v1/inboxes/{id}/refresh-info",
+  },
+  {
+    "method": "PATCH",
+    "operationId": "inboxes.update",
+    "path": "/v1/inboxes/{id}",
+  },
+  {
+    "method": "POST",
+    "operationId": "inboxTeams.addMembers",
+    "path": "/v1/teams/{id}/members",
+  },
+  {
+    "method": "POST",
+    "operationId": "inboxTeams.create",
+    "path": "/v1/teams",
+  },
+  {
+    "method": "DELETE",
+    "operationId": "inboxTeams.delete",
+    "path": "/v1/teams/{id}",
+  },
+  {
+    "method": "GET",
+    "operationId": "inboxTeams.get",
+    "path": "/v1/teams/{id}",
+  },
+  {
+    "method": "GET",
+    "operationId": "inboxTeams.list",
+    "path": "/v1/teams",
+  },
+  {
+    "method": "DELETE",
+    "operationId": "inboxTeams.removeMembers",
+    "path": "/v1/teams/{id}/members",
+  },
+  {
+    "method": "PATCH",
+    "operationId": "inboxTeams.update",
+    "path": "/v1/teams/{id}",
+  },
+  {
+    "method": "PUT",
+    "operationId": "instagramChannels.connectCustomCapi",
+    "path": "/v1/instagram-channels/{id}/capi/custom-connection",
+  },
+  {
+    "method": "DELETE",
+    "operationId": "instagramChannels.disconnect",
+    "path": "/v1/instagram-channels/{id}",
+  },
+  {
+    "method": "DELETE",
+    "operationId": "instagramChannels.disconnectCapi",
+    "path": "/v1/instagram-channels/{id}/capi",
+  },
+  {
+    "method": "GET",
+    "operationId": "instagramChannels.get",
+    "path": "/v1/instagram-channels/{id}",
+  },
+  {
+    "method": "GET",
+    "operationId": "instagramChannels.getCoexistStatus",
+    "path": "/v1/instagram-channels/{id}/coexist",
+  },
+  {
+    "method": "GET",
+    "operationId": "instagramChannels.getSettings",
+    "path": "/v1/instagram-channels/{id}/settings",
+  },
+  {
+    "method": "GET",
+    "operationId": "instagramChannels.list",
+    "path": "/v1/instagram-channels",
+  },
+  {
+    "method": "PATCH",
+    "operationId": "instagramChannels.patchSettings",
+    "path": "/v1/instagram-channels/{id}/settings",
+  },
+  {
+    "method": "POST",
+    "operationId": "instagramChannels.sendCapiTestEvent",
+    "path": "/v1/instagram-channels/{id}/capi/test-event",
+  },
+  {
+    "method": "PUT",
+    "operationId": "instagramChannels.setCapiDataset",
+    "path": "/v1/instagram-channels/{id}/capi/dataset",
+  },
+  {
+    "method": "PUT",
+    "operationId": "instagramChannels.setCapiTestEventCode",
+    "path": "/v1/instagram-channels/{id}/capi/test-event-code",
+  },
+  {
+    "method": "PUT",
+    "operationId": "instagramChannels.setCoexist",
+    "path": "/v1/instagram-channels/{id}/coexist",
+  },
+  {
+    "method": "PUT",
+    "operationId": "instagramChannels.updateSettings",
+    "path": "/v1/instagram-channels/{id}/settings",
+  },
+  {
+    "method": "PUT",
+    "operationId": "integrations.connectAiProvider",
+    "path": "/v1/integrations/ai/{provider}",
+  },
+  {
+    "method": "DELETE",
+    "operationId": "integrations.disconnectAiProvider",
+    "path": "/v1/integrations/ai/{provider}",
+  },
+  {
+    "method": "GET",
+    "operationId": "integrations.get",
+    "path": "/v1/integrations/{id}",
+  },
+  {
+    "method": "GET",
+    "operationId": "integrations.getAiProvider",
+    "path": "/v1/integrations/ai/{provider}",
+  },
+  {
+    "method": "GET",
+    "operationId": "integrations.list",
+    "path": "/v1/integrations",
+  },
+  {
+    "method": "GET",
+    "operationId": "integrations.tokenErrors",
+    "path": "/v1/integrations/status/token-errors",
+  },
+  {
+    "method": "PATCH",
+    "operationId": "integrations.updateAiProvider",
+    "path": "/v1/integrations/ai/{provider}",
+  },
+  {
+    "method": "POST",
+    "operationId": "keywords.create",
+    "path": "/v1/keywords",
+  },
+  {
+    "method": "DELETE",
+    "operationId": "keywords.delete",
+    "path": "/v1/keywords/{id}",
+  },
+  {
+    "method": "GET",
+    "operationId": "keywords.get",
+    "path": "/v1/keywords/{id}",
+  },
+  {
+    "method": "GET",
+    "operationId": "keywords.list",
+    "path": "/v1/keywords",
+  },
+  {
+    "method": "PATCH",
+    "operationId": "keywords.update",
+    "path": "/v1/keywords/{id}",
+  },
+  {
+    "method": "PATCH",
+    "operationId": "keywords.updateStatus",
+    "path": "/v1/keywords/{id}/status",
+  },
+  {
+    "method": "GET",
+    "operationId": "leaderboards.auditLog.list",
+    "path": "/v1/leaderboards/{id}/audit-log",
+  },
+  {
+    "method": "POST",
+    "operationId": "leaderboards.create",
+    "path": "/v1/leaderboards",
+  },
+  {
+    "method": "GET",
+    "operationId": "leaderboards.defaultRules",
+    "path": "/v1/leaderboards/default-rules",
+  },
+  {
+    "method": "DELETE",
+    "operationId": "leaderboards.delete",
+    "path": "/v1/leaderboards/{id}",
+  },
+  {
+    "method": "POST",
+    "operationId": "leaderboards.export",
+    "path": "/v1/leaderboards/{id}/export",
+  },
+  {
+    "method": "POST",
+    "operationId": "leaderboards.finish",
+    "path": "/v1/leaderboards/{id}/finish",
+  },
+  {
+    "method": "GET",
+    "operationId": "leaderboards.get",
+    "path": "/v1/leaderboards/{id}",
+  },
+  {
+    "method": "GET",
+    "operationId": "leaderboards.getExport",
+    "path": "/v1/leaderboards/exports/{fileId}",
+  },
+  {
+    "method": "GET",
+    "operationId": "leaderboards.getViewLink",
+    "path": "/v1/leaderboards/{id}/view-link",
+  },
+  {
+    "method": "GET",
+    "operationId": "leaderboards.list",
+    "path": "/v1/leaderboards",
+  },
+  {
+    "method": "POST",
+    "operationId": "leaderboards.participants.adjust",
+    "path": "/v1/leaderboards/{id}/participants/{contactId}/adjust",
+  },
+  {
+    "method": "POST",
+    "operationId": "leaderboards.participants.ban",
+    "path": "/v1/leaderboards/{id}/participants/{contactId}/ban",
+  },
+  {
+    "method": "GET",
+    "operationId": "leaderboards.participants.history",
+    "path": "/v1/leaderboards/{id}/participants/{contactId}/history",
+  },
+  {
+    "method": "GET",
+    "operationId": "leaderboards.participants.list",
+    "path": "/v1/leaderboards/{id}/participants",
+  },
+  {
+    "method": "POST",
+    "operationId": "leaderboards.participants.reset",
+    "path": "/v1/leaderboards/{id}/participants/{contactId}/reset",
+  },
+  {
+    "method": "POST",
+    "operationId": "leaderboards.participants.unban",
+    "path": "/v1/leaderboards/{id}/participants/{contactId}/unban",
+  },
+  {
+    "method": "POST",
+    "operationId": "leaderboards.pause",
+    "path": "/v1/leaderboards/{id}/pause",
+  },
+  {
+    "method": "POST",
+    "operationId": "leaderboards.publish",
+    "path": "/v1/leaderboards/{id}/publish",
+  },
+  {
+    "method": "POST",
+    "operationId": "leaderboards.resetPoints",
+    "path": "/v1/leaderboards/{id}/reset-points",
+  },
+  {
+    "method": "POST",
+    "operationId": "leaderboards.start",
+    "path": "/v1/leaderboards/{id}/start",
+  },
+  {
+    "method": "GET",
+    "operationId": "leaderboards.telegramChats",
+    "path": "/v1/leaderboards/telegram-chats",
+  },
+  {
+    "method": "GET",
+    "operationId": "leaderboards.top",
+    "path": "/v1/leaderboards/{id}/top",
+  },
+  {
+    "method": "POST",
+    "operationId": "leaderboards.triggerRewards",
+    "path": "/v1/leaderboards/{id}/trigger-rewards",
+  },
+  {
+    "method": "PUT",
+    "operationId": "leaderboards.update",
+    "path": "/v1/leaderboards/{id}",
+  },
+  {
+    "method": "POST",
+    "operationId": "lineChannels.connect",
+    "path": "/v1/line-channels",
+  },
+  {
+    "method": "DELETE",
+    "operationId": "lineChannels.delete",
+    "path": "/v1/line-channels/{id}",
+  },
+  {
+    "method": "GET",
+    "operationId": "lineChannels.get",
+    "path": "/v1/line-channels/{id}",
+  },
+  {
+    "method": "GET",
+    "operationId": "lineChannels.list",
+    "path": "/v1/line-channels",
+  },
+  {
+    "method": "POST",
+    "operationId": "lineChannels.testWebhook",
+    "path": "/v1/line-channels/{id}/test-webhook",
+  },
+  {
+    "method": "POST",
+    "operationId": "magicLinks.create",
+    "path": "/v1/magic-links",
+  },
+  {
+    "method": "DELETE",
+    "operationId": "magicLinks.delete",
+    "path": "/v1/magic-links/{id}",
+  },
+  {
+    "method": "GET",
+    "operationId": "magicLinks.get",
+    "path": "/v1/magic-links/{id}",
+  },
+  {
+    "method": "GET",
+    "operationId": "magicLinks.list",
+    "path": "/v1/magic-links",
+  },
+  {
+    "method": "PATCH",
+    "operationId": "magicLinks.update",
+    "path": "/v1/magic-links/{id}",
+  },
+  {
+    "method": "POST",
+    "operationId": "me.changePassword",
+    "path": "/v1/me/password",
+  },
+  {
+    "method": "DELETE",
+    "operationId": "me.delete",
+    "path": "/v1/me",
+  },
+  {
+    "method": "POST",
+    "operationId": "me.ensureDefaultWorkspace",
+    "path": "/v1/me/workspaces/default",
+  },
+  {
+    "method": "GET",
+    "operationId": "me.get",
+    "path": "/v1/me",
+  },
+  {
+    "method": "GET",
+    "operationId": "me.listWorkspaces",
+    "path": "/v1/me/workspaces",
+  },
+  {
+    "method": "PUT",
+    "operationId": "me.registerDeviceToken",
+    "path": "/v1/me/device-tokens",
+  },
+  {
+    "method": "DELETE",
+    "operationId": "me.unregisterDeviceToken",
+    "path": "/v1/me/device-tokens",
+  },
+  {
+    "method": "POST",
+    "operationId": "me.webHandoff",
+    "path": "/v1/me/web-handoff",
+  },
+  {
+    "method": "POST",
+    "operationId": "mediaLibrary.createFile",
+    "path": "/v1/media-library/files",
+  },
+  {
+    "method": "POST",
+    "operationId": "mediaLibrary.createFolder",
+    "path": "/v1/media-library/folders",
+  },
+  {
+    "method": "POST",
+    "operationId": "mediaLibrary.createUploadUrl",
+    "path": "/v1/media-library/files/upload-url",
+  },
+  {
+    "method": "DELETE",
+    "operationId": "mediaLibrary.deleteFile",
+    "path": "/v1/media-library/files/{fileId}",
+  },
+  {
+    "method": "DELETE",
+    "operationId": "mediaLibrary.deleteFolder",
+    "path": "/v1/media-library/folders/{folderId}",
+  },
+  {
+    "method": "GET",
+    "operationId": "mediaLibrary.getFile",
+    "path": "/v1/media-library/files/{fileId}",
+  },
+  {
+    "method": "GET",
+    "operationId": "mediaLibrary.listFiles",
+    "path": "/v1/media-library/files",
+  },
+  {
+    "method": "GET",
+    "operationId": "mediaLibrary.listFolders",
+    "path": "/v1/media-library/folders",
+  },
+  {
+    "method": "PATCH",
+    "operationId": "mediaLibrary.moveFiles",
+    "path": "/v1/media-library/files/move",
+  },
+  {
+    "method": "POST",
+    "operationId": "mediaLibrary.recordAccess",
+    "path": "/v1/media-library/files/{fileId}/access",
+  },
+  {
+    "method": "PUT",
+    "operationId": "mediaLibrary.renameFolder",
+    "path": "/v1/media-library/folders/{folderId}",
+  },
+  {
+    "method": "POST",
+    "operationId": "mediaLibrary.retryProcessing",
+    "path": "/v1/media-library/files/{fileId}/retry-processing",
+  },
+  {
+    "method": "PUT",
+    "operationId": "mediaLibrary.setFavourite",
+    "path": "/v1/media-library/files/{fileId}/favourite",
+  },
+  {
+    "method": "POST",
+    "operationId": "messages.changeAttributes",
+    "path": "/v1/conversations/{conversationId}/messages/{messageId}/attributes",
+  },
+  {
+    "method": "POST",
+    "operationId": "messages.create",
+    "path": "/v1/conversations/{conversationId}/messages",
+  },
+  {
+    "method": "POST",
+    "operationId": "messages.createAttachmentUpload",
+    "path": "/v1/messages/attachment-uploads",
+  },
+  {
+    "method": "DELETE",
+    "operationId": "messages.delete",
+    "path": "/v1/conversations/{conversationId}/messages/{messageId}",
+  },
+  {
+    "method": "GET",
+    "operationId": "messages.get",
+    "path": "/v1/conversations/{conversationId}/messages/{messageId}",
+  },
+  {
+    "method": "GET",
+    "operationId": "messages.getFlowResponse",
+    "path": "/v1/conversations/{conversationId}/messages/{messageId}/flow-response",
+  },
+  {
+    "method": "GET",
+    "operationId": "messages.list",
+    "path": "/v1/conversations/{conversationId}/messages",
+  },
+  {
+    "method": "POST",
+    "operationId": "messages.requestWhatsappCallPermission",
+    "path": "/v1/conversations/{conversationId}/whatsapp-call-permission",
+  },
+  {
+    "method": "POST",
+    "operationId": "messages.resend",
+    "path": "/v1/conversations/{conversationId}/messages/{messageId}/resend",
+  },
+  {
+    "method": "POST",
+    "operationId": "messages.sendWhatsappTemplate",
+    "path": "/v1/conversations/{conversationId}/whatsapp-template",
+  },
+  {
+    "method": "PUT",
+    "operationId": "messages.update",
+    "path": "/v1/conversations/{conversationId}/messages/{messageId}",
+  },
+  {
+    "method": "PUT",
+    "operationId": "messengerChannels.connectCustomCapi",
+    "path": "/v1/messenger-channels/{id}/capi/custom-connection",
+  },
+  {
+    "method": "POST",
+    "operationId": "messengerChannels.connectWithSystemUserToken",
+    "path": "/v1/messenger-channels/system-user/connect",
+  },
+  {
+    "method": "POST",
+    "operationId": "messengerChannels.createCommentHelperInvite",
+    "path": "/v1/messenger-channels/{id}/comment-helpers/invites",
+  },
+  {
+    "method": "DELETE",
+    "operationId": "messengerChannels.disconnect",
+    "path": "/v1/messenger-channels/{id}",
+  },
+  {
+    "method": "DELETE",
+    "operationId": "messengerChannels.disconnectCapi",
+    "path": "/v1/messenger-channels/{id}/capi",
+  },
+  {
+    "method": "GET",
+    "operationId": "messengerChannels.get",
+    "path": "/v1/messenger-channels/{id}",
+  },
+  {
+    "method": "GET",
+    "operationId": "messengerChannels.getCoexistStatus",
+    "path": "/v1/messenger-channels/{id}/coexist",
+  },
+  {
+    "method": "POST",
+    "operationId": "messengerChannels.getCommentHelperConnectLink",
+    "path": "/v1/messenger-channels/{id}/comment-helpers/connect-link",
+  },
+  {
+    "method": "GET",
+    "operationId": "messengerChannels.getCommentHelpers",
+    "path": "/v1/messenger-channels/{id}/comment-helpers",
+  },
+  {
+    "method": "GET",
+    "operationId": "messengerChannels.getSettings",
+    "path": "/v1/messenger-channels/{id}/settings",
+  },
+  {
+    "method": "GET",
+    "operationId": "messengerChannels.list",
+    "path": "/v1/messenger-channels",
+  },
+  {
+    "method": "GET",
+    "operationId": "messengerChannels.listCommentHelperInvites",
+    "path": "/v1/messenger-channels/{id}/comment-helpers/invites",
+  },
+  {
+    "method": "PATCH",
+    "operationId": "messengerChannels.patchCommentHelperSettings",
+    "path": "/v1/messenger-channels/{id}/comment-helpers/settings",
+  },
+  {
+    "method": "PATCH",
+    "operationId": "messengerChannels.patchSettings",
+    "path": "/v1/messenger-channels/{id}/settings",
+  },
+  {
+    "method": "DELETE",
+    "operationId": "messengerChannels.removeCommentHelper",
+    "path": "/v1/messenger-channels/{id}/comment-helpers/{helperId}",
+  },
+  {
+    "method": "DELETE",
+    "operationId": "messengerChannels.revokeCommentHelperInvite",
+    "path": "/v1/messenger-channels/{id}/comment-helpers/invites/{inviteId}",
+  },
+  {
+    "method": "POST",
+    "operationId": "messengerChannels.sendCapiTestEvent",
+    "path": "/v1/messenger-channels/{id}/capi/test-event",
+  },
+  {
+    "method": "PUT",
+    "operationId": "messengerChannels.setCapiDataset",
+    "path": "/v1/messenger-channels/{id}/capi/dataset",
+  },
+  {
+    "method": "PUT",
+    "operationId": "messengerChannels.setCapiTestEventCode",
+    "path": "/v1/messenger-channels/{id}/capi/test-event-code",
+  },
+  {
+    "method": "PUT",
+    "operationId": "messengerChannels.setCoexist",
+    "path": "/v1/messenger-channels/{id}/coexist",
+  },
+  {
+    "method": "PATCH",
+    "operationId": "messengerChannels.updateHandoverResumeFlow",
+    "path": "/v1/messenger-channels/{id}/handover-resume-flow",
+  },
+  {
+    "method": "PUT",
+    "operationId": "messengerChannels.updateSettings",
+    "path": "/v1/messenger-channels/{id}/settings",
+  },
+  {
+    "method": "PUT",
+    "operationId": "messengerChannels.updateSystemUserToken",
+    "path": "/v1/messenger-channels/{id}/system-user-token",
+  },
+  {
+    "method": "PATCH",
+    "operationId": "messengerChannels.updateTagSync",
+    "path": "/v1/messenger-channels/{id}/tag-sync",
+  },
+  {
+    "method": "GET",
+    "operationId": "messengerPersonas.list",
+    "path": "/v1/messenger-personas",
+  },
+  {
+    "method": "POST",
+    "operationId": "messengerTemplates.clone",
+    "path": "/v1/messenger/templates/{id}/clone",
+  },
+  {
+    "method": "POST",
+    "operationId": "messengerTemplates.create",
+    "path": "/v1/messenger-channels/{id}/templates",
+  },
+  {
+    "method": "DELETE",
+    "operationId": "messengerTemplates.delete",
+    "path": "/v1/messenger/templates/{id}",
+  },
+  {
+    "method": "GET",
+    "operationId": "messengerTemplates.get",
+    "path": "/v1/messenger/templates/{id}",
+  },
+  {
+    "method": "GET",
+    "operationId": "messengerTemplates.list",
+    "path": "/v1/messenger/templates",
+  },
+  {
+    "method": "POST",
+    "operationId": "messengerTemplates.sync",
+    "path": "/v1/messenger-channels/{id}/templates/sync",
+  },
+  {
+    "method": "POST",
+    "operationId": "metaBusinessAgent.addTestNumber",
+    "path": "/v1/inboxes/{inboxId}/meta-business-agent/test-numbers",
+  },
+  {
+    "method": "POST",
+    "operationId": "metaBusinessAgent.addWebsite",
+    "path": "/v1/inboxes/{inboxId}/meta-business-agent/websites",
+  },
+  {
+    "method": "POST",
+    "operationId": "metaBusinessAgent.checkFileUpload",
+    "path": "/v1/inboxes/{inboxId}/meta-business-agent/files/uploads/{uploadId}/check",
+  },
+  {
+    "method": "POST",
+    "operationId": "metaBusinessAgent.completeFileUpload",
+    "path": "/v1/inboxes/{inboxId}/meta-business-agent/files/uploads/{uploadId}/complete",
+  },
+  {
+    "method": "PUT",
+    "operationId": "metaBusinessAgent.connectStore",
+    "path": "/v1/inboxes/{inboxId}/meta-business-agent/store-connection",
+  },
+  {
+    "method": "POST",
+    "operationId": "metaBusinessAgent.createConnector",
+    "path": "/v1/inboxes/{inboxId}/meta-business-agent/connectors",
+  },
+  {
+    "method": "POST",
+    "operationId": "metaBusinessAgent.createFaq",
+    "path": "/v1/inboxes/{inboxId}/meta-business-agent/faqs",
+  },
+  {
+    "method": "POST",
+    "operationId": "metaBusinessAgent.createFileUpload",
+    "path": "/v1/inboxes/{inboxId}/meta-business-agent/files/uploads",
+  },
+  {
+    "method": "POST",
+    "operationId": "metaBusinessAgent.createInstruction",
+    "path": "/v1/inboxes/{inboxId}/meta-business-agent/instructions",
+  },
+  {
+    "method": "POST",
+    "operationId": "metaBusinessAgent.createTool",
+    "path": "/v1/inboxes/{inboxId}/meta-business-agent/connectors/{connectorId}/tools",
+  },
+  {
+    "method": "DELETE",
+    "operationId": "metaBusinessAgent.deleteFaq",
+    "path": "/v1/inboxes/{inboxId}/meta-business-agent/faqs/{faqId}",
+  },
+  {
+    "method": "DELETE",
+    "operationId": "metaBusinessAgent.deleteInstruction",
+    "path": "/v1/inboxes/{inboxId}/meta-business-agent/instructions/{instructionId}",
+  },
+  {
+    "method": "DELETE",
+    "operationId": "metaBusinessAgent.disable",
+    "path": "/v1/inboxes/{inboxId}/meta-business-agent/enabled",
+  },
+  {
+    "method": "DELETE",
+    "operationId": "metaBusinessAgent.disconnectStore",
+    "path": "/v1/inboxes/{inboxId}/meta-business-agent/store-connection",
+  },
+  {
+    "method": "DELETE",
+    "operationId": "metaBusinessAgent.dismissFileUpload",
+    "path": "/v1/inboxes/{inboxId}/meta-business-agent/files/uploads/{uploadId}",
+  },
+  {
+    "method": "PUT",
+    "operationId": "metaBusinessAgent.enable",
+    "path": "/v1/inboxes/{inboxId}/meta-business-agent/enabled",
+  },
+  {
+    "method": "GET",
+    "operationId": "metaBusinessAgent.get",
+    "path": "/v1/inboxes/{inboxId}/meta-business-agent",
+  },
+  {
+    "method": "GET",
+    "operationId": "metaBusinessAgent.getAudience",
+    "path": "/v1/inboxes/{inboxId}/meta-business-agent/audience",
+  },
+  {
+    "method": "GET",
+    "operationId": "metaBusinessAgent.getBehaviour",
+    "path": "/v1/inboxes/{inboxId}/meta-business-agent/behaviour",
+  },
+  {
+    "method": "GET",
+    "operationId": "metaBusinessAgent.getBudget",
+    "path": "/v1/inboxes/{inboxId}/meta-business-agent/budget",
+  },
+  {
+    "method": "GET",
+    "operationId": "metaBusinessAgent.getBusinessInfo",
+    "path": "/v1/inboxes/{inboxId}/meta-business-agent/business-info",
+  },
+  {
+    "method": "GET",
+    "operationId": "metaBusinessAgent.getConnector",
+    "path": "/v1/inboxes/{inboxId}/meta-business-agent/connectors/{connectorId}",
+  },
+  {
+    "method": "GET",
+    "operationId": "metaBusinessAgent.getConnectorLogs",
+    "path": "/v1/inboxes/{inboxId}/meta-business-agent/connectors/{connectorId}/logs",
+  },
+  {
+    "method": "GET",
+    "operationId": "metaBusinessAgent.getFileUpload",
+    "path": "/v1/inboxes/{inboxId}/meta-business-agent/files/uploads/{uploadId}",
+  },
+  {
+    "method": "GET",
+    "operationId": "metaBusinessAgent.getSetupSummary",
+    "path": "/v1/inboxes/{inboxId}/meta-business-agent/setup-summary",
+  },
+  {
+    "method": "GET",
+    "operationId": "metaBusinessAgent.getStoreConnection",
+    "path": "/v1/inboxes/{inboxId}/meta-business-agent/store-connection",
+  },
+  {
+    "method": "GET",
+    "operationId": "metaBusinessAgent.getTool",
+    "path": "/v1/inboxes/{inboxId}/meta-business-agent/connectors/{connectorId}/tools/{toolId}",
+  },
+  {
+    "method": "GET",
+    "operationId": "metaBusinessAgent.listConnectors",
+    "path": "/v1/inboxes/{inboxId}/meta-business-agent/connectors",
+  },
+  {
+    "method": "GET",
+    "operationId": "metaBusinessAgent.listFaqs",
+    "path": "/v1/inboxes/{inboxId}/meta-business-agent/faqs",
+  },
+  {
+    "method": "GET",
+    "operationId": "metaBusinessAgent.listFiles",
+    "path": "/v1/inboxes/{inboxId}/meta-business-agent/files",
+  },
+  {
+    "method": "GET",
+    "operationId": "metaBusinessAgent.listInstructions",
+    "path": "/v1/inboxes/{inboxId}/meta-business-agent/instructions",
+  },
+  {
+    "method": "GET",
+    "operationId": "metaBusinessAgent.listNoReplyChats",
+    "path": "/v1/inboxes/{inboxId}/meta-business-agent/no-reply-chats",
+  },
+  {
+    "method": "GET",
+    "operationId": "metaBusinessAgent.listTestSteps",
+    "path": "/v1/inboxes/{inboxId}/meta-business-agent/test-messages/{conversationId}/steps",
+  },
+  {
+    "method": "GET",
+    "operationId": "metaBusinessAgent.listTools",
+    "path": "/v1/inboxes/{inboxId}/meta-business-agent/connectors/{connectorId}/tools",
+  },
+  {
+    "method": "GET",
+    "operationId": "metaBusinessAgent.listWebsites",
+    "path": "/v1/inboxes/{inboxId}/meta-business-agent/websites",
+  },
+  {
+    "method": "POST",
+    "operationId": "metaBusinessAgent.refreshConnectorTools",
+    "path": "/v1/inboxes/{inboxId}/meta-business-agent/connectors/{connectorId}/tool-refresh",
+  },
+  {
+    "method": "DELETE",
+    "operationId": "metaBusinessAgent.removeConnector",
+    "path": "/v1/inboxes/{inboxId}/meta-business-agent/connectors/{connectorId}",
+  },
+  {
+    "method": "DELETE",
+    "operationId": "metaBusinessAgent.removeFile",
+    "path": "/v1/inboxes/{inboxId}/meta-business-agent/files/{fileId}",
+  },
+  {
+    "method": "DELETE",
+    "operationId": "metaBusinessAgent.removeTestNumber",
+    "path": "/v1/inboxes/{inboxId}/meta-business-agent/test-numbers/{testNumberId}",
+  },
+  {
+    "method": "DELETE",
+    "operationId": "metaBusinessAgent.removeTool",
+    "path": "/v1/inboxes/{inboxId}/meta-business-agent/connectors/{connectorId}/tools/{toolId}",
+  },
+  {
+    "method": "DELETE",
+    "operationId": "metaBusinessAgent.removeWebsite",
+    "path": "/v1/inboxes/{inboxId}/meta-business-agent/websites/{websiteId}",
+  },
+  {
+    "method": "POST",
+    "operationId": "metaBusinessAgent.runToolTest",
+    "path": "/v1/inboxes/{inboxId}/meta-business-agent/connectors/{connectorId}/tools/{toolId}/test-runs",
+  },
+  {
+    "method": "POST",
+    "operationId": "metaBusinessAgent.sendTestMessage",
+    "path": "/v1/inboxes/{inboxId}/meta-business-agent/test-messages",
+  },
+  {
+    "method": "PUT",
+    "operationId": "metaBusinessAgent.setConnectorCertificate",
+    "path": "/v1/inboxes/{inboxId}/meta-business-agent/connectors/{connectorId}/certificate",
+  },
+  {
+    "method": "PUT",
+    "operationId": "metaBusinessAgent.setConnectorCredentials",
+    "path": "/v1/inboxes/{inboxId}/meta-business-agent/connectors/{connectorId}/credentials",
+  },
+  {
+    "method": "POST",
+    "operationId": "metaBusinessAgent.setup",
+    "path": "/v1/inboxes/{inboxId}/meta-business-agent/setup",
+  },
+  {
+    "method": "PUT",
+    "operationId": "metaBusinessAgent.updateAudience",
+    "path": "/v1/inboxes/{inboxId}/meta-business-agent/audience",
+  },
+  {
+    "method": "PATCH",
+    "operationId": "metaBusinessAgent.updateBehaviour",
+    "path": "/v1/inboxes/{inboxId}/meta-business-agent/behaviour",
+  },
+  {
+    "method": "PUT",
+    "operationId": "metaBusinessAgent.updateBudget",
+    "path": "/v1/inboxes/{inboxId}/meta-business-agent/budget",
+  },
+  {
+    "method": "PATCH",
+    "operationId": "metaBusinessAgent.updateBusinessInfo",
+    "path": "/v1/inboxes/{inboxId}/meta-business-agent/business-info",
+  },
+  {
+    "method": "PATCH",
+    "operationId": "metaBusinessAgent.updateConnector",
+    "path": "/v1/inboxes/{inboxId}/meta-business-agent/connectors/{connectorId}",
+  },
+  {
+    "method": "PATCH",
+    "operationId": "metaBusinessAgent.updateFaq",
+    "path": "/v1/inboxes/{inboxId}/meta-business-agent/faqs/{faqId}",
+  },
+  {
+    "method": "PATCH",
+    "operationId": "metaBusinessAgent.updateInstruction",
+    "path": "/v1/inboxes/{inboxId}/meta-business-agent/instructions/{instructionId}",
+  },
+  {
+    "method": "PATCH",
+    "operationId": "metaBusinessAgent.updateTool",
+    "path": "/v1/inboxes/{inboxId}/meta-business-agent/connectors/{connectorId}/tools/{toolId}",
+  },
+  {
+    "method": "PUT",
+    "operationId": "metaBusinessAgent.updateWebsite",
+    "path": "/v1/inboxes/{inboxId}/meta-business-agent/websites/{websiteId}",
+  },
+  {
+    "method": "POST",
+    "operationId": "metaCapiEvents.create",
+    "path": "/v1/contacts/{identifier}/meta-capi-events",
+  },
+  {
+    "method": "GET",
+    "operationId": "metaCapiEvents.get",
+    "path": "/v1/meta-capi-events/{id}",
+  },
+  {
+    "method": "POST",
+    "operationId": "miniApps.create",
+    "path": "/v1/mini-apps",
+  },
+  {
+    "method": "DELETE",
+    "operationId": "miniApps.delete",
+    "path": "/v1/mini-apps/{id}",
+  },
+  {
+    "method": "POST",
+    "operationId": "miniApps.deleteMany",
+    "path": "/v1/mini-apps/bulk-delete",
+  },
+  {
+    "method": "DELETE",
+    "operationId": "miniApps.deleteWhatsappDraft",
+    "path": "/v1/mini-apps/{id}/whatsapp-draft/{integrationWhatsappId}",
+  },
+  {
+    "method": "POST",
+    "operationId": "miniApps.duplicate",
+    "path": "/v1/mini-apps/{id}/duplicate",
+  },
+  {
+    "method": "GET",
+    "operationId": "miniApps.get",
+    "path": "/v1/mini-apps/{id}",
+  },
+  {
+    "method": "GET",
+    "operationId": "miniApps.getFlowJson",
+    "path": "/v1/mini-apps/{id}/flow-json",
+  },
+  {
+    "method": "GET",
+    "operationId": "miniApps.getWhatsappPreview",
+    "path": "/v1/mini-apps/{id}/whatsapp-preview",
+  },
+  {
+    "method": "GET",
+    "operationId": "miniApps.list",
+    "path": "/v1/mini-apps",
+  },
+  {
+    "method": "GET",
+    "operationId": "miniApps.listSubmissions",
+    "path": "/v1/mini-apps/{id}/submissions",
+  },
+  {
+    "method": "POST",
+    "operationId": "miniApps.publishWhatsapp",
+    "path": "/v1/mini-apps/{id}/publish-whatsapp",
+  },
+  {
+    "method": "POST",
+    "operationId": "miniApps.publishWhatsappDraft",
+    "path": "/v1/mini-apps/{id}/whatsapp-draft/publish",
+  },
+  {
+    "method": "POST",
+    "operationId": "miniApps.pushWhatsappDraft",
+    "path": "/v1/mini-apps/{id}/whatsapp-draft",
+  },
+  {
+    "method": "PATCH",
+    "operationId": "miniApps.update",
+    "path": "/v1/mini-apps/{id}",
+  },
+  {
+    "method": "POST",
+    "operationId": "miniApps.validate",
+    "path": "/v1/mini-apps/validate",
+  },
+  {
+    "method": "POST",
+    "operationId": "minigames.create",
+    "path": "/v1/minigames",
+  },
+  {
+    "method": "DELETE",
+    "operationId": "minigames.delete",
+    "path": "/v1/minigames/{id}",
+  },
+  {
+    "method": "POST",
+    "operationId": "minigames.deleteMany",
+    "path": "/v1/minigames/bulk-delete",
+  },
+  {
+    "method": "POST",
+    "operationId": "minigames.duplicate",
+    "path": "/v1/minigames/{id}/duplicate",
+  },
+  {
+    "method": "GET",
+    "operationId": "minigames.get",
+    "path": "/v1/minigames/{id}",
+  },
+  {
+    "method": "GET",
+    "operationId": "minigames.list",
+    "path": "/v1/minigames",
+  },
+  {
+    "method": "GET",
+    "operationId": "minigames.listPlayers",
+    "path": "/v1/minigames/{id}/players",
+  },
+  {
+    "method": "GET",
+    "operationId": "minigames.listPlays",
+    "path": "/v1/minigames/{id}/plays",
+  },
+  {
+    "method": "PATCH",
+    "operationId": "minigames.setEnabled",
+    "path": "/v1/minigames/{id}/enabled",
+  },
+  {
+    "method": "PUT",
+    "operationId": "minigames.update",
+    "path": "/v1/minigames/{id}",
+  },
+  {
+    "method": "PATCH",
+    "operationId": "minigames.updatePartial",
+    "path": "/v1/minigames/{id}",
+  },
+  {
+    "method": "POST",
+    "operationId": "openHours.create",
+    "path": "/v1/open-hours",
+  },
+  {
+    "method": "DELETE",
+    "operationId": "openHours.delete",
+    "path": "/v1/open-hours/{id}",
+  },
+  {
+    "method": "GET",
+    "operationId": "openHours.list",
+    "path": "/v1/open-hours",
+  },
+  {
+    "method": "PATCH",
+    "operationId": "openHours.update",
+    "path": "/v1/open-hours/{id}",
+  },
+  {
+    "method": "POST",
+    "operationId": "orders.accept",
+    "path": "/v1/orders/{id}/accept",
+  },
+  {
+    "method": "POST",
+    "operationId": "orders.cancel",
+    "path": "/v1/orders/{id}/cancel",
+  },
+  {
+    "method": "POST",
+    "operationId": "orders.conclude",
+    "path": "/v1/orders/{id}/conclude",
+  },
+  {
+    "method": "POST",
+    "operationId": "orders.create",
+    "path": "/v1/orders",
+  },
+  {
+    "method": "DELETE",
+    "operationId": "orders.delete",
+    "path": "/v1/orders/{id}",
+  },
+  {
+    "method": "GET",
+    "operationId": "orders.export",
+    "path": "/v1/orders/export",
+  },
+  {
+    "method": "GET",
+    "operationId": "orders.get",
+    "path": "/v1/orders/{id}",
+  },
+  {
+    "method": "POST",
+    "operationId": "orders.getPaymentLink",
+    "path": "/v1/orders/{id}/payment-link",
+  },
+  {
+    "method": "GET",
+    "operationId": "orders.list",
+    "path": "/v1/orders",
+  },
+  {
+    "method": "POST",
+    "operationId": "orders.markPaid",
+    "path": "/v1/orders/{id}/mark-paid",
+  },
+  {
+    "method": "POST",
+    "operationId": "orders.quote",
+    "path": "/v1/orders/quote",
+  },
+  {
+    "method": "POST",
+    "operationId": "orders.ship",
+    "path": "/v1/orders/{id}/ship",
+  },
+  {
+    "method": "PATCH",
+    "operationId": "orders.updateDetails",
+    "path": "/v1/orders/{id}",
+  },
+  {
+    "method": "POST",
+    "operationId": "paymentProviders.connectStripeKey",
+    "path": "/v1/payment-providers/stripe/api-key",
+  },
+  {
+    "method": "DELETE",
+    "operationId": "paymentProviders.disconnect",
+    "path": "/v1/payment-providers/{provider}",
+  },
+  {
+    "method": "GET",
+    "operationId": "paymentProviders.getConnectLink",
+    "path": "/v1/payment-providers/{provider}/connect-link",
+  },
+  {
+    "method": "GET",
+    "operationId": "paymentProviders.list",
+    "path": "/v1/payment-providers",
+  },
+  {
+    "method": "POST",
+    "operationId": "pipelines.addAttachment",
+    "path": "/v1/pipelines/{id}/items/{itemId}/attachments",
+  },
+  {
+    "method": "POST",
+    "operationId": "pipelines.addComment",
+    "path": "/v1/pipelines/{id}/items/{itemId}/comments",
+  },
+  {
+    "method": "POST",
+    "operationId": "pipelines.create",
+    "path": "/v1/pipelines",
+  },
+  {
+    "method": "POST",
+    "operationId": "pipelines.createField",
+    "path": "/v1/pipelines/{id}/fields",
+  },
+  {
+    "method": "POST",
+    "operationId": "pipelines.createItem",
+    "path": "/v1/pipelines/{id}/items",
+  },
+  {
+    "method": "POST",
+    "operationId": "pipelines.createStage",
+    "path": "/v1/pipelines/{id}/stages",
+  },
+  {
+    "method": "DELETE",
+    "operationId": "pipelines.delete",
+    "path": "/v1/pipelines/{id}",
+  },
+  {
+    "method": "DELETE",
+    "operationId": "pipelines.deleteComment",
+    "path": "/v1/pipelines/{id}/items/{itemId}/comments/{commentId}",
+  },
+  {
+    "method": "DELETE",
+    "operationId": "pipelines.deleteField",
+    "path": "/v1/pipelines/{id}/fields/{fieldId}",
+  },
+  {
+    "method": "DELETE",
+    "operationId": "pipelines.deleteItem",
+    "path": "/v1/pipelines/{id}/items/{itemId}",
+  },
+  {
+    "method": "DELETE",
+    "operationId": "pipelines.deleteStage",
+    "path": "/v1/pipelines/{id}/stages/{stageId}",
+  },
+  {
+    "method": "POST",
+    "operationId": "pipelines.duplicate",
+    "path": "/v1/pipelines/{id}/duplicate",
+  },
+  {
+    "method": "GET",
+    "operationId": "pipelines.get",
+    "path": "/v1/pipelines/{id}",
+  },
+  {
+    "method": "GET",
+    "operationId": "pipelines.getItem",
+    "path": "/v1/pipelines/{id}/items/{itemId}",
+  },
+  {
+    "method": "GET",
+    "operationId": "pipelines.getStats",
+    "path": "/v1/pipelines/{id}/stats",
+  },
+  {
+    "method": "GET",
+    "operationId": "pipelines.list",
+    "path": "/v1/pipelines",
+  },
+  {
+    "method": "GET",
+    "operationId": "pipelines.listActivity",
+    "path": "/v1/pipelines/{id}/items/{itemId}/activity",
+  },
+  {
+    "method": "GET",
+    "operationId": "pipelines.listComments",
+    "path": "/v1/pipelines/{id}/items/{itemId}/comments",
+  },
+  {
+    "method": "GET",
+    "operationId": "pipelines.listContactItems",
+    "path": "/v1/contacts/{identifier}/pipeline-items",
+  },
+  {
+    "method": "GET",
+    "operationId": "pipelines.listFields",
+    "path": "/v1/pipelines/{id}/fields",
+  },
+  {
+    "method": "GET",
+    "operationId": "pipelines.listItems",
+    "path": "/v1/pipelines/{id}/items",
+  },
+  {
+    "method": "GET",
+    "operationId": "pipelines.listMembers",
+    "path": "/v1/pipelines/{id}/members",
+  },
+  {
+    "method": "POST",
+    "operationId": "pipelines.moveItem",
+    "path": "/v1/pipelines/{id}/items/{itemId}/move",
+  },
+  {
+    "method": "DELETE",
+    "operationId": "pipelines.removeAttachment",
+    "path": "/v1/pipelines/{id}/items/{itemId}/attachments/{mediaLibraryFileId}",
+  },
+  {
+    "method": "DELETE",
+    "operationId": "pipelines.removeMember",
+    "path": "/v1/pipelines/{id}/members/{workspaceMemberId}",
+  },
+  {
+    "method": "POST",
+    "operationId": "pipelines.reorderStages",
+    "path": "/v1/pipelines/{id}/stages/reorder",
+  },
+  {
+    "method": "PUT",
+    "operationId": "pipelines.setMember",
+    "path": "/v1/pipelines/{id}/members/{workspaceMemberId}",
+  },
+  {
+    "method": "GET",
+    "operationId": "pipelines.stageTotals",
+    "path": "/v1/pipelines/{id}/stage-totals",
+  },
+  {
+    "method": "POST",
+    "operationId": "pipelines.transferItem",
+    "path": "/v1/pipelines/{id}/items/{itemId}/transfer",
+  },
+  {
+    "method": "PATCH",
+    "operationId": "pipelines.update",
+    "path": "/v1/pipelines/{id}",
+  },
+  {
+    "method": "PATCH",
+    "operationId": "pipelines.updateField",
+    "path": "/v1/pipelines/{id}/fields/{fieldId}",
+  },
+  {
+    "method": "PATCH",
+    "operationId": "pipelines.updateItem",
+    "path": "/v1/pipelines/{id}/items/{itemId}",
+  },
+  {
+    "method": "PATCH",
+    "operationId": "pipelines.updateStage",
+    "path": "/v1/pipelines/{id}/stages/{stageId}",
+  },
+  {
+    "method": "POST",
+    "operationId": "placeCategories.create",
+    "path": "/v1/place-categories",
+  },
+  {
+    "method": "DELETE",
+    "operationId": "placeCategories.delete",
+    "path": "/v1/place-categories/{id}",
+  },
+  {
+    "method": "GET",
+    "operationId": "placeCategories.get",
+    "path": "/v1/place-categories/{id}",
+  },
+  {
+    "method": "GET",
+    "operationId": "placeCategories.list",
+    "path": "/v1/place-categories",
+  },
+  {
+    "method": "PATCH",
+    "operationId": "placeCategories.update",
+    "path": "/v1/place-categories/{id}",
+  },
+  {
+    "method": "POST",
+    "operationId": "placeLocations.create",
+    "path": "/v1/place-locations",
+  },
+  {
+    "method": "DELETE",
+    "operationId": "placeLocations.delete",
+    "path": "/v1/place-locations/{id}",
+  },
+  {
+    "method": "GET",
+    "operationId": "placeLocations.get",
+    "path": "/v1/place-locations/{id}",
+  },
+  {
+    "method": "GET",
+    "operationId": "placeLocations.list",
+    "path": "/v1/place-locations",
+  },
+  {
+    "method": "PATCH",
+    "operationId": "placeLocations.update",
+    "path": "/v1/place-locations/{id}",
+  },
+  {
+    "method": "POST",
+    "operationId": "polls.bulkDelete",
+    "path": "/v1/polls/bulk-delete",
+  },
+  {
+    "method": "POST",
+    "operationId": "polls.create",
+    "path": "/v1/polls",
+  },
+  {
+    "method": "DELETE",
+    "operationId": "polls.delete",
+    "path": "/v1/polls/{id}",
+  },
+  {
+    "method": "GET",
+    "operationId": "polls.get",
+    "path": "/v1/polls/{id}",
+  },
+  {
+    "method": "GET",
+    "operationId": "polls.getAnalytics",
+    "path": "/v1/polls/{id}/analytics",
+  },
+  {
+    "method": "GET",
+    "operationId": "polls.getLinks",
+    "path": "/v1/polls/{id}/links",
+  },
+  {
+    "method": "GET",
+    "operationId": "polls.list",
+    "path": "/v1/polls",
+  },
+  {
+    "method": "PATCH",
+    "operationId": "polls.update",
+    "path": "/v1/polls/{id}",
+  },
+  {
+    "method": "GET",
+    "operationId": "postAnalytics.bestTimes",
+    "path": "/v1/post-analytics/best-times",
+  },
+  {
+    "method": "GET",
+    "operationId": "postAnalytics.summary",
+    "path": "/v1/post-analytics/summary",
+  },
+  {
+    "method": "GET",
+    "operationId": "postAnalytics.timeseries",
+    "path": "/v1/post-analytics/timeseries",
+  },
+  {
+    "method": "GET",
+    "operationId": "postAnalytics.topPosts",
+    "path": "/v1/post-analytics/top-posts",
+  },
+  {
+    "method": "POST",
+    "operationId": "postFeeds.bulkDelete",
+    "path": "/v1/post-feeds/bulk-delete",
+  },
+  {
+    "method": "POST",
+    "operationId": "postFeeds.check",
+    "path": "/v1/post-feeds/{id}/check",
+  },
+  {
+    "method": "POST",
+    "operationId": "postFeeds.create",
+    "path": "/v1/post-feeds",
+  },
+  {
+    "method": "DELETE",
+    "operationId": "postFeeds.delete",
+    "path": "/v1/post-feeds/{id}",
+  },
+  {
+    "method": "GET",
+    "operationId": "postFeeds.get",
+    "path": "/v1/post-feeds/{id}",
+  },
+  {
+    "method": "GET",
+    "operationId": "postFeeds.itemDraftContent",
+    "path": "/v1/post-feeds/{id}/items/{itemId}/draft-content",
+  },
+  {
+    "method": "GET",
+    "operationId": "postFeeds.list",
+    "path": "/v1/post-feeds",
+  },
+  {
+    "method": "GET",
+    "operationId": "postFeeds.listItems",
+    "path": "/v1/post-feeds/{id}/items",
+  },
+  {
+    "method": "POST",
+    "operationId": "postFeeds.pause",
+    "path": "/v1/post-feeds/{id}/pause",
+  },
+  {
+    "method": "POST",
+    "operationId": "postFeeds.preview",
+    "path": "/v1/post-feeds/preview",
+  },
+  {
+    "method": "POST",
+    "operationId": "postFeeds.resume",
+    "path": "/v1/post-feeds/{id}/resume",
+  },
+  {
+    "method": "POST",
+    "operationId": "postFeeds.test",
+    "path": "/v1/post-feeds/{id}/test",
+  },
+  {
+    "method": "PATCH",
+    "operationId": "postFeeds.update",
+    "path": "/v1/post-feeds/{id}",
+  },
+  {
+    "method": "POST",
+    "operationId": "postSnippets.create",
+    "path": "/v1/post-snippets",
+  },
+  {
+    "method": "DELETE",
+    "operationId": "postSnippets.delete",
+    "path": "/v1/post-snippets/{id}",
+  },
+  {
+    "method": "GET",
+    "operationId": "postSnippets.get",
+    "path": "/v1/post-snippets/{id}",
+  },
+  {
+    "method": "GET",
+    "operationId": "postSnippets.list",
+    "path": "/v1/post-snippets",
+  },
+  {
+    "method": "PUT",
+    "operationId": "postSnippets.setDefault",
+    "path": "/v1/post-snippets/default",
+  },
+  {
+    "method": "PATCH",
+    "operationId": "postSnippets.update",
+    "path": "/v1/post-snippets/{id}",
+  },
+  {
+    "method": "POST",
+    "operationId": "postTargetSets.create",
+    "path": "/v1/post-target-sets",
+  },
+  {
+    "method": "DELETE",
+    "operationId": "postTargetSets.delete",
+    "path": "/v1/post-target-sets/{id}",
+  },
+  {
+    "method": "GET",
+    "operationId": "postTargetSets.get",
+    "path": "/v1/post-target-sets/{id}",
+  },
+  {
+    "method": "GET",
+    "operationId": "postTargetSets.list",
+    "path": "/v1/post-target-sets",
+  },
+  {
+    "method": "PATCH",
+    "operationId": "postTargetSets.update",
+    "path": "/v1/post-target-sets/{id}",
+  },
+  {
+    "method": "POST",
+    "operationId": "postTopics.create",
+    "path": "/v1/post-topics",
+  },
+  {
+    "method": "DELETE",
+    "operationId": "postTopics.delete",
+    "path": "/v1/post-topics/{id}",
+  },
+  {
+    "method": "GET",
+    "operationId": "postTopics.list",
+    "path": "/v1/post-topics",
+  },
+  {
+    "method": "PATCH",
+    "operationId": "postTopics.update",
+    "path": "/v1/post-topics/{id}",
+  },
+  {
+    "method": "POST",
+    "operationId": "productCategories.create",
+    "path": "/v1/product-categories",
+  },
+  {
+    "method": "DELETE",
+    "operationId": "productCategories.delete",
+    "path": "/v1/product-categories/{id}",
+  },
+  {
+    "method": "GET",
+    "operationId": "productCategories.list",
+    "path": "/v1/product-categories",
+  },
+  {
+    "method": "PATCH",
+    "operationId": "productCategories.setVisible",
+    "path": "/v1/product-categories/{id}/visible",
+  },
+  {
+    "method": "PUT",
+    "operationId": "productCategories.update",
+    "path": "/v1/product-categories/{id}",
+  },
+  {
+    "method": "POST",
+    "operationId": "products.create",
+    "path": "/v1/products",
+  },
+  {
+    "method": "POST",
+    "operationId": "products.createImportUpload",
+    "path": "/v1/products/imports/upload-url",
+  },
+  {
+    "method": "POST",
+    "operationId": "products.createMetaCatalog",
+    "path": "/v1/products/meta-catalog",
+  },
+  {
+    "method": "DELETE",
+    "operationId": "products.delete",
+    "path": "/v1/products/{id}",
+  },
+  {
+    "method": "POST",
+    "operationId": "products.deleteMany",
+    "path": "/v1/products/bulk-delete",
+  },
+  {
+    "method": "DELETE",
+    "operationId": "products.disconnectMetaCatalog",
+    "path": "/v1/products/meta-catalog",
+  },
+  {
+    "method": "GET",
+    "operationId": "products.get",
+    "path": "/v1/products/{id}",
+  },
+  {
+    "method": "GET",
+    "operationId": "products.getImport",
+    "path": "/v1/products/imports/{id}",
+  },
+  {
+    "method": "GET",
+    "operationId": "products.getImportTemplate",
+    "path": "/v1/products/import-template",
+  },
+  {
+    "method": "GET",
+    "operationId": "products.getMetaCatalog",
+    "path": "/v1/products/meta-catalog",
+  },
+  {
+    "method": "GET",
+    "operationId": "products.list",
+    "path": "/v1/products",
+  },
+  {
+    "method": "GET",
+    "operationId": "products.listImports",
+    "path": "/v1/products/imports",
+  },
+  {
+    "method": "GET",
+    "operationId": "products.listMetaCatalogBusinesses",
+    "path": "/v1/products/meta-catalog/businesses",
+  },
+  {
+    "method": "GET",
+    "operationId": "products.listSendable",
+    "path": "/v1/products/sendable",
+  },
+  {
+    "method": "GET",
+    "operationId": "products.peekImportHeaders",
+    "path": "/v1/products/imports/files/{fileId}/headers",
+  },
+  {
+    "method": "GET",
+    "operationId": "products.searchMetaCatalogItems",
+    "path": "/v1/products/meta-catalog/items",
+  },
+  {
+    "method": "POST",
+    "operationId": "products.selectMetaCatalog",
+    "path": "/v1/products/meta-catalog/select",
+  },
+  {
+    "method": "PATCH",
+    "operationId": "products.setActive",
+    "path": "/v1/products/{id}/active",
+  },
+  {
+    "method": "POST",
+    "operationId": "products.startImport",
+    "path": "/v1/products/imports",
+  },
+  {
+    "method": "POST",
+    "operationId": "products.syncMetaCatalog",
+    "path": "/v1/products/meta-catalog/sync",
+  },
+  {
+    "method": "PUT",
+    "operationId": "products.update",
+    "path": "/v1/products/{id}",
+  },
+  {
+    "method": "POST",
+    "operationId": "productVendors.create",
+    "path": "/v1/product-vendors",
+  },
+  {
+    "method": "DELETE",
+    "operationId": "productVendors.delete",
+    "path": "/v1/product-vendors/{id}",
+  },
+  {
+    "method": "GET",
+    "operationId": "productVendors.list",
+    "path": "/v1/product-vendors",
+  },
+  {
+    "method": "PATCH",
+    "operationId": "productVendors.update",
+    "path": "/v1/product-vendors/{id}",
+  },
+  {
+    "method": "GET",
+    "operationId": "publishDestinations.get",
+    "path": "/v1/posts/destinations/{id}",
+  },
+  {
+    "method": "GET",
+    "operationId": "publishDestinations.getPostingSlots",
+    "path": "/v1/posts/destinations/{id}/posting-schedule",
+  },
+  {
+    "method": "GET",
+    "operationId": "publishDestinations.getPublishingSettings",
+    "path": "/v1/posts/destinations/{id}/publishing-settings",
+  },
+  {
+    "method": "GET",
+    "operationId": "publishDestinations.list",
+    "path": "/v1/posts/destinations",
+  },
+  {
+    "method": "GET",
+    "operationId": "publishDestinations.listFreeSlots",
+    "path": "/v1/posts/destinations/{id}/free-slots",
+  },
+  {
+    "method": "POST",
+    "operationId": "publishDestinations.recheckPermissions",
+    "path": "/v1/posts/destinations/recheck-permissions",
+  },
+  {
+    "method": "PUT",
+    "operationId": "publishDestinations.updatePostingSlots",
+    "path": "/v1/posts/destinations/{id}/posting-schedule",
+  },
+  {
+    "method": "POST",
+    "operationId": "qrCodes.create",
+    "path": "/v1/qr-codes",
+  },
+  {
+    "method": "DELETE",
+    "operationId": "qrCodes.delete",
+    "path": "/v1/qr-codes/{id}",
+  },
+  {
+    "method": "GET",
+    "operationId": "qrCodes.get",
+    "path": "/v1/qr-codes/{id}",
+  },
+  {
+    "method": "GET",
+    "operationId": "qrCodes.list",
+    "path": "/v1/qr-codes",
+  },
+  {
+    "method": "PATCH",
+    "operationId": "qrCodes.update",
+    "path": "/v1/qr-codes/{id}",
+  },
+  {
+    "method": "POST",
+    "operationId": "questionnaires.create",
+    "path": "/v1/questionnaires",
+  },
+  {
+    "method": "DELETE",
+    "operationId": "questionnaires.delete",
+    "path": "/v1/questionnaires/{id}",
+  },
+  {
+    "method": "DELETE",
+    "operationId": "questionnaires.deleteSubmission",
+    "path": "/v1/questionnaires/{id}/submissions/{submissionId}",
+  },
+  {
+    "method": "POST",
+    "operationId": "questionnaires.duplicate",
+    "path": "/v1/questionnaires/{id}/duplicate",
+  },
+  {
+    "method": "GET",
+    "operationId": "questionnaires.get",
+    "path": "/v1/questionnaires/{id}",
+  },
+  {
+    "method": "GET",
+    "operationId": "questionnaires.getSubmission",
+    "path": "/v1/questionnaires/{id}/submissions/{submissionId}",
+  },
+  {
+    "method": "GET",
+    "operationId": "questionnaires.getSubmissionStats",
+    "path": "/v1/questionnaires/{id}/submissions/stats",
+  },
+  {
+    "method": "GET",
+    "operationId": "questionnaires.list",
+    "path": "/v1/questionnaires",
+  },
+  {
+    "method": "GET",
+    "operationId": "questionnaires.listSubmissions",
+    "path": "/v1/questionnaires/{id}/submissions",
+  },
+  {
+    "method": "PATCH",
+    "operationId": "questionnaires.rename",
+    "path": "/v1/questionnaires/{id}/rename",
+  },
+  {
+    "method": "PUT",
+    "operationId": "questionnaires.update",
+    "path": "/v1/questionnaires/{id}",
+  },
+  {
+    "method": "GET",
+    "operationId": "realtime.getConnectToken",
+    "path": "/v1/realtime/connect-token",
+  },
+  {
+    "method": "POST",
+    "operationId": "reflinks.create",
+    "path": "/v1/ref-links",
+  },
+  {
+    "method": "GET",
+    "operationId": "reflinks.dailyStats",
+    "path": "/v1/ref-links/{id}/stats",
+  },
+  {
+    "method": "DELETE",
+    "operationId": "reflinks.delete",
+    "path": "/v1/ref-links/{id}",
+  },
+  {
+    "method": "GET",
+    "operationId": "reflinks.get",
+    "path": "/v1/ref-links/{id}",
+  },
+  {
+    "method": "GET",
+    "operationId": "reflinks.getChatWidget",
+    "path": "/v1/ref-links/{id}/chat-widget",
+  },
+  {
+    "method": "GET",
+    "operationId": "reflinks.list",
+    "path": "/v1/ref-links",
+  },
+  {
+    "method": "GET",
+    "operationId": "reflinks.openedContacts",
+    "path": "/v1/ref-links/{id}/contacts",
+  },
+  {
+    "method": "PATCH",
+    "operationId": "reflinks.update",
+    "path": "/v1/ref-links/{id}",
+  },
+  {
+    "method": "PUT",
+    "operationId": "reflinks.updateChatWidget",
+    "path": "/v1/ref-links/{id}/chat-widget",
+  },
+  {
+    "method": "DELETE",
+    "operationId": "responseSla.delete",
+    "path": "/v1/response-sla",
+  },
+  {
+    "method": "GET",
+    "operationId": "responseSla.get",
+    "path": "/v1/response-sla",
+  },
+  {
+    "method": "PUT",
+    "operationId": "responseSla.update",
+    "path": "/v1/response-sla",
+  },
+  {
+    "method": "GET",
+    "operationId": "reviews.get",
+    "path": "/v1/reviews/{id}",
+  },
+  {
+    "method": "GET",
+    "operationId": "reviews.list",
+    "path": "/v1/reviews",
+  },
+  {
+    "method": "POST",
+    "operationId": "reviews.reply",
+    "path": "/v1/reviews/{id}/reply",
+  },
+  {
+    "method": "POST",
+    "operationId": "savedReplies.create",
+    "path": "/v1/saved-replies",
+  },
+  {
+    "method": "DELETE",
+    "operationId": "savedReplies.delete",
+    "path": "/v1/saved-replies/{id}",
+  },
+  {
+    "method": "GET",
+    "operationId": "savedReplies.get",
+    "path": "/v1/saved-replies/{id}",
+  },
+  {
+    "method": "GET",
+    "operationId": "savedReplies.list",
+    "path": "/v1/saved-replies",
+  },
+  {
+    "method": "PUT",
+    "operationId": "savedReplies.update",
+    "path": "/v1/saved-replies/{id}",
+  },
+  {
+    "method": "GET",
+    "operationId": "schemas.flowSpec",
+    "path": "/v1/schemas/flow-spec",
+  },
+  {
+    "method": "POST",
+    "operationId": "sequences.addStep",
+    "path": "/v1/sequences/{id}/steps",
+  },
+  {
+    "method": "POST",
+    "operationId": "sequences.create",
+    "path": "/v1/sequences",
+  },
+  {
+    "method": "POST",
+    "operationId": "sequences.createFolder",
+    "path": "/v1/sequence-folders",
+  },
+  {
+    "method": "DELETE",
+    "operationId": "sequences.delete",
+    "path": "/v1/sequences/{id}",
+  },
+  {
+    "method": "DELETE",
+    "operationId": "sequences.deleteFolder",
+    "path": "/v1/sequence-folders/{id}",
+  },
+  {
+    "method": "DELETE",
+    "operationId": "sequences.deleteStep",
+    "path": "/v1/sequences/{id}/steps/{stepId}",
+  },
+  {
+    "method": "GET",
+    "operationId": "sequences.get",
+    "path": "/v1/sequences/{id}",
+  },
+  {
+    "method": "GET",
+    "operationId": "sequences.list",
+    "path": "/v1/sequences",
+  },
+  {
+    "method": "GET",
+    "operationId": "sequences.listFolders",
+    "path": "/v1/sequence-folders",
+  },
+  {
+    "method": "GET",
+    "operationId": "sequences.listStepContacts",
+    "path": "/v1/sequences/{id}/steps/{stepId}/contacts",
+  },
+  {
+    "method": "PATCH",
+    "operationId": "sequences.update",
+    "path": "/v1/sequences/{id}",
+  },
+  {
+    "method": "PUT",
+    "operationId": "sequences.updateFolder",
+    "path": "/v1/sequence-folders/{id}",
+  },
+  {
+    "method": "PUT",
+    "operationId": "sequences.updateStep",
+    "path": "/v1/sequences/{id}/steps/{stepId}",
+  },
+  {
+    "method": "PUT",
+    "operationId": "sequences.upsertStep",
+    "path": "/v1/sequences/{id}/steps",
+  },
+  {
+    "method": "POST",
+    "operationId": "shopify.connect",
+    "path": "/v1/shopify",
+  },
+  {
+    "method": "DELETE",
+    "operationId": "shopify.disconnect",
+    "path": "/v1/shopify",
+  },
+  {
+    "method": "GET",
+    "operationId": "shopify.getStatus",
+    "path": "/v1/shopify",
+  },
+  {
+    "method": "POST",
+    "operationId": "shopify.sync",
+    "path": "/v1/shopify/sync",
+  },
+  {
+    "method": "POST",
+    "operationId": "smsChannels.connectTwilio",
+    "path": "/v1/sms-channels/twilio",
+  },
+  {
+    "method": "DELETE",
+    "operationId": "smsChannels.disconnect",
+    "path": "/v1/sms-channels/{id}",
+  },
+  {
+    "method": "GET",
+    "operationId": "smsChannels.list",
+    "path": "/v1/sms-channels",
+  },
+  {
+    "method": "POST",
+    "operationId": "smsChannels.listTwilioNumbers",
+    "path": "/v1/sms-channels/twilio/numbers",
+  },
+  {
+    "method": "POST",
+    "operationId": "smtpIntegrations.create",
+    "path": "/v1/smtp-integrations",
+  },
+  {
+    "method": "DELETE",
+    "operationId": "smtpIntegrations.delete",
+    "path": "/v1/smtp-integrations/{id}",
+  },
+  {
+    "method": "GET",
+    "operationId": "smtpIntegrations.get",
+    "path": "/v1/smtp-integrations/{id}",
+  },
+  {
+    "method": "GET",
+    "operationId": "smtpIntegrations.getInboundWebhook",
+    "path": "/v1/smtp-integrations/{id}/inbound-webhook",
+  },
+  {
+    "method": "GET",
+    "operationId": "smtpIntegrations.list",
+    "path": "/v1/smtp-integrations",
+  },
+  {
+    "method": "POST",
+    "operationId": "smtpIntegrations.rotateInboundWebhook",
+    "path": "/v1/smtp-integrations/{id}/inbound-webhook/rotate",
+  },
+  {
+    "method": "PUT",
+    "operationId": "smtpIntegrations.update",
+    "path": "/v1/smtp-integrations/{id}",
+  },
+  {
+    "method": "DELETE",
+    "operationId": "socialAccounts.disconnect",
+    "path": "/v1/social-accounts/{id}",
+  },
+  {
+    "method": "GET",
+    "operationId": "socialAccounts.get",
+    "path": "/v1/social-accounts/{id}",
+  },
+  {
+    "method": "GET",
+    "operationId": "socialAccounts.list",
+    "path": "/v1/social-accounts",
+  },
+  {
+    "method": "POST",
+    "operationId": "socialAccounts.syncDestinations",
+    "path": "/v1/social-accounts/{id}/sync-destinations",
+  },
+  {
+    "method": "POST",
+    "operationId": "socialAccounts.verify",
+    "path": "/v1/social-accounts/{id}/verify",
+  },
+  {
+    "method": "GET",
+    "operationId": "socialPosts.contentTypes",
+    "path": "/v1/posts/content-types",
+  },
+  {
+    "method": "GET",
+    "operationId": "socialPosts.counts",
+    "path": "/v1/posts/counts",
+  },
+  {
+    "method": "POST",
+    "operationId": "socialPosts.create",
+    "path": "/v1/posts",
+  },
+  {
+    "method": "POST",
+    "operationId": "socialPosts.createAiSeries",
+    "path": "/v1/posts/ai/series",
+  },
+  {
+    "method": "DELETE",
+    "operationId": "socialPosts.delete",
+    "path": "/v1/posts/{id}",
+  },
+  {
+    "method": "POST",
+    "operationId": "socialPosts.duplicate",
+    "path": "/v1/posts/{id}/duplicate",
+  },
+  {
+    "method": "DELETE",
+    "operationId": "socialPosts.endAiSeries",
+    "path": "/v1/posts/ai/series/{id}",
+  },
+  {
+    "method": "DELETE",
+    "operationId": "socialPosts.endRecurrence",
+    "path": "/v1/posts/{id}/recurrence",
+  },
+  {
+    "method": "GET",
+    "operationId": "socialPosts.get",
+    "path": "/v1/posts/{id}",
+  },
+  {
+    "method": "GET",
+    "operationId": "socialPosts.getAiSeries",
+    "path": "/v1/posts/ai/series/{id}",
+  },
+  {
+    "method": "GET",
+    "operationId": "socialPosts.getMetrics",
+    "path": "/v1/posts/{id}/metrics",
+  },
+  {
+    "method": "GET",
+    "operationId": "socialPosts.list",
+    "path": "/v1/posts",
+  },
+  {
+    "method": "GET",
+    "operationId": "socialPosts.listAiSeries",
+    "path": "/v1/posts/ai/series",
+  },
+  {
+    "method": "GET",
+    "operationId": "socialPosts.listAiSeriesRuns",
+    "path": "/v1/posts/ai/series/{id}/runs",
+  },
+  {
+    "method": "GET",
+    "operationId": "socialPosts.listAwaitingApprovalSocialPosts",
+    "path": "/v1/posts/ai/waiting",
+  },
+  {
+    "method": "GET",
+    "operationId": "socialPosts.listOccurrences",
+    "path": "/v1/posts/{id}/recurrence/occurrences",
+  },
+  {
+    "method": "POST",
+    "operationId": "socialPosts.pauseAiSeries",
+    "path": "/v1/posts/ai/series/{id}/pause",
+  },
+  {
+    "method": "POST",
+    "operationId": "socialPosts.pauseRecurrence",
+    "path": "/v1/posts/{id}/recurrence/pause",
+  },
+  {
+    "method": "POST",
+    "operationId": "socialPosts.preview",
+    "path": "/v1/posts/preview",
+  },
+  {
+    "method": "POST",
+    "operationId": "socialPosts.publish",
+    "path": "/v1/posts/{id}/publish",
+  },
+  {
+    "method": "POST",
+    "operationId": "socialPosts.removeTarget",
+    "path": "/v1/posts/{id}/targets/{targetId}/remove",
+  },
+  {
+    "method": "POST",
+    "operationId": "socialPosts.reschedule",
+    "path": "/v1/posts/{id}/reschedule",
+  },
+  {
+    "method": "POST",
+    "operationId": "socialPosts.resolveTarget",
+    "path": "/v1/posts/{id}/targets/{targetId}/resolve",
+  },
+  {
+    "method": "POST",
+    "operationId": "socialPosts.restoreOccurrences",
+    "path": "/v1/posts/{id}/recurrence/occurrences/restore",
+  },
+  {
+    "method": "POST",
+    "operationId": "socialPosts.resumeAiSeries",
+    "path": "/v1/posts/ai/series/{id}/resume",
+  },
+  {
+    "method": "POST",
+    "operationId": "socialPosts.resumeRecurrence",
+    "path": "/v1/posts/{id}/recurrence/resume",
+  },
+  {
+    "method": "POST",
+    "operationId": "socialPosts.retryTarget",
+    "path": "/v1/posts/{id}/targets/{targetId}/retry",
+  },
+  {
+    "method": "PUT",
+    "operationId": "socialPosts.setRecurrence",
+    "path": "/v1/posts/{id}/recurrence",
+  },
+  {
+    "method": "POST",
+    "operationId": "socialPosts.skipOccurrences",
+    "path": "/v1/posts/{id}/recurrence/occurrences/skip",
+  },
+  {
+    "method": "POST",
+    "operationId": "socialPosts.unschedule",
+    "path": "/v1/posts/{id}/unschedule",
+  },
+  {
+    "method": "PATCH",
+    "operationId": "socialPosts.update",
+    "path": "/v1/posts/{id}",
+  },
+  {
+    "method": "PATCH",
+    "operationId": "socialPosts.updateAiSeries",
+    "path": "/v1/posts/ai/series/{id}",
+  },
+  {
+    "method": "PATCH",
+    "operationId": "socialPosts.updateAiStudio",
+    "path": "/v1/posts/{id}/ai-studio",
+  },
+  {
+    "method": "POST",
+    "operationId": "socialPosts.validate",
+    "path": "/v1/posts/validate",
+  },
+  {
+    "method": "POST",
+    "operationId": "socialPostsAi.assistant",
+    "path": "/v1/posts/ai/assistant",
+  },
+  {
+    "method": "POST",
+    "operationId": "socialPostsAi.autoDraft",
+    "path": "/v1/posts/ai/auto-draft",
+  },
+  {
+    "method": "POST",
+    "operationId": "socialPostsAi.cancelMedia",
+    "path": "/v1/posts/ai/media/{id}/cancel",
+  },
+  {
+    "method": "POST",
+    "operationId": "socialPostsAi.createDraftPost",
+    "path": "/v1/posts/ai/draft-post",
+  },
+  {
+    "method": "POST",
+    "operationId": "socialPostsAi.createMedia",
+    "path": "/v1/posts/ai/media",
+  },
+  {
+    "method": "POST",
+    "operationId": "socialPostsAi.createPlan",
+    "path": "/v1/posts/ai/plans",
+  },
+  {
+    "method": "DELETE",
+    "operationId": "socialPostsAi.deleteOccasion",
+    "path": "/v1/posts/ai/occasions/{id}",
+  },
+  {
+    "method": "POST",
+    "operationId": "socialPostsAi.draftFromIdea",
+    "path": "/v1/posts/ai/draft",
+  },
+  {
+    "method": "POST",
+    "operationId": "socialPostsAi.generate",
+    "path": "/v1/posts/ai/generate",
+  },
+  {
+    "method": "GET",
+    "operationId": "socialPostsAi.getAiChoices",
+    "path": "/v1/posts/ai/choices",
+  },
+  {
+    "method": "GET",
+    "operationId": "socialPostsAi.getMedia",
+    "path": "/v1/posts/ai/media/{id}",
+  },
+  {
+    "method": "GET",
+    "operationId": "socialPostsAi.getPageProfile",
+    "path": "/v1/posts/ai/page-profile",
+  },
+  {
+    "method": "GET",
+    "operationId": "socialPostsAi.getPlan",
+    "path": "/v1/posts/ai/plans/{id}",
+  },
+  {
+    "method": "GET",
+    "operationId": "socialPostsAi.getStatus",
+    "path": "/v1/posts/ai/status",
+  },
+  {
+    "method": "GET",
+    "operationId": "socialPostsAi.listOccasions",
+    "path": "/v1/posts/ai/occasions",
+  },
+  {
+    "method": "GET",
+    "operationId": "socialPostsAi.listPlans",
+    "path": "/v1/posts/ai/plans",
+  },
+  {
+    "method": "POST",
+    "operationId": "socialPostsAi.rebuildPageProfile",
+    "path": "/v1/posts/ai/page-profile/rebuild",
+  },
+  {
+    "method": "POST",
+    "operationId": "socialPostsAi.replacePlanItem",
+    "path": "/v1/posts/ai/plans/{id}/items/{itemId}/replace",
+  },
+  {
+    "method": "POST",
+    "operationId": "socialPostsAi.research",
+    "path": "/v1/posts/ai/research",
+  },
+  {
+    "method": "POST",
+    "operationId": "socialPostsAi.restorePlanItem",
+    "path": "/v1/posts/ai/plans/{id}/items/{itemId}/restore",
+  },
+  {
+    "method": "POST",
+    "operationId": "socialPostsAi.reviewDraft",
+    "path": "/v1/posts/ai/review",
+  },
+  {
+    "method": "POST",
+    "operationId": "socialPostsAi.saveOccasion",
+    "path": "/v1/posts/ai/occasions",
+  },
+  {
+    "method": "POST",
+    "operationId": "socialPostsAi.skipPlanItem",
+    "path": "/v1/posts/ai/plans/{id}/items/{itemId}/skip",
+  },
+  {
+    "method": "POST",
+    "operationId": "socialPostsAi.startPlanDrafts",
+    "path": "/v1/posts/ai/plans/{id}/drafts",
+  },
+  {
+    "method": "POST",
+    "operationId": "socialPostsAi.suggestCarousel",
+    "path": "/v1/posts/ai/carousel",
+  },
+  {
+    "method": "POST",
+    "operationId": "socialPostsAi.suggestIdeas",
+    "path": "/v1/posts/ai/ideas",
+  },
+  {
+    "method": "POST",
+    "operationId": "socialPostsAi.suggestOpenings",
+    "path": "/v1/posts/ai/openings",
+  },
+  {
+    "method": "GET",
+    "operationId": "socialPostsAi.suggestTimes",
+    "path": "/v1/posts/ai/time-suggestions",
+  },
+  {
+    "method": "PUT",
+    "operationId": "socialPostsAi.updateAiChoices",
+    "path": "/v1/posts/ai/choices",
+  },
+  {
+    "method": "PATCH",
+    "operationId": "socialPostsAi.updatePageProfile",
+    "path": "/v1/posts/ai/page-profile",
+  },
+  {
+    "method": "POST",
+    "operationId": "socialPostsAi.writeVideoPrompt",
+    "path": "/v1/posts/ai/video-prompt",
+  },
+  {
+    "method": "POST",
+    "operationId": "spreadsheets.create",
+    "path": "/v1/spreadsheets",
+  },
+  {
+    "method": "DELETE",
+    "operationId": "spreadsheets.delete",
+    "path": "/v1/spreadsheets/{id}",
+  },
+  {
+    "method": "GET",
+    "operationId": "spreadsheets.get",
+    "path": "/v1/spreadsheets/{id}",
+  },
+  {
+    "method": "GET",
+    "operationId": "spreadsheets.list",
+    "path": "/v1/spreadsheets",
+  },
+  {
+    "method": "GET",
+    "operationId": "spreadsheets.listWorksheetHeaders",
+    "path": "/v1/spreadsheets/{id}/worksheets/{worksheetName}/headers",
+  },
+  {
+    "method": "GET",
+    "operationId": "spreadsheets.listWorksheets",
+    "path": "/v1/spreadsheets/{id}/worksheets",
+  },
+  {
+    "method": "PUT",
+    "operationId": "spreadsheets.update",
+    "path": "/v1/spreadsheets/{id}",
+  },
+  {
+    "method": "POST",
+    "operationId": "tags.create",
+    "path": "/v1/tags",
+  },
+  {
+    "method": "DELETE",
+    "operationId": "tags.delete",
+    "path": "/v1/tags/{id}",
+  },
+  {
+    "method": "GET",
+    "operationId": "tags.get",
+    "path": "/v1/tags/{idOrName}",
+  },
+  {
+    "method": "GET",
+    "operationId": "tags.list",
+    "path": "/v1/tags",
+  },
+  {
+    "method": "PATCH",
+    "operationId": "tags.update",
+    "path": "/v1/tags/{id}",
+  },
+  {
+    "method": "PUT",
+    "operationId": "tags.updateLegacy",
+    "path": "/v1/tags/{id}",
+  },
+  {
+    "method": "POST",
+    "operationId": "templateInstallations.cancelUninstall",
+    "path": "/v1/template-installations/{id}/uninstall/cancel",
+  },
+  {
+    "method": "GET",
+    "operationId": "templateInstallations.get",
+    "path": "/v1/template-installations/{id}",
+  },
+  {
+    "method": "GET",
+    "operationId": "templateInstallations.getSync",
+    "path": "/v1/template-installations/{id}/syncs/{syncId}",
+  },
+  {
+    "method": "POST",
+    "operationId": "templateInstallations.install",
+    "path": "/v1/template-installations",
+  },
+  {
+    "method": "GET",
+    "operationId": "templateInstallations.list",
+    "path": "/v1/template-installations",
+  },
+  {
+    "method": "GET",
+    "operationId": "templateInstallations.listResources",
+    "path": "/v1/template-installations/{id}/resources",
+  },
+  {
+    "method": "GET",
+    "operationId": "templateInstallations.listSyncs",
+    "path": "/v1/template-installations/{id}/syncs",
+  },
+  {
+    "method": "GET",
+    "operationId": "templateInstallations.previewUninstall",
+    "path": "/v1/template-installations/{id}/uninstall-preview",
+  },
+  {
+    "method": "POST",
+    "operationId": "templateInstallations.restoreBackup",
+    "path": "/v1/template-installations/{id}/backups/{backupId}/restore",
+  },
+  {
+    "method": "POST",
+    "operationId": "templateInstallations.retry",
+    "path": "/v1/template-installations/{id}/retry",
+  },
+  {
+    "method": "POST",
+    "operationId": "templateInstallations.sync",
+    "path": "/v1/template-installations/{id}/sync",
+  },
+  {
+    "method": "POST",
+    "operationId": "templateInstallations.uninstall",
+    "path": "/v1/template-installations/{id}/uninstall",
+  },
+  {
+    "method": "PATCH",
+    "operationId": "templateInstallations.update",
+    "path": "/v1/template-installations/{id}",
+  },
+  {
+    "method": "GET",
+    "operationId": "templateMessages.list",
+    "path": "/v1/template-messages",
+  },
+  {
+    "method": "GET",
+    "operationId": "templatePreviews.get",
+    "path": "/v1/template-previews/{id}",
+  },
+  {
+    "method": "POST",
+    "operationId": "templates.create",
+    "path": "/v1/templates",
+  },
+  {
+    "method": "DELETE",
+    "operationId": "templates.delete",
+    "path": "/v1/templates/{id}",
+  },
+  {
+    "method": "GET",
+    "operationId": "templates.get",
+    "path": "/v1/templates/{id}",
+  },
+  {
+    "method": "GET",
+    "operationId": "templates.getAnalytics",
+    "path": "/v1/templates/{id}/analytics",
+  },
+  {
+    "method": "GET",
+    "operationId": "templates.getInstallerIssues",
+    "path": "/v1/templates/{id}/installers/{installerId}/issues",
+  },
+  {
+    "method": "GET",
+    "operationId": "templates.getLink",
+    "path": "/v1/templates/{id}/link",
+  },
+  {
+    "method": "GET",
+    "operationId": "templates.list",
+    "path": "/v1/templates",
+  },
+  {
+    "method": "GET",
+    "operationId": "templates.listInstallers",
+    "path": "/v1/templates/{id}/installers",
+  },
+  {
+    "method": "POST",
+    "operationId": "templates.listLockedResources",
+    "path": "/v1/templates/locked-resources",
+  },
+  {
+    "method": "GET",
+    "operationId": "templates.listSelectableResources",
+    "path": "/v1/templates/selectable-resources",
+  },
+  {
+    "method": "GET",
+    "operationId": "templates.listVersions",
+    "path": "/v1/templates/{id}/versions",
+  },
+  {
+    "method": "POST",
+    "operationId": "templates.previewDependencies",
+    "path": "/v1/templates/dependencies-preview",
+  },
+  {
+    "method": "GET",
+    "operationId": "templates.previewUninstallInstaller",
+    "path": "/v1/templates/{id}/installers/{installerId}/uninstall-preview",
+  },
+  {
+    "method": "POST",
+    "operationId": "templates.rotateShare",
+    "path": "/v1/templates/{id}/share/rotate",
+  },
+  {
+    "method": "POST",
+    "operationId": "templates.uninstallInstaller",
+    "path": "/v1/templates/{id}/installers/{installerId}/uninstall",
+  },
+  {
+    "method": "PUT",
+    "operationId": "templates.update",
+    "path": "/v1/templates/{id}",
+  },
+  {
+    "method": "PUT",
+    "operationId": "templates.updateShare",
+    "path": "/v1/templates/{id}/share",
+  },
+  {
+    "method": "GET",
+    "operationId": "templateStore.list",
+    "path": "/v1/template-store",
+  },
+  {
+    "method": "POST",
+    "operationId": "threadsComments.create",
+    "path": "/v1/threads-comments",
+  },
+  {
+    "method": "DELETE",
+    "operationId": "threadsComments.delete",
+    "path": "/v1/threads-comments/{id}",
+  },
+  {
+    "method": "POST",
+    "operationId": "threadsComments.deleteMany",
+    "path": "/v1/threads-comments/bulk-delete",
+  },
+  {
+    "method": "GET",
+    "operationId": "threadsComments.get",
+    "path": "/v1/threads-comments/{id}",
+  },
+  {
+    "method": "GET",
+    "operationId": "threadsComments.list",
+    "path": "/v1/threads-comments",
+  },
+  {
+    "method": "GET",
+    "operationId": "threadsComments.listPosts",
+    "path": "/v1/threads-comments/threads-posts",
+  },
+  {
+    "method": "PATCH",
+    "operationId": "threadsComments.update",
+    "path": "/v1/threads-comments/{id}",
+  },
+  {
+    "method": "GET",
+    "operationId": "tiktokChannels.get",
+    "path": "/v1/tiktok-channels/{id}",
+  },
+  {
+    "method": "GET",
+    "operationId": "tiktokChannels.getCommentToMessage",
+    "path": "/v1/tiktok-channels/{id}/comment-to-message",
+  },
+  {
+    "method": "GET",
+    "operationId": "tiktokChannels.getWelcomeFlow",
+    "path": "/v1/tiktok-channels/{id}/welcome-flow",
+  },
+  {
+    "method": "GET",
+    "operationId": "tiktokChannels.list",
+    "path": "/v1/tiktok-channels",
+  },
+  {
+    "method": "PATCH",
+    "operationId": "tiktokChannels.updateCommentToMessage",
+    "path": "/v1/tiktok-channels/{id}/comment-to-message",
+  },
+  {
+    "method": "PATCH",
+    "operationId": "tiktokChannels.updateWelcomeFlow",
+    "path": "/v1/tiktok-channels/{id}/welcome-flow",
+  },
+  {
+    "method": "POST",
+    "operationId": "tiktokComments.create",
+    "path": "/v1/tiktok-comments",
+  },
+  {
+    "method": "DELETE",
+    "operationId": "tiktokComments.delete",
+    "path": "/v1/tiktok-comments/{id}",
+  },
+  {
+    "method": "POST",
+    "operationId": "tiktokComments.deleteMany",
+    "path": "/v1/tiktok-comments/bulk-delete",
+  },
+  {
+    "method": "GET",
+    "operationId": "tiktokComments.get",
+    "path": "/v1/tiktok-comments/{id}",
+  },
+  {
+    "method": "GET",
+    "operationId": "tiktokComments.list",
+    "path": "/v1/tiktok-comments",
+  },
+  {
+    "method": "PATCH",
+    "operationId": "tiktokComments.update",
+    "path": "/v1/tiktok-comments/{id}",
+  },
+  {
+    "method": "POST",
+    "operationId": "tiktokEvents.connect",
+    "path": "/v1/tiktok-events/connection",
+  },
+  {
+    "method": "DELETE",
+    "operationId": "tiktokEvents.disconnect",
+    "path": "/v1/tiktok-events/connection",
+  },
+  {
+    "method": "GET",
+    "operationId": "tiktokEvents.getConnection",
+    "path": "/v1/tiktok-events/connection",
+  },
+  {
+    "method": "GET",
+    "operationId": "tiktokEvents.listEvents",
+    "path": "/v1/tiktok-events/events",
+  },
+  {
+    "method": "POST",
+    "operationId": "tiktokEvents.sendTestEvent",
+    "path": "/v1/tiktok-events/test-event",
+  },
+  {
+    "method": "PATCH",
+    "operationId": "tiktokEvents.update",
+    "path": "/v1/tiktok-events/connection",
+  },
+  {
+    "method": "POST",
+    "operationId": "tiktokPersonal.cancelQrLogin",
+    "path": "/v1/tiktok-personal/qr-logins/{id}/cancel",
+  },
+  {
+    "method": "DELETE",
+    "operationId": "tiktokPersonal.delete",
+    "path": "/v1/tiktok-personal/{id}",
+  },
+  {
+    "method": "GET",
+    "operationId": "tiktokPersonal.get",
+    "path": "/v1/tiktok-personal/{id}",
+  },
+  {
+    "method": "GET",
+    "operationId": "tiktokPersonal.getHistorySync",
+    "path": "/v1/tiktok-personal/{id}/history-sync",
+  },
+  {
+    "method": "GET",
+    "operationId": "tiktokPersonal.getQrLogin",
+    "path": "/v1/tiktok-personal/qr-logins/{id}",
+  },
+  {
+    "method": "GET",
+    "operationId": "tiktokPersonal.list",
+    "path": "/v1/tiktok-personal",
+  },
+  {
+    "method": "POST",
+    "operationId": "tiktokPersonal.reconnect",
+    "path": "/v1/tiktok-personal/{id}/reconnect",
+  },
+  {
+    "method": "PUT",
+    "operationId": "tiktokPersonal.setHistorySync",
+    "path": "/v1/tiktok-personal/{id}/history-sync",
+  },
+  {
+    "method": "PUT",
+    "operationId": "tiktokPersonal.setProxy",
+    "path": "/v1/tiktok-personal/{id}/proxy",
+  },
+  {
+    "method": "POST",
+    "operationId": "tiktokPersonal.startQrLogin",
+    "path": "/v1/tiktok-personal/qr-logins",
+  },
+  {
+    "method": "POST",
+    "operationId": "tiktokPersonal.testProxy",
+    "path": "/v1/tiktok-personal/proxy-tests",
+  },
+  {
+    "method": "POST",
+    "operationId": "tiktokPersonal.verifyQrLogin",
+    "path": "/v1/tiktok-personal/qr-logins/{id}/verify",
+  },
+  {
+    "method": "GET",
+    "operationId": "token.get",
+    "path": "/v1/token",
+  },
+  {
+    "method": "GET",
+    "operationId": "translation.getConversationState",
+    "path": "/v1/conversations/{conversationId}/translation",
+  },
+  {
+    "method": "GET",
+    "operationId": "translation.getSettings",
+    "path": "/v1/translation/settings",
+  },
+  {
+    "method": "POST",
+    "operationId": "translation.previewText",
+    "path": "/v1/conversations/{conversationId}/translation/preview",
+  },
+  {
+    "method": "POST",
+    "operationId": "translation.requestMessages",
+    "path": "/v1/conversations/{conversationId}/translation/requests",
+  },
+  {
+    "method": "POST",
+    "operationId": "translation.testSettings",
+    "path": "/v1/translation/settings/test",
+  },
+  {
+    "method": "PUT",
+    "operationId": "translation.updateConversationState",
+    "path": "/v1/conversations/{conversationId}/translation",
+  },
+  {
+    "method": "PUT",
+    "operationId": "translation.updateSettings",
+    "path": "/v1/translation/settings",
+  },
+  {
+    "method": "POST",
+    "operationId": "triggers.create",
+    "path": "/v1/triggers",
+  },
+  {
+    "method": "GET",
+    "operationId": "triggers.dailyStats",
+    "path": "/v1/triggers/{id}/stats",
+  },
+  {
+    "method": "DELETE",
+    "operationId": "triggers.delete",
+    "path": "/v1/triggers/{id}",
+  },
+  {
+    "method": "GET",
+    "operationId": "triggers.get",
+    "path": "/v1/triggers/{id}",
+  },
+  {
+    "method": "GET",
+    "operationId": "triggers.list",
+    "path": "/v1/triggers",
+  },
+  {
+    "method": "PATCH",
+    "operationId": "triggers.rename",
+    "path": "/v1/triggers/{id}",
+  },
+  {
+    "method": "PUT",
+    "operationId": "triggers.replaceRules",
+    "path": "/v1/triggers/{id}/rules",
+  },
+  {
+    "method": "PUT",
+    "operationId": "triggers.update",
+    "path": "/v1/triggers/{id}",
+  },
+  {
+    "method": "PATCH",
+    "operationId": "triggers.updateSettings",
+    "path": "/v1/triggers/{id}/settings",
+  },
+  {
+    "method": "POST",
+    "operationId": "userPersistentMenus.create",
+    "path": "/v1/user-persistent-menus",
+  },
+  {
+    "method": "DELETE",
+    "operationId": "userPersistentMenus.delete",
+    "path": "/v1/user-persistent-menus/{id}",
+  },
+  {
+    "method": "GET",
+    "operationId": "userPersistentMenus.get",
+    "path": "/v1/user-persistent-menus/{id}",
+  },
+  {
+    "method": "GET",
+    "operationId": "userPersistentMenus.list",
+    "path": "/v1/user-persistent-menus",
+  },
+  {
+    "method": "PUT",
+    "operationId": "userPersistentMenus.update",
+    "path": "/v1/user-persistent-menus/{id}",
+  },
+  {
+    "method": "POST",
+    "operationId": "voiceChannels.connectAudioCodes",
+    "path": "/v1/voice-channels/audiocodes",
+  },
+  {
+    "method": "POST",
+    "operationId": "voiceChannels.connectTwilio",
+    "path": "/v1/voice-channels/twilio",
+  },
+  {
+    "method": "DELETE",
+    "operationId": "voiceChannels.disconnect",
+    "path": "/v1/voice-channels/{id}",
+  },
+  {
+    "method": "GET",
+    "operationId": "voiceChannels.getAudioCodesEndpoint",
+    "path": "/v1/voice-channels/audiocodes/endpoint",
+  },
+  {
+    "method": "GET",
+    "operationId": "voiceChannels.list",
+    "path": "/v1/voice-channels",
+  },
+  {
+    "method": "POST",
+    "operationId": "voiceChannels.listTwilioNumbers",
+    "path": "/v1/voice-channels/twilio/numbers",
+  },
+  {
+    "method": "POST",
+    "operationId": "voiceChannels.regenerateAudioCodesToken",
+    "path": "/v1/voice-channels/audiocodes/token",
+  },
+  {
+    "method": "POST",
+    "operationId": "webchats.create",
+    "path": "/v1/webchats",
+  },
+  {
+    "method": "DELETE",
+    "operationId": "webchats.delete",
+    "path": "/v1/webchats/{id}",
+  },
+  {
+    "method": "GET",
+    "operationId": "webchats.get",
+    "path": "/v1/webchats/{id}",
+  },
+  {
+    "method": "GET",
+    "operationId": "webchats.list",
+    "path": "/v1/webchats",
+  },
+  {
+    "method": "PATCH",
+    "operationId": "webchats.update",
+    "path": "/v1/webchats/{id}",
+  },
+  {
+    "method": "POST",
+    "operationId": "webhooks.create",
+    "path": "/v1/webhooks",
+  },
+  {
+    "method": "DELETE",
+    "operationId": "webhooks.delete",
+    "path": "/v1/webhooks/{id}",
+  },
+  {
+    "method": "POST",
+    "operationId": "webhooks.deleteMany",
+    "path": "/v1/webhooks/bulk-delete",
+  },
+  {
+    "method": "GET",
+    "operationId": "webhooks.get",
+    "path": "/v1/webhooks/{id}",
+  },
+  {
+    "method": "GET",
+    "operationId": "webhooks.getDelivery",
+    "path": "/v1/webhooks/{id}/deliveries/{deliveryId}",
+  },
+  {
+    "method": "GET",
+    "operationId": "webhooks.getSigningSecret",
+    "path": "/v1/webhooks/{id}/signing-secret",
+  },
+  {
+    "method": "GET",
+    "operationId": "webhooks.list",
+    "path": "/v1/webhooks",
+  },
+  {
+    "method": "GET",
+    "operationId": "webhooks.listDeliveries",
+    "path": "/v1/webhooks/{id}/deliveries",
+  },
+  {
+    "method": "POST",
+    "operationId": "webhooks.resendDelivery",
+    "path": "/v1/webhooks/{id}/deliveries/{deliveryId}/resend",
+  },
+  {
+    "method": "POST",
+    "operationId": "webhooks.resume",
+    "path": "/v1/webhooks/{id}/resume",
+  },
+  {
+    "method": "POST",
+    "operationId": "webhooks.rotateSigningSecret",
+    "path": "/v1/webhooks/{id}/signing-secret/rotate",
+  },
+  {
+    "method": "PUT",
+    "operationId": "webhooks.update",
+    "path": "/v1/webhooks/{id}",
+  },
+  {
+    "method": "PATCH",
+    "operationId": "webhooks.updateSettings",
+    "path": "/v1/webhooks/{id}/settings",
+  },
+  {
+    "method": "GET",
+    "operationId": "webshop.getLink",
+    "path": "/v1/webshop/link",
+  },
+  {
+    "method": "POST",
+    "operationId": "whatsappCalls.generateSummary",
+    "path": "/v1/whatsapp/calls/{id}/summary/generate",
+  },
+  {
+    "method": "GET",
+    "operationId": "whatsappCalls.getRecording",
+    "path": "/v1/whatsapp/calls/{id}/recording",
+  },
+  {
+    "method": "GET",
+    "operationId": "whatsappCalls.getSummary",
+    "path": "/v1/whatsapp/calls/{id}/summary",
+  },
+  {
+    "method": "GET",
+    "operationId": "whatsappCalls.getTranscript",
+    "path": "/v1/whatsapp/calls/{id}/transcript",
+  },
+  {
+    "method": "GET",
+    "operationId": "whatsappCalls.list",
+    "path": "/v1/whatsapp/calls",
+  },
+  {
+    "method": "GET",
+    "operationId": "whatsappCalls.listSummaryProviders",
+    "path": "/v1/whatsapp/calls/summary-providers",
+  },
+  {
+    "method": "PUT",
+    "operationId": "whatsappChannels.connectCustomCapi",
+    "path": "/v1/whatsapp-channels/{id}/capi/custom-connection",
+  },
+  {
+    "method": "DELETE",
+    "operationId": "whatsappChannels.disconnectCapi",
+    "path": "/v1/whatsapp-channels/{id}/capi",
+  },
+  {
+    "method": "GET",
+    "operationId": "whatsappChannels.get",
+    "path": "/v1/whatsapp-channels/{id}",
+  },
+  {
+    "method": "GET",
+    "operationId": "whatsappChannels.getCallingSettings",
+    "path": "/v1/whatsapp-channels/{id}/calling",
+  },
+  {
+    "method": "GET",
+    "operationId": "whatsappChannels.getCoexistStatus",
+    "path": "/v1/whatsapp-channels/{id}/coexist",
+  },
+  {
+    "method": "GET",
+    "operationId": "whatsappChannels.getPaymentSettings",
+    "path": "/v1/whatsapp-channels/{id}/payment-settings",
+  },
+  {
+    "method": "GET",
+    "operationId": "whatsappChannels.getRoutingRoles",
+    "path": "/v1/whatsapp-channels/{id}/routing-roles",
+  },
+  {
+    "method": "GET",
+    "operationId": "whatsappChannels.list",
+    "path": "/v1/whatsapp-channels",
+  },
+  {
+    "method": "POST",
+    "operationId": "whatsappChannels.sendCapiTestEvent",
+    "path": "/v1/whatsapp-channels/{id}/capi/test-event",
+  },
+  {
+    "method": "PUT",
+    "operationId": "whatsappChannels.setCapiDataset",
+    "path": "/v1/whatsapp-channels/{id}/capi/dataset",
+  },
+  {
+    "method": "PUT",
+    "operationId": "whatsappChannels.setCapiTestEventCode",
+    "path": "/v1/whatsapp-channels/{id}/capi/test-event-code",
+  },
+  {
+    "method": "PUT",
+    "operationId": "whatsappChannels.setCoexist",
+    "path": "/v1/whatsapp-channels/{id}/coexist",
+  },
+  {
+    "method": "POST",
+    "operationId": "whatsappChannels.syncRoutingRoles",
+    "path": "/v1/whatsapp-channels/{id}/routing-roles/sync",
+  },
+  {
+    "method": "PUT",
+    "operationId": "whatsappChannels.updateCallHours",
+    "path": "/v1/whatsapp-channels/{id}/calling/hours",
+  },
+  {
+    "method": "PATCH",
+    "operationId": "whatsappChannels.updateCallingSettings",
+    "path": "/v1/whatsapp-channels/{id}/calling",
+  },
+  {
+    "method": "PATCH",
+    "operationId": "whatsappChannels.updateHandoverResumeFlow",
+    "path": "/v1/whatsapp-channels/{id}/handover-resume-flow",
+  },
+  {
+    "method": "PUT",
+    "operationId": "whatsappChannels.updatePaymentSettings",
+    "path": "/v1/whatsapp-channels/{id}/payment-settings",
+  },
+  {
+    "method": "GET",
+    "operationId": "whatsappFlows.getScreens",
+    "path": "/v1/whatsapp/flows/{flowId}/screens",
+  },
+  {
+    "method": "GET",
+    "operationId": "whatsappFlows.list",
+    "path": "/v1/whatsapp/flows",
+  },
+  {
+    "method": "POST",
+    "operationId": "whatsappFlows.sync",
+    "path": "/v1/whatsapp-channels/{id}/sync-flows",
+  },
+  {
+    "method": "GET",
+    "operationId": "whatsappTemplates.get",
+    "path": "/v1/whatsapp/templates/{id}",
+  },
+  {
+    "method": "GET",
+    "operationId": "whatsappTemplates.list",
+    "path": "/v1/whatsapp/templates",
+  },
+  {
+    "method": "GET",
+    "operationId": "whatsappTemplates.searchCatalogProducts",
+    "path": "/v1/whatsapp/templates/catalog-products",
+  },
+  {
+    "method": "POST",
+    "operationId": "whatsappTemplates.sync",
+    "path": "/v1/whatsapp-channels/{id}/templates/sync",
+  },
+  {
+    "method": "POST",
+    "operationId": "woocommerce.connect",
+    "path": "/v1/woocommerce",
+  },
+  {
+    "method": "DELETE",
+    "operationId": "woocommerce.disconnect",
+    "path": "/v1/woocommerce",
+  },
+  {
+    "method": "GET",
+    "operationId": "woocommerce.getStatus",
+    "path": "/v1/woocommerce",
+  },
+  {
+    "method": "POST",
+    "operationId": "woocommerce.sync",
+    "path": "/v1/woocommerce/sync",
+  },
+  {
+    "method": "POST",
+    "operationId": "workingHours.create",
+    "path": "/v1/working-hours",
+  },
+  {
+    "method": "POST",
+    "operationId": "workingHours.createHoliday",
+    "path": "/v1/working-hours-holidays",
+  },
+  {
+    "method": "DELETE",
+    "operationId": "workingHours.delete",
+    "path": "/v1/working-hours/{id}",
+  },
+  {
+    "method": "DELETE",
+    "operationId": "workingHours.deleteHoliday",
+    "path": "/v1/working-hours-holidays/{id}",
+  },
+  {
+    "method": "GET",
+    "operationId": "workingHours.get",
+    "path": "/v1/working-hours/{id}",
+  },
+  {
+    "method": "GET",
+    "operationId": "workingHours.list",
+    "path": "/v1/working-hours",
+  },
+  {
+    "method": "GET",
+    "operationId": "workingHours.listHolidays",
+    "path": "/v1/working-hours-holidays",
+  },
+  {
+    "method": "PUT",
+    "operationId": "workingHours.setMembers",
+    "path": "/v1/working-hours/{id}/members",
+  },
+  {
+    "method": "PATCH",
+    "operationId": "workingHours.update",
+    "path": "/v1/working-hours/{id}",
+  },
+  {
+    "method": "PATCH",
+    "operationId": "workingHours.updateHoliday",
+    "path": "/v1/working-hours-holidays/{id}",
+  },
+  {
+    "method": "GET",
+    "operationId": "workspaceMembers.get",
+    "path": "/v1/members/{memberId}",
+  },
+  {
+    "method": "GET",
+    "operationId": "workspaceMembers.list",
+    "path": "/v1/members",
+  },
+  {
+    "method": "POST",
+    "operationId": "workspaces.create",
+    "path": "/v1/workspaces",
+  },
+  {
+    "method": "DELETE",
+    "operationId": "workspaces.delete",
+    "path": "/v1/workspaces/{id}",
+  },
+  {
+    "method": "GET",
+    "operationId": "workspaces.get",
+    "path": "/v1/workspaces/{id}",
+  },
+  {
+    "method": "GET",
+    "operationId": "workspaces.list",
+    "path": "/v1/workspaces",
+  },
+  {
+    "method": "PUT",
+    "operationId": "workspaces.rename",
+    "path": "/v1/workspaces/{id}",
+  },
+  {
+    "method": "GET",
+    "operationId": "workspaceSettings.get",
+    "path": "/v1/workspace/settings",
+  },
+  {
+    "method": "PATCH",
+    "operationId": "workspaceSettings.update",
+    "path": "/v1/workspace/settings",
+  },
+  {
+    "method": "GET",
+    "operationId": "zaloChannels.get",
+    "path": "/v1/zalo-channels/{id}",
+  },
+  {
+    "method": "GET",
+    "operationId": "zaloChannels.getZnsTemplate",
+    "path": "/v1/zalo-channels/{id}/zns-templates/{templateId}",
+  },
+  {
+    "method": "GET",
+    "operationId": "zaloChannels.list",
+    "path": "/v1/zalo-channels",
+  },
+  {
+    "method": "GET",
+    "operationId": "zaloChannels.listZnsTemplates",
+    "path": "/v1/zalo-channels/{id}/zns-templates",
+  },
+  {
+    "method": "PATCH",
+    "operationId": "zaloChannels.updateTagSync",
+    "path": "/v1/zalo-channels/{id}/tag-sync",
+  },
+  {
+    "method": "POST",
+    "operationId": "zaloPersonal.cancelQrLogin",
+    "path": "/v1/zalo-personal/qr-logins/{id}/cancel",
+  },
+  {
+    "method": "DELETE",
+    "operationId": "zaloPersonal.delete",
+    "path": "/v1/zalo-personal/{id}",
+  },
+  {
+    "method": "POST",
+    "operationId": "zaloPersonal.findUser",
+    "path": "/v1/zalo-personal/{id}/find-user",
+  },
+  {
+    "method": "GET",
+    "operationId": "zaloPersonal.get",
+    "path": "/v1/zalo-personal/{id}",
+  },
+  {
+    "method": "GET",
+    "operationId": "zaloPersonal.getHistorySync",
+    "path": "/v1/zalo-personal/{id}/history-sync",
+  },
+  {
+    "method": "GET",
+    "operationId": "zaloPersonal.getQrLogin",
+    "path": "/v1/zalo-personal/qr-logins/{id}",
+  },
+  {
+    "method": "GET",
+    "operationId": "zaloPersonal.list",
+    "path": "/v1/zalo-personal",
+  },
+  {
+    "method": "POST",
+    "operationId": "zaloPersonal.reconnect",
+    "path": "/v1/zalo-personal/{id}/reconnect",
+  },
+  {
+    "method": "POST",
+    "operationId": "zaloPersonal.sendFriendRequest",
+    "path": "/v1/zalo-personal/{id}/friend-requests",
+  },
+  {
+    "method": "PUT",
+    "operationId": "zaloPersonal.setHistorySync",
+    "path": "/v1/zalo-personal/{id}/history-sync",
+  },
+  {
+    "method": "PUT",
+    "operationId": "zaloPersonal.setProxy",
+    "path": "/v1/zalo-personal/{id}/proxy",
+  },
+  {
+    "method": "PUT",
+    "operationId": "zaloPersonal.setProxyRetry",
+    "path": "/v1/zalo-personal/{id}/proxy-retry",
+  },
+  {
+    "method": "POST",
+    "operationId": "zaloPersonal.startQrLogin",
+    "path": "/v1/zalo-personal/qr-logins",
+  },
+  {
+    "method": "POST",
+    "operationId": "zaloPersonal.testProxy",
+    "path": "/v1/zalo-personal/proxy-tests",
+  },
+]
+`;

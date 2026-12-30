@@ -1,6 +1,7 @@
 import type { ContactModel, WorkspaceModel } from "@chatbotx.io/database/types"
+import { formatBotFieldReference } from "@chatbotx.io/flow-config"
 import { beforeEach, describe, expect, test, vi } from "vitest"
-import type { ContactCustomFieldValue } from "../src/schema"
+import type { BotFieldValue, ContactCustomFieldValue } from "../src/schema"
 
 const { mockResolveCouponVariable } = vi.hoisted(() => ({
   mockResolveCouponVariable: vi.fn(),
@@ -71,13 +72,28 @@ const createCustomFieldsMap = (
     ]),
   )
 
+const createBotFieldsMap = (
+  fields: Array<{ id: string; type?: string; value: string | null }>,
+) =>
+  new Map(
+    fields.map((field) => [
+      field.id,
+      {
+        type: field.type ?? "shortText",
+        value: field.value,
+      } as unknown as BotFieldValue,
+    ]),
+  )
+
 const createContext = (
   fields: Array<Partial<ContactCustomFieldValue> & { key: string }> = [],
   contactOverrides: Partial<ContactModel> = {},
+  botFields: Array<{ id: string; type?: string; value: string | null }> = [],
 ) => ({
   contact: { ...contact, ...contactOverrides },
   contactInbox: null,
   customFieldsMap: createCustomFieldsMap(fields),
+  botFieldsMap: createBotFieldsMap(botFields),
   workspace,
 })
 
@@ -338,6 +354,31 @@ describe("interpolateIntoJavascript + resolveJavascriptInput", () => {
     })
   })
 
+  describe("bot field resolution", () => {
+    test("resolves a bot_field:<id> token to the workspace field's value, typed like a custom field", async () => {
+      const context = createContext([], {}, [
+        { id: "1", type: "number", value: "42" },
+      ])
+      const { rewritten, input } = await runInterpolation(
+        `return {{${formatBotFieldReference("1")}}} + 1;`,
+        context,
+      )
+      expect(input[formatBotFieldReference("1")]).toBe(42)
+      expect(execute(rewritten, input)).toBe(43)
+    })
+
+    test("omits an unknown/deleted bot field id from the resolved input, leaving its placeholder literal", async () => {
+      const context = createContext([], {}, [
+        { id: "1", type: "shortText", value: "known" },
+      ])
+      const resolved = await resolveJavascriptInput(
+        `return {{${formatBotFieldReference("999")}}};`,
+        context,
+      )
+      expect(resolved.has(formatBotFieldReference("999"))).toBe(false)
+    })
+  })
+
   describe("no value is ever spliced into source — injection is structurally impossible", () => {
     // These mirror every exploit found across two rounds of review of the
     // prior source-splicing implementation this replaced (a misclassified
@@ -521,6 +562,44 @@ describe("interpolateIntoJavascript + resolveJavascriptInput", () => {
         context,
       )
       expect(maxConcurrent).toBeGreaterThan(1)
+    })
+  })
+
+  describe("post-comment variables", () => {
+    const loader = (values: Record<string, string>) => ({
+      get: async () => ({
+        commentId: "c-1",
+        commentText: values.commentText ?? "",
+        postId: "p-1",
+        postLink: values.postLink ?? "",
+        postPageName: "Page",
+        postPublishedAt: new Date("2026-11-01T10:00:00.000Z"),
+        postText: "Caption",
+      }),
+    })
+
+    test("resolve to the run's comment values and are read through input[]", async () => {
+      const context = {
+        ...createContext(),
+        postComment: loader({
+          commentText: "Hi there",
+          postLink: "https://x.test/p/1",
+        }),
+      }
+      const { rewritten, input } = await runInterpolation(
+        "return {{post.link}} + ' ' + {{comment.text}} + {{post.id}};",
+        context as never,
+      )
+      expect(rewritten).toContain('input["post.link"]')
+      expect(execute(rewritten, input)).toBe("https://x.test/p/1 Hi therep-1")
+    })
+
+    test("resolve to empty strings outside a post-comment run", async () => {
+      const { input } = await runInterpolation(
+        "return {{post.text}};",
+        createContext() as never,
+      )
+      expect(input["post.text"]).toBe("")
     })
   })
 })

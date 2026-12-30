@@ -1,0 +1,1792 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "e05ed887-8290-44fd-9d2d-2fa89a25ce6f",
+  "prevIds": [
+    "b94ace6a-3b6e-49ab-9711-1c37b7d16ae2"
+  ],
+  "footprints": [
+    {
+      "statementType": "create_enum",
+      "statementTarget": [
+        "enum",
+        "public",
+        "miniAppSubmissionSource"
+      ],
+      "writes": [
+        "s|enum|public.miniAppSubmissionSource",
+        "n|enum|public.miniAppSubmissionSource",
+        "e|enum|public.miniAppSubmissionSource",
+        "n|type|public.miniAppSubmissionSource"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "create_enum",
+      "statementTarget": [
+        "enum",
+        "public",
+        "miniAppUploadStatus"
+      ],
+      "writes": [
+        "s|enum|public.miniAppUploadStatus",
+        "n|enum|public.miniAppUploadStatus",
+        "e|enum|public.miniAppUploadStatus",
+        "n|type|public.miniAppUploadStatus"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "public",
+        "MiniApp"
+      ],
+      "writes": [
+        "s|tbl|public.MiniApp",
+        "n|tbl|public.MiniApp",
+        "e|tbl|public.MiniApp",
+        "n|rel|public.MiniApp",
+        "n|type|public.MiniApp",
+        "n|rel|public.MiniApp_pkey"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "public",
+        "MiniAppPublication"
+      ],
+      "writes": [
+        "s|tbl|public.MiniAppPublication",
+        "n|tbl|public.MiniAppPublication",
+        "e|tbl|public.MiniAppPublication",
+        "n|rel|public.MiniAppPublication",
+        "n|type|public.MiniAppPublication",
+        "n|rel|public.MiniAppPublication_pkey"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "public",
+        "MiniAppSubmission"
+      ],
+      "writes": [
+        "s|tbl|public.MiniAppSubmission",
+        "n|tbl|public.MiniAppSubmission",
+        "e|tbl|public.MiniAppSubmission",
+        "n|rel|public.MiniAppSubmission",
+        "n|type|public.MiniAppSubmission",
+        "n|rel|public.MiniAppSubmission_pkey"
+      ],
+      "reads": [
+        "n|sch|public",
+        "n|enum|public.miniAppSubmissionSource"
+      ]
+    },
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "public",
+        "MiniAppUpload"
+      ],
+      "writes": [
+        "s|tbl|public.MiniAppUpload",
+        "n|tbl|public.MiniAppUpload",
+        "e|tbl|public.MiniAppUpload",
+        "n|rel|public.MiniAppUpload",
+        "n|type|public.MiniAppUpload",
+        "n|rel|public.MiniAppUpload_pkey"
+      ],
+      "reads": [
+        "n|sch|public",
+        "n|enum|public.miniAppUploadStatus"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "MiniApp",
+        "MiniApp_workspaceId_idx"
+      ],
+      "writes": [
+        "s|idx|public.MiniApp_workspaceId_idx",
+        "n|idx|public.MiniApp_workspaceId_idx",
+        "e|idx|public.MiniApp_workspaceId_idx",
+        "n|rel|public.MiniApp_workspaceId_idx"
+      ],
+      "reads": [
+        "n|tbl|public.MiniApp",
+        "n|sch|public",
+        "n|col|public.MiniApp.workspaceId"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "MiniApp",
+        "MiniApp_workspaceId_name_key"
+      ],
+      "writes": [
+        "s|idx|public.MiniApp_workspaceId_name_key",
+        "n|idx|public.MiniApp_workspaceId_name_key",
+        "e|idx|public.MiniApp_workspaceId_name_key",
+        "n|rel|public.MiniApp_workspaceId_name_key"
+      ],
+      "reads": [
+        "n|tbl|public.MiniApp",
+        "n|sch|public",
+        "n|col|public.MiniApp.workspaceId",
+        "n|col|public.MiniApp.name"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "MiniAppPublication",
+        "MiniAppPublication_miniAppId_integrationWhatsappId_key"
+      ],
+      "writes": [
+        "s|idx|public.MiniAppPublication_miniAppId_integrationWhatsappId_key",
+        "n|idx|public.MiniAppPublication_miniAppId_integrationWhatsappId_key",
+        "e|idx|public.MiniAppPublication_miniAppId_integrationWhatsappId_key",
+        "n|rel|public.MiniAppPublication_miniAppId_integrationWhatsappId_key"
+      ],
+      "reads": [
+        "n|tbl|public.MiniAppPublication",
+        "n|sch|public",
+        "n|col|public.MiniAppPublication.miniAppId",
+        "n|col|public.MiniAppPublication.integrationWhatsappId"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "MiniAppSubmission",
+        "MiniAppSubmission_miniAppId_createdAt_idx"
+      ],
+      "writes": [
+        "s|idx|public.MiniAppSubmission_miniAppId_createdAt_idx",
+        "n|idx|public.MiniAppSubmission_miniAppId_createdAt_idx",
+        "e|idx|public.MiniAppSubmission_miniAppId_createdAt_idx",
+        "n|rel|public.MiniAppSubmission_miniAppId_createdAt_idx"
+      ],
+      "reads": [
+        "n|tbl|public.MiniAppSubmission",
+        "n|sch|public",
+        "n|col|public.MiniAppSubmission.miniAppId",
+        "n|col|public.MiniAppSubmission.createdAt"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "MiniAppSubmission",
+        "MiniAppSubmission_contactId_idx"
+      ],
+      "writes": [
+        "s|idx|public.MiniAppSubmission_contactId_idx",
+        "n|idx|public.MiniAppSubmission_contactId_idx",
+        "e|idx|public.MiniAppSubmission_contactId_idx",
+        "n|rel|public.MiniAppSubmission_contactId_idx"
+      ],
+      "reads": [
+        "n|tbl|public.MiniAppSubmission",
+        "n|sch|public",
+        "n|col|public.MiniAppSubmission.contactId"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "MiniAppUpload",
+        "MiniAppUpload_uploadToken_key"
+      ],
+      "writes": [
+        "s|idx|public.MiniAppUpload_uploadToken_key",
+        "n|idx|public.MiniAppUpload_uploadToken_key",
+        "e|idx|public.MiniAppUpload_uploadToken_key",
+        "n|rel|public.MiniAppUpload_uploadToken_key"
+      ],
+      "reads": [
+        "n|tbl|public.MiniAppUpload",
+        "n|sch|public",
+        "n|col|public.MiniAppUpload.uploadToken"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "MiniAppUpload",
+        "MiniAppUpload_path_key"
+      ],
+      "writes": [
+        "s|idx|public.MiniAppUpload_path_key",
+        "n|idx|public.MiniAppUpload_path_key",
+        "e|idx|public.MiniAppUpload_path_key",
+        "n|rel|public.MiniAppUpload_path_key"
+      ],
+      "reads": [
+        "n|tbl|public.MiniAppUpload",
+        "n|sch|public",
+        "n|col|public.MiniAppUpload.path"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "MiniAppUpload",
+        "MiniAppUpload_miniAppId_inputName_status_idx"
+      ],
+      "writes": [
+        "s|idx|public.MiniAppUpload_miniAppId_inputName_status_idx",
+        "n|idx|public.MiniAppUpload_miniAppId_inputName_status_idx",
+        "e|idx|public.MiniAppUpload_miniAppId_inputName_status_idx",
+        "n|rel|public.MiniAppUpload_miniAppId_inputName_status_idx"
+      ],
+      "reads": [
+        "n|tbl|public.MiniAppUpload",
+        "n|sch|public",
+        "n|col|public.MiniAppUpload.miniAppId",
+        "n|col|public.MiniAppUpload.inputName",
+        "n|col|public.MiniAppUpload.status"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "MiniAppUpload",
+        "MiniAppUpload_submissionId_idx"
+      ],
+      "writes": [
+        "s|idx|public.MiniAppUpload_submissionId_idx",
+        "n|idx|public.MiniAppUpload_submissionId_idx",
+        "e|idx|public.MiniAppUpload_submissionId_idx",
+        "n|rel|public.MiniAppUpload_submissionId_idx"
+      ],
+      "reads": [
+        "n|tbl|public.MiniAppUpload",
+        "n|sch|public",
+        "n|col|public.MiniAppUpload.submissionId"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "MiniApp"
+      ],
+      "writes": [
+        "s|fk|public.MiniApp.MiniApp_workspaceId_Workspace_id_fkey",
+        "n|fk|public.MiniApp.MiniApp_workspaceId_Workspace_id_fkey",
+        "e|fk|public.MiniApp.MiniApp_workspaceId_Workspace_id_fkey",
+        "n|con|public.MiniApp.MiniApp_workspaceId_Workspace_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.MiniApp",
+        "n|sch|public",
+        "n|tbl|public.Workspace",
+        "n|sch|public",
+        "n|col|public.MiniApp.workspaceId",
+        "n|col|public.Workspace.id",
+        "e|uniqueness|public.Workspace.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "MiniAppPublication"
+      ],
+      "writes": [
+        "s|fk|public.MiniAppPublication.MiniAppPublication_miniAppId_MiniApp_id_fkey",
+        "n|fk|public.MiniAppPublication.MiniAppPublication_miniAppId_MiniApp_id_fkey",
+        "e|fk|public.MiniAppPublication.MiniAppPublication_miniAppId_MiniApp_id_fkey",
+        "n|con|public.MiniAppPublication.MiniAppPublication_miniAppId_MiniApp_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.MiniAppPublication",
+        "n|sch|public",
+        "n|tbl|public.MiniApp",
+        "n|sch|public",
+        "n|col|public.MiniAppPublication.miniAppId",
+        "n|col|public.MiniApp.id",
+        "e|uniqueness|public.MiniApp.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "MiniAppPublication"
+      ],
+      "writes": [
+        "s|fk|public.MiniAppPublication.MiniAppPublication_oBb1VPqI8uvn_fkey",
+        "n|fk|public.MiniAppPublication.MiniAppPublication_oBb1VPqI8uvn_fkey",
+        "e|fk|public.MiniAppPublication.MiniAppPublication_oBb1VPqI8uvn_fkey",
+        "n|con|public.MiniAppPublication.MiniAppPublication_oBb1VPqI8uvn_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.MiniAppPublication",
+        "n|sch|public",
+        "n|tbl|public.IntegrationWhatsapp",
+        "n|sch|public",
+        "n|col|public.MiniAppPublication.integrationWhatsappId",
+        "n|col|public.IntegrationWhatsapp.id",
+        "e|uniqueness|public.IntegrationWhatsapp.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "MiniAppPublication"
+      ],
+      "writes": [
+        "s|fk|public.MiniAppPublication.MiniAppPublication_whatsappFlowId_WhatsappFlow_id_fkey",
+        "n|fk|public.MiniAppPublication.MiniAppPublication_whatsappFlowId_WhatsappFlow_id_fkey",
+        "e|fk|public.MiniAppPublication.MiniAppPublication_whatsappFlowId_WhatsappFlow_id_fkey",
+        "n|con|public.MiniAppPublication.MiniAppPublication_whatsappFlowId_WhatsappFlow_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.MiniAppPublication",
+        "n|sch|public",
+        "n|tbl|public.WhatsappFlow",
+        "n|sch|public",
+        "n|col|public.MiniAppPublication.whatsappFlowId",
+        "n|col|public.WhatsappFlow.id",
+        "e|uniqueness|public.WhatsappFlow.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "MiniAppSubmission"
+      ],
+      "writes": [
+        "s|fk|public.MiniAppSubmission.MiniAppSubmission_workspaceId_Workspace_id_fkey",
+        "n|fk|public.MiniAppSubmission.MiniAppSubmission_workspaceId_Workspace_id_fkey",
+        "e|fk|public.MiniAppSubmission.MiniAppSubmission_workspaceId_Workspace_id_fkey",
+        "n|con|public.MiniAppSubmission.MiniAppSubmission_workspaceId_Workspace_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.MiniAppSubmission",
+        "n|sch|public",
+        "n|tbl|public.Workspace",
+        "n|sch|public",
+        "n|col|public.MiniAppSubmission.workspaceId",
+        "n|col|public.Workspace.id",
+        "e|uniqueness|public.Workspace.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "MiniAppSubmission"
+      ],
+      "writes": [
+        "s|fk|public.MiniAppSubmission.MiniAppSubmission_miniAppId_MiniApp_id_fkey",
+        "n|fk|public.MiniAppSubmission.MiniAppSubmission_miniAppId_MiniApp_id_fkey",
+        "e|fk|public.MiniAppSubmission.MiniAppSubmission_miniAppId_MiniApp_id_fkey",
+        "n|con|public.MiniAppSubmission.MiniAppSubmission_miniAppId_MiniApp_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.MiniAppSubmission",
+        "n|sch|public",
+        "n|tbl|public.MiniApp",
+        "n|sch|public",
+        "n|col|public.MiniAppSubmission.miniAppId",
+        "n|col|public.MiniApp.id",
+        "e|uniqueness|public.MiniApp.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "MiniAppSubmission"
+      ],
+      "writes": [
+        "s|fk|public.MiniAppSubmission.MiniAppSubmission_contactId_Contact_id_fkey",
+        "n|fk|public.MiniAppSubmission.MiniAppSubmission_contactId_Contact_id_fkey",
+        "e|fk|public.MiniAppSubmission.MiniAppSubmission_contactId_Contact_id_fkey",
+        "n|con|public.MiniAppSubmission.MiniAppSubmission_contactId_Contact_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.MiniAppSubmission",
+        "n|sch|public",
+        "n|tbl|public.Contact",
+        "n|sch|public",
+        "n|col|public.MiniAppSubmission.contactId",
+        "n|col|public.Contact.id",
+        "e|uniqueness|public.Contact.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "MiniAppUpload"
+      ],
+      "writes": [
+        "s|fk|public.MiniAppUpload.MiniAppUpload_workspaceId_Workspace_id_fkey",
+        "n|fk|public.MiniAppUpload.MiniAppUpload_workspaceId_Workspace_id_fkey",
+        "e|fk|public.MiniAppUpload.MiniAppUpload_workspaceId_Workspace_id_fkey",
+        "n|con|public.MiniAppUpload.MiniAppUpload_workspaceId_Workspace_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.MiniAppUpload",
+        "n|sch|public",
+        "n|tbl|public.Workspace",
+        "n|sch|public",
+        "n|col|public.MiniAppUpload.workspaceId",
+        "n|col|public.Workspace.id",
+        "e|uniqueness|public.Workspace.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "MiniAppUpload"
+      ],
+      "writes": [
+        "s|fk|public.MiniAppUpload.MiniAppUpload_miniAppId_MiniApp_id_fkey",
+        "n|fk|public.MiniAppUpload.MiniAppUpload_miniAppId_MiniApp_id_fkey",
+        "e|fk|public.MiniAppUpload.MiniAppUpload_miniAppId_MiniApp_id_fkey",
+        "n|con|public.MiniAppUpload.MiniAppUpload_miniAppId_MiniApp_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.MiniAppUpload",
+        "n|sch|public",
+        "n|tbl|public.MiniApp",
+        "n|sch|public",
+        "n|col|public.MiniAppUpload.miniAppId",
+        "n|col|public.MiniApp.id",
+        "e|uniqueness|public.MiniApp.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "MiniAppUpload"
+      ],
+      "writes": [
+        "s|fk|public.MiniAppUpload.MiniAppUpload_contactId_Contact_id_fkey",
+        "n|fk|public.MiniAppUpload.MiniAppUpload_contactId_Contact_id_fkey",
+        "e|fk|public.MiniAppUpload.MiniAppUpload_contactId_Contact_id_fkey",
+        "n|con|public.MiniAppUpload.MiniAppUpload_contactId_Contact_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.MiniAppUpload",
+        "n|sch|public",
+        "n|tbl|public.Contact",
+        "n|sch|public",
+        "n|col|public.MiniAppUpload.contactId",
+        "n|col|public.Contact.id",
+        "e|uniqueness|public.Contact.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "MiniAppUpload"
+      ],
+      "writes": [
+        "s|fk|public.MiniAppUpload.MiniAppUpload_submissionId_MiniAppSubmission_id_fkey",
+        "n|fk|public.MiniAppUpload.MiniAppUpload_submissionId_MiniAppSubmission_id_fkey",
+        "e|fk|public.MiniAppUpload.MiniAppUpload_submissionId_MiniAppSubmission_id_fkey",
+        "n|con|public.MiniAppUpload.MiniAppUpload_submissionId_MiniAppSubmission_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.MiniAppUpload",
+        "n|sch|public",
+        "n|tbl|public.MiniAppSubmission",
+        "n|sch|public",
+        "n|col|public.MiniAppUpload.submissionId",
+        "n|col|public.MiniAppSubmission.id",
+        "e|uniqueness|public.MiniAppSubmission.id"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "name": "MiniApp",
+        "isRlsEnabled": false,
+        "entityType": "tables"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "name": "MiniAppPublication",
+        "isRlsEnabled": false,
+        "entityType": "tables"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "name": "MiniAppSubmission",
+        "isRlsEnabled": false,
+        "entityType": "tables"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "name": "MiniAppUpload",
+        "isRlsEnabled": false,
+        "entityType": "tables"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "name": "miniAppSubmissionSource",
+        "values": [
+          "web"
+        ],
+        "entityType": "enums"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "name": "miniAppUploadStatus",
+        "values": [
+          "pending",
+          "submitted"
+        ],
+        "entityType": "enums"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "MiniApp",
+        "name": "id",
+        "type": "bigint",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "MiniApp",
+        "name": "createdAt",
+        "type": "timestamp(6) with time zone",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "now()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "MiniApp",
+        "name": "updatedAt",
+        "type": "timestamp(6) with time zone",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "now()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "MiniApp",
+        "name": "workspaceId",
+        "type": "bigint",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "MiniApp",
+        "name": "name",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "MiniApp",
+        "name": "enabled",
+        "type": "boolean",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "true",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "MiniApp",
+        "name": "definition",
+        "type": "jsonb",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "MiniApp",
+        "name": "flowJson",
+        "type": "jsonb",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "MiniApp",
+        "name": "submissionsCount",
+        "type": "integer",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "0",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "MiniAppPublication",
+        "name": "id",
+        "type": "bigint",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "MiniAppPublication",
+        "name": "createdAt",
+        "type": "timestamp(6) with time zone",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "now()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "MiniAppPublication",
+        "name": "updatedAt",
+        "type": "timestamp(6) with time zone",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "now()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "MiniAppPublication",
+        "name": "miniAppId",
+        "type": "bigint",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "MiniAppPublication",
+        "name": "integrationWhatsappId",
+        "type": "bigint",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "MiniAppPublication",
+        "name": "whatsappFlowId",
+        "type": "bigint",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "MiniAppPublication",
+        "name": "sourceId",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "MiniAppPublication",
+        "name": "status",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "MiniAppPublication",
+        "name": "validationErrors",
+        "type": "jsonb",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "MiniAppPublication",
+        "name": "publishedAt",
+        "type": "timestamp(6) with time zone",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "MiniAppSubmission",
+        "name": "id",
+        "type": "bigint",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "MiniAppSubmission",
+        "name": "createdAt",
+        "type": "timestamp(6) with time zone",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "now()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "MiniAppSubmission",
+        "name": "updatedAt",
+        "type": "timestamp(6) with time zone",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "now()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "MiniAppSubmission",
+        "name": "workspaceId",
+        "type": "bigint",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "MiniAppSubmission",
+        "name": "miniAppId",
+        "type": "bigint",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "MiniAppSubmission",
+        "name": "contactId",
+        "type": "bigint",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "MiniAppSubmission",
+        "name": "source",
+        "type": "miniAppSubmissionSource",
+        "typeSchema": "public",
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "MiniAppSubmission",
+        "name": "answers",
+        "type": "jsonb",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "MiniAppUpload",
+        "name": "id",
+        "type": "bigint",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "MiniAppUpload",
+        "name": "createdAt",
+        "type": "timestamp(6) with time zone",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "now()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "MiniAppUpload",
+        "name": "updatedAt",
+        "type": "timestamp(6) with time zone",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "now()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "MiniAppUpload",
+        "name": "workspaceId",
+        "type": "bigint",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "MiniAppUpload",
+        "name": "miniAppId",
+        "type": "bigint",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "MiniAppUpload",
+        "name": "contactId",
+        "type": "bigint",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "MiniAppUpload",
+        "name": "submissionId",
+        "type": "bigint",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "MiniAppUpload",
+        "name": "inputName",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "MiniAppUpload",
+        "name": "uploadToken",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "MiniAppUpload",
+        "name": "path",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "MiniAppUpload",
+        "name": "fileName",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "MiniAppUpload",
+        "name": "mimeType",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "MiniAppUpload",
+        "name": "size",
+        "type": "integer",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "MiniAppUpload",
+        "name": "status",
+        "type": "miniAppUploadStatus",
+        "typeSchema": "public",
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "MiniApp",
+        "name": "MiniApp_workspaceId_idx",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "workspaceId",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "MiniApp",
+        "name": "MiniApp_workspaceId_name_key",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "workspaceId",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "name",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": true,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "MiniAppPublication",
+        "name": "MiniAppPublication_miniAppId_integrationWhatsappId_key",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "miniAppId",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "integrationWhatsappId",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": true,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "MiniAppSubmission",
+        "name": "MiniAppSubmission_miniAppId_createdAt_idx",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "miniAppId",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "createdAt",
+            "isExpression": false,
+            "asc": false,
+            "nullsFirst": true,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "MiniAppSubmission",
+        "name": "MiniAppSubmission_contactId_idx",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "contactId",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "MiniAppUpload",
+        "name": "MiniAppUpload_uploadToken_key",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "uploadToken",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": true,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "MiniAppUpload",
+        "name": "MiniAppUpload_path_key",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "path",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": true,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "MiniAppUpload",
+        "name": "MiniAppUpload_miniAppId_inputName_status_idx",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "miniAppId",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "inputName",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "status",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "MiniAppUpload",
+        "name": "MiniAppUpload_submissionId_idx",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "submissionId",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "MiniApp",
+        "name": "MiniApp_workspaceId_Workspace_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "workspaceId"
+        ],
+        "schemaTo": "public",
+        "tableTo": "Workspace",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "CASCADE",
+        "onDelete": "CASCADE",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "MiniAppPublication",
+        "name": "MiniAppPublication_miniAppId_MiniApp_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "miniAppId"
+        ],
+        "schemaTo": "public",
+        "tableTo": "MiniApp",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "CASCADE",
+        "onDelete": "CASCADE",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "MiniAppPublication",
+        "name": "MiniAppPublication_oBb1VPqI8uvn_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "integrationWhatsappId"
+        ],
+        "schemaTo": "public",
+        "tableTo": "IntegrationWhatsapp",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "CASCADE",
+        "onDelete": "CASCADE",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "MiniAppPublication",
+        "name": "MiniAppPublication_whatsappFlowId_WhatsappFlow_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "whatsappFlowId"
+        ],
+        "schemaTo": "public",
+        "tableTo": "WhatsappFlow",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "CASCADE",
+        "onDelete": "SET NULL",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "MiniAppSubmission",
+        "name": "MiniAppSubmission_workspaceId_Workspace_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "workspaceId"
+        ],
+        "schemaTo": "public",
+        "tableTo": "Workspace",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "CASCADE",
+        "onDelete": "CASCADE",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "MiniAppSubmission",
+        "name": "MiniAppSubmission_miniAppId_MiniApp_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "miniAppId"
+        ],
+        "schemaTo": "public",
+        "tableTo": "MiniApp",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "CASCADE",
+        "onDelete": "CASCADE",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "MiniAppSubmission",
+        "name": "MiniAppSubmission_contactId_Contact_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "contactId"
+        ],
+        "schemaTo": "public",
+        "tableTo": "Contact",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "CASCADE",
+        "onDelete": "SET NULL",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "MiniAppUpload",
+        "name": "MiniAppUpload_workspaceId_Workspace_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "workspaceId"
+        ],
+        "schemaTo": "public",
+        "tableTo": "Workspace",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "CASCADE",
+        "onDelete": "CASCADE",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "MiniAppUpload",
+        "name": "MiniAppUpload_miniAppId_MiniApp_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "miniAppId"
+        ],
+        "schemaTo": "public",
+        "tableTo": "MiniApp",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "CASCADE",
+        "onDelete": "CASCADE",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "MiniAppUpload",
+        "name": "MiniAppUpload_contactId_Contact_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "contactId"
+        ],
+        "schemaTo": "public",
+        "tableTo": "Contact",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "CASCADE",
+        "onDelete": "CASCADE",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "MiniAppUpload",
+        "name": "MiniAppUpload_submissionId_MiniAppSubmission_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "submissionId"
+        ],
+        "schemaTo": "public",
+        "tableTo": "MiniAppSubmission",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "CASCADE",
+        "onDelete": "SET NULL",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "MiniApp",
+        "name": "MiniApp_pkey",
+        "columns": [
+          "id"
+        ],
+        "nameExplicit": false,
+        "entityType": "pks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "MiniAppPublication",
+        "name": "MiniAppPublication_pkey",
+        "columns": [
+          "id"
+        ],
+        "nameExplicit": false,
+        "entityType": "pks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "MiniAppSubmission",
+        "name": "MiniAppSubmission_pkey",
+        "columns": [
+          "id"
+        ],
+        "nameExplicit": false,
+        "entityType": "pks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "MiniAppUpload",
+        "name": "MiniAppUpload_pkey",
+        "columns": [
+          "id"
+        ],
+        "nameExplicit": false,
+        "entityType": "pks"
+      }
+    }
+  ]
+}

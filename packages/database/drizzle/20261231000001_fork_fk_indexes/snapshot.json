@@ -1,0 +1,142 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "15a9766f-9db0-4a97-b099-14a75a574054",
+  "prevIds": [
+    "b871b618-7650-4277-8351-f626ed2a6500"
+  ],
+  "footprints": [
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "ContactEvent",
+        "ContactEvent_actorUserId_idx"
+      ],
+      "writes": [
+        "s|idx|public.ContactEvent_actorUserId_idx",
+        "n|idx|public.ContactEvent_actorUserId_idx",
+        "e|idx|public.ContactEvent_actorUserId_idx",
+        "n|rel|public.ContactEvent_actorUserId_idx"
+      ],
+      "reads": [
+        "n|tbl|public.ContactEvent",
+        "n|sch|public",
+        "n|col|public.ContactEvent.actorUserId"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "ContactView",
+        "ContactView_createdById_idx"
+      ],
+      "writes": [
+        "s|idx|public.ContactView_createdById_idx",
+        "n|idx|public.ContactView_createdById_idx",
+        "e|idx|public.ContactView_createdById_idx",
+        "n|rel|public.ContactView_createdById_idx"
+      ],
+      "reads": [
+        "n|tbl|public.ContactView",
+        "n|sch|public",
+        "n|col|public.ContactView.createdById"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "PinnedFlow",
+        "PinnedFlow_workspaceId_idx"
+      ],
+      "writes": [
+        "s|idx|public.PinnedFlow_workspaceId_idx",
+        "n|idx|public.PinnedFlow_workspaceId_idx",
+        "e|idx|public.PinnedFlow_workspaceId_idx",
+        "n|rel|public.PinnedFlow_workspaceId_idx"
+      ],
+      "reads": [
+        "n|tbl|public.PinnedFlow",
+        "n|sch|public",
+        "n|col|public.PinnedFlow.workspaceId"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "ContactEvent",
+        "name": "ContactEvent_actorUserId_idx",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "actorUserId",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "ContactView",
+        "name": "ContactView_createdById_idx",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "createdById",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "PinnedFlow",
+        "name": "PinnedFlow_workspaceId_idx",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "workspaceId",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    }
+  ]
+}

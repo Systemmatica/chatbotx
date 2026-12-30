@@ -1,14 +1,14 @@
 "use server"
 
-import { db, isDatabaseError } from "@chatbotx.io/database/client"
-import { sequenceModel } from "@chatbotx.io/database/schema"
-import { createId } from "@chatbotx.io/utils"
+import { ChatbotXException } from "@chatbotx.io/business/errors"
+import { sequenceService } from "@chatbotx.io/business/sequence"
 import { getTranslations } from "next-intl/server"
 import { returnValidationErrors } from "next-safe-action"
 import {
   type WorkspaceIdRequestParams,
   workspaceIdrequestParams,
-} from "@/features/common/schemas"
+} from "@/features/common/schema"
+import { isValidationException } from "@/lib/errors/validation-exception"
 import { workspaceActionClient } from "@/lib/safe-action"
 import {
   type CreateSequenceRequest,
@@ -25,36 +25,33 @@ export const createSequenceAction = workspaceActionClient
     }: {
       bindArgsParsedInputs: WorkspaceIdRequestParams
       parsedInput: CreateSequenceRequest
-    }) => await createSequence(workspaceId, parsedInput),
+    }) => {
+      const t = await getTranslations()
+
+      try {
+        return await sequenceService.create({
+          workspaceId,
+          name: parsedInput.name,
+          folderId: parsedInput.folderId,
+        })
+      } catch (error) {
+        if (isValidationException(error)) {
+          return returnValidationErrors(createSequenceRequest, {
+            _errors: [t("sequences.validation.exception")],
+            name: {
+              _errors: [t("sequences.validation.nameExists")],
+            },
+          })
+        }
+
+        // A `ChatbotXException` (e.g. not-found) already carries a correct
+        // status/message — rethrow it unchanged so it doesn't get masked as
+        // a generic 500. Only genuinely unknown errors get wrapped.
+        if (error instanceof ChatbotXException) {
+          throw error
+        }
+
+        throw new Error("Failed to create sequence")
+      }
+    },
   )
-
-export const createSequence = async (
-  workspaceId: string,
-  parsedInput: CreateSequenceRequest,
-) => {
-  const t = await getTranslations()
-
-  try {
-    const sequenceId = createId()
-
-    await db.insert(sequenceModel).values({
-      id: sequenceId,
-      workspaceId,
-      name: parsedInput.name,
-      folderId: parsedInput.folderId || null,
-    })
-
-    return { sequenceId }
-  } catch (error) {
-    if (isDatabaseError(error) && error.cause.code === "23505") {
-      return returnValidationErrors(createSequenceRequest, {
-        _errors: [t("sequences.validation.exception")],
-        name: {
-          _errors: [t("sequences.validation.nameExists")],
-        },
-      })
-    }
-
-    throw new Error("Failed to create sequence")
-  }
-}

@@ -1,19 +1,13 @@
-import {
-  type FillableContactKey,
-  fillableContactKeys,
-  isSelectCustomFieldType,
-} from "@chatbotx.io/database/partials"
+import { isSelectCustomFieldType } from "@chatbotx.io/database/partials"
 import { SelectField } from "@chatbotx.io/ui/components/form/select-field"
 import { Button } from "@chatbotx.io/ui/components/ui/button"
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@chatbotx.io/ui/components/ui/dialog"
 import { Form } from "@chatbotx.io/ui/components/ui/form"
+import {
+  Popover,
+  PopoverContent,
+  PopoverHeader,
+  PopoverTitle,
+} from "@chatbotx.io/ui/components/ui/popover"
 import {
   isTemporalCustomFieldType,
   resolveTemporalCustomFieldFormValue,
@@ -29,10 +23,11 @@ import { toast } from "sonner"
 import { BotFieldValueInput } from "../bot-fields/account-field-value-input"
 import { getBrowserTimezone } from "../contact-filter/lib/timezone"
 import { SelectValueField } from "../custom-fields/components/select-value"
+import { useTimeDisplayFormat } from "../workspaces/provider/workspace-display-settings-provider"
 import { deleteContactCustomFieldAction } from "./actions/delete-contact-custom-field.action"
 import { updateContactFieldAction } from "./actions/update-contact-field.action"
-import { updateContactFieldRequest } from "./schemas/action"
-import type { ContactEditableField } from "./schemas/resource"
+import { updateContactFieldRequest } from "./schema/action"
+import type { ContactEditableField, ContactResource } from "./schema/resource"
 
 type EditContactField = {
   workspaceId: string
@@ -40,7 +35,13 @@ type EditContactField = {
   open: boolean
   onOpenChange: (open: boolean) => void
   targetField: ContactEditableField | null
-  onUpdated?: (key: string, value: string) => void
+  /** The clicked field value — the popover opens next to it. */
+  anchor: HTMLElement | null
+  onUpdated?: (
+    key: string,
+    value: string,
+    storedContact?: ContactResource,
+  ) => void
   onDeleted?: (key: string) => void
 }
 
@@ -50,7 +51,11 @@ const contactInboxIdField = "contactInboxId"
 function ContactFieldValueInput({
   targetField,
   placeholder,
+  datePickerProps,
 }: {
+  datePickerProps: React.ComponentProps<
+    typeof BotFieldValueInput
+  >["datePickerProps"]
   targetField: ContactEditableField | null
   placeholder: string
 }) {
@@ -74,6 +79,8 @@ function ContactFieldValueInput({
   }
   return (
     <BotFieldValueInput
+      datePickerProps={datePickerProps}
+      maxLength={targetField?.maxLength}
       name={targetField?.key ?? ""}
       saveFormat={resolveTemporalCustomFieldSaveFormat(targetField?.type ?? "")}
       type={targetField?.type ?? "shortText"}
@@ -88,11 +95,14 @@ export function EditContactField(props: EditContactField) {
     open,
     onOpenChange,
     targetField,
+    anchor,
     onUpdated,
     onDeleted,
   } = props
 
   const t = useTranslations()
+  // This popover only opens from the Inbox contact panel.
+  const { datePickerProps } = useTimeDisplayFormat()
 
   const { form, handleSubmitWithAction, resetFormAndAction } =
     useHookFormAction(
@@ -100,7 +110,7 @@ export function EditContactField(props: EditContactField) {
       zodResolver(updateContactFieldRequest),
       {
         actionProps: {
-          onSuccess: () => {
+          onSuccess: ({ data }) => {
             toast.success(
               t("messages.updatedSuccess", {
                 feature: t("fields.contact.label"),
@@ -110,6 +120,7 @@ export function EditContactField(props: EditContactField) {
             onUpdated?.(
               targetField?.key ?? "",
               form.getValues(targetField?.key ?? ""),
+              data?.contact,
             )
             resetFormAndAction()
           },
@@ -127,19 +138,23 @@ export function EditContactField(props: EditContactField) {
       },
     )
 
+  // The form holds ONLY the opened field (plus what its request needs). Reset
+  // instead of setValue, so a field opened and cancelled earlier never stays in
+  // the next submit: an empty `phoneNumber` would clear the phone for good.
   useEffect(() => {
-    if (targetField) {
-      const value = targetField.formValue ?? targetField.value ?? ""
-      form.setValue(
-        targetField.key ?? "",
-        isTemporalCustomFieldType(targetField.type)
-          ? resolveTemporalCustomFieldFormValue(targetField.type, value)
-          : value,
-      )
-      form.setValue(contactInboxIdField, targetField.contactInboxId ?? "")
-      form.setValue("clientTimezone", getBrowserTimezone())
+    if (!(open && targetField)) {
+      form.reset({})
+      return
     }
-  }, [targetField, form])
+    const value = targetField.formValue ?? targetField.value ?? ""
+    form.reset({
+      [targetField.key ?? ""]: isTemporalCustomFieldType(targetField.type)
+        ? resolveTemporalCustomFieldFormValue(targetField.type, value)
+        : value,
+      [contactInboxIdField]: targetField.contactInboxId ?? "",
+      clientTimezone: getBrowserTimezone(),
+    })
+  }, [open, targetField, form])
 
   const { execute: executeDelete, isPending: isDeleting } = useAction(
     deleteContactCustomFieldAction.bind(null, workspaceId),
@@ -160,23 +175,34 @@ export function EditContactField(props: EditContactField) {
   )
 
   return (
-    <Dialog onOpenChange={onOpenChange} open={open}>
-      <DialogContent className={"max-h-screen overflow-y-scroll lg:max-w-5xl"}>
-        <DialogHeader>
-          <DialogTitle>
-            {t("messages.editFeature", { feature: t("fields.contact.label") })}
-          </DialogTitle>
-          <DialogDescription />
-        </DialogHeader>
+    <Popover onOpenChange={onOpenChange} open={open}>
+      <PopoverContent
+        align="end"
+        anchor={anchor}
+        className="max-h-[80vh] w-[400px] max-w-[calc(100vw-2rem)] gap-3 overflow-y-auto p-4"
+        side="bottom"
+      >
+        <PopoverHeader>
+          <PopoverTitle>
+            {targetField?.label ??
+              t("messages.editFeature", { feature: t("fields.contact.label") })}
+          </PopoverTitle>
+        </PopoverHeader>
         <Form {...form}>
           <form
-            className="flex flex-col gap-4"
+            className="flex flex-col gap-3"
             onSubmit={handleSubmitWithAction}
           >
             <ContactFieldValueInput
+              datePickerProps={datePickerProps}
               placeholder={t("actions.pleaseSelect")}
               targetField={targetField}
             />
+            {targetField?.hint && (
+              <p className="text-muted-foreground text-xs">
+                {targetField.hint}
+              </p>
+            )}
             {targetField?.contactInboxId && (
               <input
                 defaultValue={targetField.contactInboxId}
@@ -185,14 +211,9 @@ export function EditContactField(props: EditContactField) {
               />
             )}
 
-            <DialogFooter className="mt-4 justify-start">
+            <div className="flex items-center gap-2">
               <div className="flex-1">
-                {!(
-                  targetField?.options ||
-                  fillableContactKeys.includes(
-                    targetField?.key as FillableContactKey,
-                  )
-                ) && (
+                {targetField?.isCustomField && (
                   <Button
                     disabled={isDeleting}
                     onClick={() => {
@@ -232,10 +253,10 @@ export function EditContactField(props: EditContactField) {
                 )}
                 {t("actions.confirm")}
               </Button>
-            </DialogFooter>
+            </div>
           </form>
         </Form>
-      </DialogContent>
-    </Dialog>
+      </PopoverContent>
+    </Popover>
   )
 }

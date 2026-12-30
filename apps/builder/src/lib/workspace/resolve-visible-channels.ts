@@ -10,9 +10,10 @@ import {
 } from "@chatbotx.io/database/partials"
 import { cache } from "react"
 import { resolveOwnerForWorkspace } from "@/lib/platform-credential-owner"
+import { filterPreviewChannels } from "@/lib/workspace/preview-channels"
 
 export type ChannelPolicy = {
-  /** Tenant-aware owner (`resolveOwnerForWorkspace`) — the credential/policy key. */
+  /** Tenant-aware owner (`resolveOwnerForWorkspace`) — the platform-credential key. */
   ownerId: string
   /** Raw tenant-policy create-allowed set (`tenantService.resolveVisibleChannels`). */
   creatable: ChannelType[]
@@ -49,8 +50,17 @@ export const resolveChannelPolicy = cache(
       resolveOwnerForWorkspace(workspace),
       inboxService.distinctConnectedChannels(workspaceId),
     ])
-    const creatable = await tenantService.resolveVisibleChannels(ownerId)
+    const creatable = await filterPreviewChannels(
+      await tenantService.resolveVisibleChannels({
+        tenantId: workspace.tenantId,
+      }),
+    )
 
+    // `filterPreviewChannels` is applied to `creatable` only, never to this
+    // union: a channel awaiting provider approval must not be *offered*, but a
+    // workspace that already connected one during the preview keeps its
+    // settings row — and therefore its disconnect path — exactly like any
+    // other grandfathered channel (AGENTS.md invariant 18c).
     const visibleChannels = MANAGEABLE_CHANNELS.filter(
       (channel) =>
         !CREATABLE_CHANNELS.includes(channel) ||
@@ -68,7 +78,7 @@ export const resolveChannelPolicy = cache(
  * (whether a directly-visited `settings/channels/<channel>` URL is allowed) so
  * the two can never disagree.
  *
- * Channel-visibility policy narrows the list to what this workspace's owner is
+ * Channel-visibility policy narrows the list to what this workspace's tenant is
  * currently allowed to *create*. Grandfathering: a channel the workspace
  * already has a connected inbox for keeps its row regardless — hiding a
  * channel from creation must never make an existing connection disappear from

@@ -1,18 +1,17 @@
 "use server"
 
-import { db, isUniqueViolationError } from "@chatbotx.io/database/client"
-import { reflinkModel } from "@chatbotx.io/database/schema"
-import { createId } from "@chatbotx.io/utils"
+import { reflinkService } from "@chatbotx.io/business"
 import { returnValidationErrors } from "next-safe-action"
 import {
   type WorkspaceIdRequestParams,
   workspaceIdrequestParams,
-} from "@/features/common/schemas"
+} from "@/features/common/schema"
+import { isValidationException } from "@/lib/errors/validation-exception"
 import { workspaceActionClient } from "@/lib/safe-action"
 import {
   type CreateReflinkRequest,
   createReflinkRequest,
-} from "../schemas/action"
+} from "../schema/action"
 import { assertReflinkTargetsInWorkspace } from "./utils"
 
 export const createReflinkAction = workspaceActionClient
@@ -25,35 +24,19 @@ export const createReflinkAction = workspaceActionClient
     }: {
       bindArgsParsedInputs: WorkspaceIdRequestParams
       parsedInput: CreateReflinkRequest
-    }) => await createReflink(workspaceId, parsedInput),
+    }) => {
+      try {
+        await assertReflinkTargetsInWorkspace({ workspaceId, ...parsedInput })
+        await reflinkService.create({ workspaceId, data: parsedInput })
+      } catch (error) {
+        if (isValidationException(error)) {
+          return returnValidationErrors(createReflinkRequest, {
+            _errors: ["Validation Exception"],
+            name: { _errors: [error.message] },
+          })
+        }
+
+        throw error
+      }
+    },
   )
-
-export const createReflink = async (
-  workspaceId: string,
-  parsedInput: CreateReflinkRequest,
-) => {
-  await assertReflinkTargetsInWorkspace({ workspaceId, ...parsedInput })
-
-  try {
-    const [reflink] = await db
-      .insert(reflinkModel)
-      .values({
-        id: createId(),
-        workspaceId,
-        type: "refLink",
-        ...parsedInput,
-      })
-      .returning()
-
-    return reflink
-  } catch (error) {
-    if (isUniqueViolationError(error)) {
-      return returnValidationErrors(createReflinkRequest, {
-        _errors: ["Validation Exception"],
-        name: { _errors: ["Name is already taken"] },
-      })
-    }
-
-    throw error
-  }
-}

@@ -1,7 +1,7 @@
 import { flowService } from "@chatbotx.io/business"
 import { notFound } from "next/navigation"
 import { InboxScreen } from "@/features/chat/inbox-screen"
-import { contactFilterCriteriaSchema } from "@/features/contact-filter/schemas"
+import { contactFilterCriteriaSchema } from "@/features/contact-filter/schema"
 import { FlowHubHeader } from "@/features/flows/components/flow-hub-header"
 import { withWorkspaceIdAndIdSchema } from "@/features/workspaces/schema/resource"
 import { requireContactsAccess } from "@/lib/auth/require-workspace-permission"
@@ -40,10 +40,9 @@ export default async function FlowChatsPage({ params }: FlowChatsPageProps) {
         section="chats"
         workspaceId={flow.workspaceId}
       />
-      <div className="min-h-0 flex-1">
+      <div className="flex min-h-0 flex-1 flex-col">
         <InboxScreen
-          fillParent
-          initialFilters={{ contactFilter }}
+          contactFilter={contactFilter}
           workspaceId={flow.workspaceId}
         />
       </div>

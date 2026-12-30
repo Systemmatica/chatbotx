@@ -20,7 +20,7 @@ export function escapeHtml(value: string): string {
 }
 
 /** Cuts on a code point boundary and marks the cut with an ellipsis. */
-export function truncateText(value: string, maxChars: number): string {
+export function clipText(value: string, maxChars: number): string {
   const normalized = value.replace(/\s+/g, " ").trim()
   const chars = Array.from(normalized)
   if (chars.length <= maxChars) {
@@ -141,13 +141,13 @@ export type StaffMessageContext = {
 const STEP_PART_MAX_CHARS = 80
 
 const stepText = (step: StaffStepRef): string =>
-  `${escapeHtml(truncateText(step.flowName, STEP_PART_MAX_CHARS))} › ${escapeHtml(truncateText(step.stepLabel, STEP_PART_MAX_CHARS))}`
+  `${escapeHtml(clipText(step.flowName, STEP_PART_MAX_CHARS))} › ${escapeHtml(clipText(step.stepLabel, STEP_PART_MAX_CHARS))}`
 
 const contactLabel = (ctx: StaffMessageContext): string =>
   `<b>${escapeHtml(ctx.contactName?.trim() || texts[ctx.locale].unknownContact)}</b>`
 
 const workspaceLabel = (name: string): string =>
-  escapeHtml(truncateText(name, STEP_PART_MAX_CHARS))
+  escapeHtml(clipText(name, STEP_PART_MAX_CHARS))
 
 function footer(
   ctx: Pick<StaffMessageContext, "link" | "workspaceName">,
@@ -176,7 +176,7 @@ export function renderIncomingMessage(
   text: string,
 ): string {
   const t = texts[ctx.locale]
-  const preview = truncateText(text, INCOMING_TEXT_MAX_CHARS)
+  const preview = clipText(text, INCOMING_TEXT_MAX_CHARS)
   return join([
     `💬 ${contactLabel(ctx)} ${escapeHtml(t.writes)}:`,
     preview ? `«${escapeHtml(preview)}»` : null,
@@ -190,7 +190,7 @@ export function renderStepReached(
   text: string,
 ): string {
   const t = texts[ctx.locale]
-  const body = truncateText(text, STEP_TEXT_MAX_CHARS)
+  const body = clipText(text, STEP_TEXT_MAX_CHARS)
   return join([
     `🔔 ${body ? escapeHtml(body) : escapeHtml(t.stepReached)}`,
     `👤 ${contactLabel(ctx)}`,
@@ -259,9 +259,9 @@ export function renderNoteMention(
   props: { authorName: string | null; noteText: string },
 ): string {
   const t = texts[ctx.locale]
-  const author = `<b>${escapeHtml(truncateText(props.authorName?.trim() || t.teamMember, STEP_PART_MAX_CHARS))}</b>`
-  const contact = `<b>${escapeHtml(truncateText(ctx.contactName?.trim() || t.unknownContact, STEP_PART_MAX_CHARS))}</b>`
-  const body = truncateText(props.noteText, NOTE_TEXT_MAX_CHARS)
+  const author = `<b>${escapeHtml(clipText(props.authorName?.trim() || t.teamMember, STEP_PART_MAX_CHARS))}</b>`
+  const contact = `<b>${escapeHtml(clipText(ctx.contactName?.trim() || t.unknownContact, STEP_PART_MAX_CHARS))}</b>`
+  const body = clipText(props.noteText, NOTE_TEXT_MAX_CHARS)
   return join([
     `📝 ${author} ${escapeHtml(t.mentionedYou)} ${contact}:`,
     body ? `«${escapeHtml(body)}»` : null,

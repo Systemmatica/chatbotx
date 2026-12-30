@@ -5,11 +5,38 @@ import {
   type Handler,
 } from "@chatbotx.io/sdk"
 import { z } from "zod"
+import { META_REPORTING_ACTION_TYPES } from "./constants"
+import {
+  MESSAGING_CONVERSATION_STARTED_ACTION_TYPE,
+  type META_STATUS,
+} from "./messaging-ads/constants"
+import type {
+  CreatePartnershipAdCreativeInput,
+  CreatePartnershipAdSetInput,
+  ListPartnershipContentInput,
+  PartnershipContentPage,
+} from "./messaging-ads/partnership-types"
+import type {
+  AdAccountDetails,
+  AdVideoStatus,
+  CreateAdCreativeInput,
+  CreateAdInput,
+  CreateAdSetInput,
+  CreateCampaignInput,
+  MessagingAdInsight,
+  MetaAd,
+  MetaAdCreative,
+  MetaAdSet,
+  MetaCampaign,
+  UploadAdImageInput,
+  UploadAdVideoInput,
+} from "./messaging-ads/types"
+
+type MetaStatusValue = (typeof META_STATUS)[keyof typeof META_STATUS]
 
 export type FacebookAdsConfig = {
   clientId: string
   clientSecret: string
-  version?: string
 }
 
 export const facebookAdsAuthSchema = customAuthSchema.extend({
@@ -17,6 +44,7 @@ export const facebookAdsAuthSchema = customAuthSchema.extend({
   accessToken: z.string().trim().min(1),
   /** ISO timestamp derived from Facebook's `expires_in` at connect time. */
   expiresAt: z.string().trim().optional(),
+  /** Legacy: stored by older connects, parsed for compatibility, never read - the Ads API version is `DEFAULT_API_VERSION`. */
   version: z.string().trim().optional(),
 })
 export type FacebookAdsAuthValue = z.infer<typeof facebookAdsAuthSchema>
@@ -36,26 +64,173 @@ export type FacebookCustomAudience = z.infer<
   typeof facebookCustomAudienceSchema
 >
 
+/** Missing, empty or non-numeric Graph values count as 0 (legacy readers). */
+export function toFiniteNumber(value: string | number | undefined): number {
+  if (value === undefined || value === "") {
+    return 0
+  }
+  const parsed = typeof value === "number" ? value : Number(value)
+  return Number.isFinite(parsed) ? parsed : 0
+}
+
 const numericInsightField = z
   .union([z.string(), z.number()])
   .optional()
-  .transform((value) => {
-    if (value === undefined || value === "") {
-      return 0
-    }
-    const parsed = typeof value === "number" ? value : Number(value)
-    return Number.isFinite(parsed) ? parsed : 0
-  })
+  .transform(toFiniteNumber)
+
+/** Reporting counterpart: a missing value stays `null` instead of becoming 0. */
+const nullableNumericInsightField = z
+  .union([z.string(), z.number()])
+  .optional()
+  .transform((value) =>
+    value === undefined || value === "" ? null : toFiniteNumber(value),
+  )
+
+export const graphInsightActionSchema = z.object({
+  action_type: z.string(),
+  value: z.union([z.string(), z.number()]),
+})
+export type GraphInsightAction = z.infer<typeof graphInsightActionSchema>
+
+/** `value` for one `action_type` in an `actions[]`/`cost_per_action_type[]` array - `null` when Meta reports no such entry (never coerced to 0). */
+export function findActionValue(
+  actions: GraphInsightAction[] | undefined,
+  actionType: string,
+): number | null {
+  const match = actions?.find((action) => action.action_type === actionType)
+  return match === undefined ? null : toFiniteNumber(match.value)
+}
 
 export const facebookAdInsightSchema = z.object({
   ad_id: z.string(),
   ad_name: z.string().optional(),
+  /** ISO currency of the owning ad account — `spend` is denominated in it. */
+  account_currency: z.string().optional(),
   spend: numericInsightField,
   impressions: numericInsightField,
   clicks: numericInsightField,
   date_start: z.string().optional(),
 })
 export type FacebookAdInsight = z.infer<typeof facebookAdInsightSchema>
+
+const reportingMetricsShape = {
+  account_currency: z.string().optional(),
+  spend: numericInsightField,
+  impressions: numericInsightField,
+  /** All clicks (Meta `clicks`); the link clicks are `linkClicks`. */
+  clicks: numericInsightField,
+  // Estimated unique reach and frequency: never summed; null when Meta omits them.
+  reach: nullableNumericInsightField,
+  frequency: nullableNumericInsightField,
+  ctr: nullableNumericInsightField,
+  cpc: nullableNumericInsightField,
+  cpm: nullableNumericInsightField,
+  inline_link_clicks: nullableNumericInsightField,
+  inline_link_click_ctr: nullableNumericInsightField,
+  cost_per_inline_link_click: nullableNumericInsightField,
+  actions: z.array(graphInsightActionSchema).optional(),
+  action_values: z.array(graphInsightActionSchema).optional(),
+  purchase_roas: z.array(graphInsightActionSchema).optional(),
+  date_start: z.string().optional(),
+}
+
+type RawReportingMetrics = z.output<z.ZodObject<typeof reportingMetricsShape>>
+
+/**
+ * The reporting row with Meta's arrays read into one number each: one
+ * `action_type` per metric (never a sum of related types, so nothing is
+ * counted twice), `null` when Meta sends no such entry.
+ */
+function toReportingMetrics<Row extends RawReportingMetrics>({
+  actions,
+  action_values,
+  purchase_roas,
+  inline_link_clicks,
+  inline_link_click_ctr,
+  cost_per_inline_link_click,
+  ...row
+}: Row) {
+  return {
+    ...row,
+    linkClicks: inline_link_clicks,
+    linkCtr: inline_link_click_ctr,
+    linkCpc: cost_per_inline_link_click,
+    conversationsStarted: findActionValue(
+      actions,
+      MESSAGING_CONVERSATION_STARTED_ACTION_TYPE,
+    ),
+    newMessagingConversations: findActionValue(
+      actions,
+      META_REPORTING_ACTION_TYPES.newMessagingConversations,
+    ),
+    leads: findActionValue(actions, META_REPORTING_ACTION_TYPES.leads),
+    purchases: findActionValue(actions, META_REPORTING_ACTION_TYPES.purchases),
+    purchaseValue: findActionValue(
+      action_values,
+      META_REPORTING_ACTION_TYPES.purchases,
+    ),
+    purchaseRoas: findActionValue(
+      purchase_roas,
+      META_REPORTING_ACTION_TYPES.purchases,
+    ),
+    comments: findActionValue(actions, META_REPORTING_ACTION_TYPES.comments),
+  }
+}
+
+const campaignIdentityShape = {
+  campaign_id: z.string().optional(),
+  campaign_name: z.string().optional(),
+}
+
+const adSetIdentityShape = {
+  ...campaignIdentityShape,
+  adset_id: z.string().optional(),
+  adset_name: z.string().optional(),
+}
+
+/** Raw Graph row of ad-level reporting insights, parsed into the reporting shape (a missing metric or action is null). */
+export const facebookReportingAdInsightSchema = z
+  .object({
+    ...reportingMetricsShape,
+    ...adSetIdentityShape,
+    ad_id: z.string().trim().min(1),
+    ad_name: z.string().optional(),
+  })
+  .transform(toReportingMetrics)
+export type FacebookReportingAdInsight = z.infer<
+  typeof facebookReportingAdInsightSchema
+>
+
+/** Campaign-level reporting insights (`level=campaign`): the campaign's own reach and frequency, never a sum of its ads. */
+export const facebookReportingCampaignInsightSchema = z
+  .object({
+    ...reportingMetricsShape,
+    ...campaignIdentityShape,
+    campaign_id: z.string().trim().min(1),
+  })
+  .transform(toReportingMetrics)
+export type FacebookReportingCampaignInsight = z.infer<
+  typeof facebookReportingCampaignInsightSchema
+>
+
+/** Ad-set-level reporting insights (`level=adset`). */
+export const facebookReportingAdSetInsightSchema = z
+  .object({
+    ...reportingMetricsShape,
+    ...adSetIdentityShape,
+    adset_id: z.string().trim().min(1),
+  })
+  .transform(toReportingMetrics)
+export type FacebookReportingAdSetInsight = z.infer<
+  typeof facebookReportingAdSetInsightSchema
+>
+
+export const facebookAccountInsightSchema = z
+  .object(reportingMetricsShape)
+  .transform(toReportingMetrics)
+export type FacebookAccountInsight = z.infer<
+  typeof facebookAccountInsightSchema
+>
 
 export const customAudienceOperations = z.enum(["add", "remove"])
 export type CustomAudienceOperation = z.infer<typeof customAudienceOperations>
@@ -90,6 +265,13 @@ export type GetAdInsightsProps = {
   until: string
   /** When set to 1, requests daily-broken-down rows (adds `date_start`). */
   timeIncrement?: 1
+}
+
+/** Props for the messaging-ads box "Ads Insights" panel read — see `getMessagingAdsInsightsByAdIds` (`apis/insights.ts`). */
+export type GetMessagingAdsInsightsProps = {
+  adAccountId: string
+  adIds: string[]
+  datePreset?: string
 }
 
 export type CreateCustomAudienceProps = {
@@ -132,5 +314,119 @@ export type FacebookAdsActions = {
   syncAudienceUser: Handler<
     { ctx: Context<FacebookAdsAuthValue>; props: SyncAudienceUserProps },
     void
+  >
+
+  // --- Messaging ads (CTM/CTID/CTWA) — out/plan/ctm-ctid-ads-manager.md ----
+  getAdAccountDetails: Handler<
+    { ctx: Context<FacebookAdsAuthValue>; props: { adAccountId: string } },
+    AdAccountDetails
+  >
+  createMessagingCampaign: Handler<
+    {
+      ctx: Context<FacebookAdsAuthValue>
+      props: Omit<CreateCampaignInput, "accessToken">
+    },
+    MetaCampaign
+  >
+  updateMessagingCampaignStatus: Handler<
+    {
+      ctx: Context<FacebookAdsAuthValue>
+      props: { campaignId: string; status: MetaStatusValue }
+    },
+    void
+  >
+  createMessagingAdSet: Handler<
+    {
+      ctx: Context<FacebookAdsAuthValue>
+      props: Omit<CreateAdSetInput, "accessToken">
+    },
+    MetaAdSet
+  >
+  updateMessagingAdSetStatus: Handler<
+    {
+      ctx: Context<FacebookAdsAuthValue>
+      props: { adSetId: string; status: MetaStatusValue }
+    },
+    void
+  >
+  createMessagingAdCreative: Handler<
+    {
+      ctx: Context<FacebookAdsAuthValue>
+      props: Omit<CreateAdCreativeInput, "accessToken">
+    },
+    MetaAdCreative
+  >
+  listGrantedPermissions: Handler<
+    { ctx: Context<FacebookAdsAuthValue> },
+    string[]
+  >
+  getAdAccountBusinessId: Handler<
+    { ctx: Context<FacebookAdsAuthValue>; props: { adAccountId: string } },
+    string | null
+  >
+  listPartnershipContent: Handler<
+    {
+      ctx: Context<FacebookAdsAuthValue>
+      props: Omit<ListPartnershipContentInput, "accessToken">
+    },
+    PartnershipContentPage
+  >
+  createPartnershipAdSet: Handler<
+    {
+      ctx: Context<FacebookAdsAuthValue>
+      props: Omit<CreatePartnershipAdSetInput, "accessToken">
+    },
+    MetaAdSet
+  >
+  createPartnershipAdCreative: Handler<
+    {
+      ctx: Context<FacebookAdsAuthValue>
+      props: Omit<CreatePartnershipAdCreativeInput, "accessToken">
+    },
+    MetaAdCreative
+  >
+  createMessagingAd: Handler<
+    {
+      ctx: Context<FacebookAdsAuthValue>
+      props: Omit<CreateAdInput, "accessToken">
+    },
+    MetaAd
+  >
+  updateMessagingAdStatus: Handler<
+    {
+      ctx: Context<FacebookAdsAuthValue>
+      props: { adId: string; status: MetaStatusValue }
+    },
+    void
+  >
+  listMessagingAdsByIds: Handler<
+    {
+      ctx: Context<FacebookAdsAuthValue>
+      props: { adAccountId: string; adIds: string[] }
+    },
+    MetaAd[]
+  >
+  /** Ads Insights — a SEPARATE read from `listMessagingAdsByIds`, never joined into it (keeps the ads LIST fast). See `GetMessagingAdsInsightsProps`. */
+  getMessagingAdsInsights: Handler<
+    { ctx: Context<FacebookAdsAuthValue>; props: GetMessagingAdsInsightsProps },
+    MessagingAdInsight[]
+  >
+  uploadMessagingAdImage: Handler<
+    {
+      ctx: Context<FacebookAdsAuthValue>
+      props: Omit<UploadAdImageInput, "accessToken">
+    },
+    { imageHash: string }
+  >
+  uploadMessagingAdVideo: Handler<
+    {
+      ctx: Context<FacebookAdsAuthValue>
+      props: Omit<UploadAdVideoInput, "accessToken">
+    },
+    { videoId: string }
+  >
+  getMessagingAdVideoStatus: Handler<
+    { ctx: Context<FacebookAdsAuthValue>; props: { videoId: string } },
+    AdVideoStatus
   >
 }

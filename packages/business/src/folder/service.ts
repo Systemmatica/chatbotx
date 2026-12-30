@@ -16,9 +16,9 @@ import {
 } from "@chatbotx.io/database/partials"
 import {
   automatedResponseModel,
+  commentAutomationModel,
   customFieldModel,
   emailTopicModel,
-  fbCommentAutomationModel,
   flowModel,
   folderModel,
   igStoryAutomationModel,
@@ -31,6 +31,12 @@ import type { FolderModel } from "@chatbotx.io/database/types"
 import { createId } from "@chatbotx.io/utils"
 import { BaseService } from "../base.service"
 import { ChatbotXException, notFoundException } from "../errors"
+import {
+  assertResourceEditable,
+  changedKeysOf,
+  withDeleteGuard,
+} from "../template/installed-resource.service"
+import { withTemplateLockedTransaction } from "../template/template-resource-locks"
 
 type ListFoldersInput = {
   workspaceId: string
@@ -102,6 +108,26 @@ class FolderService extends BaseService {
     })
   }
 
+  /** The distinct types of the given folders, in one workspace-scoped query. */
+  async listTypesByIds(props: {
+    workspaceId: string
+    ids: string[]
+  }): Promise<FolderType[]> {
+    if (props.ids.length === 0) {
+      return []
+    }
+    const rows = await db
+      .selectDistinct({ folderType: folderModel.folderType })
+      .from(folderModel)
+      .where(
+        and(
+          eq(folderModel.workspaceId, props.workspaceId),
+          inArray(folderModel.id, props.ids),
+        ),
+      )
+    return rows.map((row) => folderTypes.parse(row.folderType))
+  }
+
   async findOrFail(props: {
     id: string
     workspaceId: string
@@ -133,11 +159,17 @@ class FolderService extends BaseService {
     let paths: string[] = []
 
     if (data.parentId) {
+      // Scoped by workspace and type: a parent of another tenant (or of
+      // another folder namespace) must read as missing, never be adopted.
       const parentFolder = await tx.query.folderModel.findFirst({
-        where: { id: data.parentId },
+        where: {
+          id: data.parentId,
+          workspaceId,
+          folderType: data.folderType,
+        },
       })
       if (!parentFolder) {
-        throw new ChatbotXException("Parent folder does not exist!")
+        throw notFoundException("Parent folder does not exist!")
       }
       paths = [...parentFolder.paths, parentFolder.id]
     }
@@ -196,8 +228,23 @@ class FolderService extends BaseService {
     data: { name?: string }
     tx?: DatabaseClient
   }): Promise<FolderModel> {
-    const { workspaceId, id, data, tx = db } = props
-    await this.findOrFail({ id, workspaceId, tx })
+    const { workspaceId, id, data, tx } = props
+    if (!tx) {
+      // Locked before the stored row is read, so the diff that decides the
+      // guard is computed under the lock.
+      return await withTemplateLockedTransaction(
+        (lockedTx) => this.update({ ...props, tx: lockedTx }),
+        { workspaceId, initialKeys: [{ kind: "folder", resourceId: id }] },
+      )
+    }
+    const existingFolder = await this.findOrFail({ id, workspaceId, tx })
+    await assertResourceEditable({
+      workspaceId,
+      resourceKind: "folder",
+      resourceIds: [id],
+      changedKeys: changedKeysOf(existingFolder, data),
+      tx,
+    })
 
     const [updated] = await tx
       .update(folderModel)
@@ -213,7 +260,33 @@ class FolderService extends BaseService {
     ids: string[]
   }): Promise<void> {
     const { workspaceId, ids } = props
-    await db.transaction(async (tx) => {
+    // The delete below removes every descendant too, so the lock check covers
+    // the whole subtree, not just the requested roots.
+    const subtree =
+      ids.length === 0
+        ? []
+        : await db
+            .select({ id: folderModel.id })
+            .from(folderModel)
+            .where(
+              and(
+                eq(folderModel.workspaceId, workspaceId),
+                or(
+                  inArray(folderModel.id, ids),
+                  ...ids.map((id) => arrayContains(folderModel.paths, [id])),
+                ),
+              ),
+            )
+    const guarded = {
+      workspaceId,
+      targets: [
+        {
+          resourceKind: "folder" as const,
+          resourceIds: [...new Set([...ids, ...subtree.map((row) => row.id)])],
+        },
+      ],
+    }
+    await withDeleteGuard(guarded, async (tx) => {
       for (const id of ids) {
         const folder = await this.find({ id, workspaceId, tx })
         if (!folder) {
@@ -271,8 +344,7 @@ class FolderService extends BaseService {
       throw new ChatbotXException("Resource not found")
     }
 
-    const resolvedFolderId =
-      !newFolderId || newFolderId === rootFolderId ? null : newFolderId
+    const resolvedFolderId = toStoredFolderId(newFolderId)
 
     if (resolvedFolderId) {
       await this.findOrFail({ id: resolvedFolderId, workspaceId, folderType })
@@ -305,7 +377,7 @@ class FolderService extends BaseService {
         return emailTopicModel
       case folderTypes.enum.fbComment:
       case folderTypes.enum.igComment:
-        return fbCommentAutomationModel
+        return commentAutomationModel
       case folderTypes.enum.igStory:
         return igStoryAutomationModel
       default:
@@ -315,3 +387,11 @@ class FolderService extends BaseService {
 }
 
 export const folderService = new FolderService()
+
+/**
+ * The stored `folderId` for a requested one: empty, null or `rootFolderId`
+ * ("0") all mean the root, stored as null.
+ */
+export const toStoredFolderId = (
+  folderId: string | null | undefined,
+): string | null => (!folderId || folderId === rootFolderId ? null : folderId)

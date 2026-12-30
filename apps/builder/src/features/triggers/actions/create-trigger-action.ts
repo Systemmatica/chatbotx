@@ -1,25 +1,20 @@
 "use server"
 
+import { triggerService } from "@chatbotx.io/business"
 import { ChatbotXException } from "@chatbotx.io/business/errors"
-import { db, eq } from "@chatbotx.io/database/client"
 import { folderTypes } from "@chatbotx.io/database/partials"
-import { triggerModel } from "@chatbotx.io/database/schema"
-import { updateTriggerCache } from "@chatbotx.io/events"
-import { createId } from "@chatbotx.io/utils"
 import { getTranslations } from "next-intl/server"
 import {
   type WorkspaceIdRequestParams,
   workspaceIdrequestParams,
-} from "@/features/common/schemas"
-import { ensureFolderIsExists } from "@/features/folders/actions/utils"
-import { workspaceActionClient } from "@/lib/safe-action"
-import { MAX_TRIGGERS_PER_CHATBOT } from "../constants"
+} from "@/features/common/schema"
+import { triggersActionClient } from "@/lib/safe-action"
 import {
   type CreateTriggerSchema,
   createTriggerSchema,
 } from "../schema/mutation"
 
-export const createTriggerAction = workspaceActionClient
+export const createTriggerAction = triggersActionClient
   .bindArgsSchemas(workspaceIdrequestParams)
   .inputSchema(createTriggerSchema)
   .action(
@@ -29,51 +24,23 @@ export const createTriggerAction = workspaceActionClient
     }: {
       bindArgsParsedInputs: WorkspaceIdRequestParams
       parsedInput: CreateTriggerSchema
-    }) => await createTrigger(workspaceId, parsedInput),
+    }) => {
+      try {
+        return await triggerService.create({
+          workspaceId,
+          data: parsedInput,
+          folderType: folderTypes.enum.trigger,
+        })
+      } catch (error) {
+        if (
+          error instanceof ChatbotXException &&
+          error.code === "validation" &&
+          error.data
+        ) {
+          const t = await getTranslations()
+          throw new ChatbotXException(t(error.message, error.data))
+        }
+        throw error
+      }
+    },
   )
-
-export const createTrigger = async (
-  workspaceId: string,
-  parsedInput: CreateTriggerSchema,
-) => {
-  const t = await getTranslations()
-
-  const existingTriggersCount = await db.$count(
-    triggerModel,
-    eq(triggerModel.workspaceId, workspaceId),
-  )
-
-  if (existingTriggersCount >= MAX_TRIGGERS_PER_CHATBOT) {
-    throw new ChatbotXException(
-      t("validation.maxItemsReached", {
-        max: MAX_TRIGGERS_PER_CHATBOT,
-        feature: "triggers",
-      }),
-    )
-  }
-
-  if (parsedInput.folderId) {
-    await ensureFolderIsExists(
-      parsedInput.folderId,
-      workspaceId,
-      folderTypes.enum.trigger,
-    )
-  }
-
-  const { ...triggerData } = parsedInput
-
-  const result = await db
-    .insert(triggerModel)
-    .values({
-      id: createId(),
-      ...triggerData,
-      actions: [],
-      workspaceId,
-    })
-    .returning()
-    .then((rows) => rows[0])
-
-  await updateTriggerCache(workspaceId)
-
-  return result
-}

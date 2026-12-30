@@ -1,13 +1,11 @@
-import { db } from "@chatbotx.io/database/client"
-import type { IntegrationGeminiResource } from "../schemas/resource"
+import { integrationGeminiService } from "@chatbotx.io/business"
+import type { IntegrationGeminiResource } from "../schema/resource"
 
 export const findIntegrationGemini = async ({
   workspaceId,
 }: {
   workspaceId: string
-}): Promise<IntegrationGeminiResource | null> =>
-  (await db.query.integrationGeminiModel.findFirst({
-    where: {
-      workspaceId,
-    },
-  })) ?? null
+}): Promise<IntegrationGeminiResource | null> => {
+  const row = await integrationGeminiService.findByWorkspaceId(workspaceId)
+  return row ? { id: row.id, autoReply: row.autoReply } : null
+}

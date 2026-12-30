@@ -1,4 +1,5 @@
 #!/bin/bash
 
-cd /app/apps/realtime;
-NODE_OPTIONS=--no-node-snapshot HOSTNAME=${HOSTNAME:-0.0.0.0} PORT=${PORT:-1999} pnpm dlx partykit dev;
+cd /app/apps/realtime
+umask 077
+exec ./node_modules/.bin/tsx src/main.ts

@@ -1,0 +1,1350 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "e8d95bc7-ee72-4541-87b2-0e091c0446a4",
+  "prevIds": [
+    "011e0504-d961-46f5-abed-fb43f7965998"
+  ],
+  "footprints": [
+    {
+      "statementType": "create_enum",
+      "statementTarget": [
+        "enum",
+        "public",
+        "inboundWebhookRequestStatus"
+      ],
+      "writes": [
+        "s|enum|public.inboundWebhookRequestStatus",
+        "n|enum|public.inboundWebhookRequestStatus",
+        "e|enum|public.inboundWebhookRequestStatus",
+        "n|type|public.inboundWebhookRequestStatus"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "public",
+        "InboundWebhook"
+      ],
+      "writes": [
+        "s|tbl|public.InboundWebhook",
+        "n|tbl|public.InboundWebhook",
+        "e|tbl|public.InboundWebhook",
+        "n|rel|public.InboundWebhook",
+        "n|type|public.InboundWebhook",
+        "n|rel|public.InboundWebhook_pkey"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "public",
+        "InboundWebhookRequest"
+      ],
+      "writes": [
+        "s|tbl|public.InboundWebhookRequest",
+        "n|tbl|public.InboundWebhookRequest",
+        "e|tbl|public.InboundWebhookRequest",
+        "n|rel|public.InboundWebhookRequest",
+        "n|type|public.InboundWebhookRequest",
+        "n|rel|public.InboundWebhookRequest_pkey"
+      ],
+      "reads": [
+        "n|sch|public",
+        "n|enum|public.inboundWebhookRequestStatus"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "InboundWebhook",
+        "InboundWebhook_workspaceId_idx"
+      ],
+      "writes": [
+        "s|idx|public.InboundWebhook_workspaceId_idx",
+        "n|idx|public.InboundWebhook_workspaceId_idx",
+        "e|idx|public.InboundWebhook_workspaceId_idx",
+        "n|rel|public.InboundWebhook_workspaceId_idx"
+      ],
+      "reads": [
+        "n|tbl|public.InboundWebhook",
+        "n|sch|public",
+        "n|col|public.InboundWebhook.workspaceId"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "InboundWebhook",
+        "InboundWebhook_token_key"
+      ],
+      "writes": [
+        "s|idx|public.InboundWebhook_token_key",
+        "n|idx|public.InboundWebhook_token_key",
+        "e|idx|public.InboundWebhook_token_key",
+        "n|rel|public.InboundWebhook_token_key"
+      ],
+      "reads": [
+        "n|tbl|public.InboundWebhook",
+        "n|sch|public",
+        "n|col|public.InboundWebhook.token"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "InboundWebhookRequest",
+        "InboundWebhookRequest_inboundWebhookId_idempotencyKey_key"
+      ],
+      "writes": [
+        "s|idx|public.InboundWebhookRequest_inboundWebhookId_idempotencyKey_key",
+        "n|idx|public.InboundWebhookRequest_inboundWebhookId_idempotencyKey_key",
+        "e|idx|public.InboundWebhookRequest_inboundWebhookId_idempotencyKey_key",
+        "n|rel|public.InboundWebhookRequest_inboundWebhookId_idempotencyKey_key"
+      ],
+      "reads": [
+        "n|tbl|public.InboundWebhookRequest",
+        "n|sch|public",
+        "n|col|public.InboundWebhookRequest.inboundWebhookId",
+        "n|col|public.InboundWebhookRequest.idempotencyKey"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "InboundWebhookRequest",
+        "InboundWebhookRequest_inboundWebhookId_createdAt_idx"
+      ],
+      "writes": [
+        "s|idx|public.InboundWebhookRequest_inboundWebhookId_createdAt_idx",
+        "n|idx|public.InboundWebhookRequest_inboundWebhookId_createdAt_idx",
+        "e|idx|public.InboundWebhookRequest_inboundWebhookId_createdAt_idx",
+        "n|rel|public.InboundWebhookRequest_inboundWebhookId_createdAt_idx"
+      ],
+      "reads": [
+        "n|tbl|public.InboundWebhookRequest",
+        "n|sch|public",
+        "n|col|public.InboundWebhookRequest.inboundWebhookId",
+        "n|col|public.InboundWebhookRequest.createdAt"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "InboundWebhookRequest",
+        "InboundWebhookRequest_workspaceId_idx"
+      ],
+      "writes": [
+        "s|idx|public.InboundWebhookRequest_workspaceId_idx",
+        "n|idx|public.InboundWebhookRequest_workspaceId_idx",
+        "e|idx|public.InboundWebhookRequest_workspaceId_idx",
+        "n|rel|public.InboundWebhookRequest_workspaceId_idx"
+      ],
+      "reads": [
+        "n|tbl|public.InboundWebhookRequest",
+        "n|sch|public",
+        "n|col|public.InboundWebhookRequest.workspaceId"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "InboundWebhookRequest",
+        "InboundWebhookRequest_contactId_idx"
+      ],
+      "writes": [
+        "s|idx|public.InboundWebhookRequest_contactId_idx",
+        "n|idx|public.InboundWebhookRequest_contactId_idx",
+        "e|idx|public.InboundWebhookRequest_contactId_idx",
+        "n|rel|public.InboundWebhookRequest_contactId_idx"
+      ],
+      "reads": [
+        "n|tbl|public.InboundWebhookRequest",
+        "n|sch|public",
+        "n|col|public.InboundWebhookRequest.contactId"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "InboundWebhookRequest",
+        "InboundWebhookRequest_inboxId_idx"
+      ],
+      "writes": [
+        "s|idx|public.InboundWebhookRequest_inboxId_idx",
+        "n|idx|public.InboundWebhookRequest_inboxId_idx",
+        "e|idx|public.InboundWebhookRequest_inboxId_idx",
+        "n|rel|public.InboundWebhookRequest_inboxId_idx"
+      ],
+      "reads": [
+        "n|tbl|public.InboundWebhookRequest",
+        "n|sch|public",
+        "n|col|public.InboundWebhookRequest.inboxId"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "InboundWebhookRequest",
+        "InboundWebhookRequest_createdAt_received_idx"
+      ],
+      "writes": [
+        "s|idx|public.InboundWebhookRequest_createdAt_received_idx",
+        "n|idx|public.InboundWebhookRequest_createdAt_received_idx",
+        "e|idx|public.InboundWebhookRequest_createdAt_received_idx",
+        "n|rel|public.InboundWebhookRequest_createdAt_received_idx"
+      ],
+      "reads": [
+        "n|tbl|public.InboundWebhookRequest",
+        "n|sch|public",
+        "n|col|public.InboundWebhookRequest.createdAt"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "InboundWebhookRequest",
+        "InboundWebhookRequest_claimedAt_processing_idx"
+      ],
+      "writes": [
+        "s|idx|public.InboundWebhookRequest_claimedAt_processing_idx",
+        "n|idx|public.InboundWebhookRequest_claimedAt_processing_idx",
+        "e|idx|public.InboundWebhookRequest_claimedAt_processing_idx",
+        "n|rel|public.InboundWebhookRequest_claimedAt_processing_idx"
+      ],
+      "reads": [
+        "n|tbl|public.InboundWebhookRequest",
+        "n|sch|public",
+        "n|col|public.InboundWebhookRequest.claimedAt"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "InboundWebhookRequest",
+        "InboundWebhookRequest_createdAt_idx"
+      ],
+      "writes": [
+        "s|idx|public.InboundWebhookRequest_createdAt_idx",
+        "n|idx|public.InboundWebhookRequest_createdAt_idx",
+        "e|idx|public.InboundWebhookRequest_createdAt_idx",
+        "n|rel|public.InboundWebhookRequest_createdAt_idx"
+      ],
+      "reads": [
+        "n|tbl|public.InboundWebhookRequest",
+        "n|sch|public",
+        "n|col|public.InboundWebhookRequest.createdAt"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "InboundWebhook"
+      ],
+      "writes": [
+        "s|fk|public.InboundWebhook.InboundWebhook_workspaceId_Workspace_id_fkey",
+        "n|fk|public.InboundWebhook.InboundWebhook_workspaceId_Workspace_id_fkey",
+        "e|fk|public.InboundWebhook.InboundWebhook_workspaceId_Workspace_id_fkey",
+        "n|con|public.InboundWebhook.InboundWebhook_workspaceId_Workspace_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.InboundWebhook",
+        "n|sch|public",
+        "n|tbl|public.Workspace",
+        "n|sch|public",
+        "n|col|public.InboundWebhook.workspaceId",
+        "n|col|public.Workspace.id",
+        "e|uniqueness|public.Workspace.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "InboundWebhookRequest"
+      ],
+      "writes": [
+        "s|fk|public.InboundWebhookRequest.InboundWebhookRequest_workspaceId_Workspace_id_fkey",
+        "n|fk|public.InboundWebhookRequest.InboundWebhookRequest_workspaceId_Workspace_id_fkey",
+        "e|fk|public.InboundWebhookRequest.InboundWebhookRequest_workspaceId_Workspace_id_fkey",
+        "n|con|public.InboundWebhookRequest.InboundWebhookRequest_workspaceId_Workspace_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.InboundWebhookRequest",
+        "n|sch|public",
+        "n|tbl|public.Workspace",
+        "n|sch|public",
+        "n|col|public.InboundWebhookRequest.workspaceId",
+        "n|col|public.Workspace.id",
+        "e|uniqueness|public.Workspace.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "InboundWebhookRequest"
+      ],
+      "writes": [
+        "s|fk|public.InboundWebhookRequest.InboundWebhookRequest_inboundWebhookId_InboundWebhook_id_fkey",
+        "n|fk|public.InboundWebhookRequest.InboundWebhookRequest_inboundWebhookId_InboundWebhook_id_fkey",
+        "e|fk|public.InboundWebhookRequest.InboundWebhookRequest_inboundWebhookId_InboundWebhook_id_fkey",
+        "n|con|public.InboundWebhookRequest.InboundWebhookRequest_inboundWebhookId_InboundWebhook_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.InboundWebhookRequest",
+        "n|sch|public",
+        "n|tbl|public.InboundWebhook",
+        "n|sch|public",
+        "n|col|public.InboundWebhookRequest.inboundWebhookId",
+        "n|col|public.InboundWebhook.id",
+        "e|uniqueness|public.InboundWebhook.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "InboundWebhookRequest"
+      ],
+      "writes": [
+        "s|fk|public.InboundWebhookRequest.InboundWebhookRequest_inboxId_Inbox_id_fkey",
+        "n|fk|public.InboundWebhookRequest.InboundWebhookRequest_inboxId_Inbox_id_fkey",
+        "e|fk|public.InboundWebhookRequest.InboundWebhookRequest_inboxId_Inbox_id_fkey",
+        "n|con|public.InboundWebhookRequest.InboundWebhookRequest_inboxId_Inbox_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.InboundWebhookRequest",
+        "n|sch|public",
+        "n|tbl|public.Inbox",
+        "n|sch|public",
+        "n|col|public.InboundWebhookRequest.inboxId",
+        "n|col|public.Inbox.id",
+        "e|uniqueness|public.Inbox.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "InboundWebhookRequest"
+      ],
+      "writes": [
+        "s|fk|public.InboundWebhookRequest.InboundWebhookRequest_contactId_Contact_id_fkey",
+        "n|fk|public.InboundWebhookRequest.InboundWebhookRequest_contactId_Contact_id_fkey",
+        "e|fk|public.InboundWebhookRequest.InboundWebhookRequest_contactId_Contact_id_fkey",
+        "n|con|public.InboundWebhookRequest.InboundWebhookRequest_contactId_Contact_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.InboundWebhookRequest",
+        "n|sch|public",
+        "n|tbl|public.Contact",
+        "n|sch|public",
+        "n|col|public.InboundWebhookRequest.contactId",
+        "n|col|public.Contact.id",
+        "e|uniqueness|public.Contact.id"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "name": "InboundWebhook",
+        "isRlsEnabled": false,
+        "entityType": "tables"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "name": "InboundWebhookRequest",
+        "isRlsEnabled": false,
+        "entityType": "tables"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "name": "inboundWebhookRequestStatus",
+        "values": [
+          "received",
+          "processing",
+          "processed",
+          "completedWithErrors",
+          "skipped",
+          "failed"
+        ],
+        "entityType": "enums"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "InboundWebhook",
+        "name": "id",
+        "type": "bigint",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "InboundWebhook",
+        "name": "createdAt",
+        "type": "timestamp(6) with time zone",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "now()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "InboundWebhook",
+        "name": "updatedAt",
+        "type": "timestamp(6) with time zone",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "now()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "InboundWebhook",
+        "name": "workspaceId",
+        "type": "bigint",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "InboundWebhook",
+        "name": "name",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "InboundWebhook",
+        "name": "active",
+        "type": "boolean",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "false",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "InboundWebhook",
+        "name": "token",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "InboundWebhook",
+        "name": "inboxResolution",
+        "type": "jsonb",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "InboundWebhook",
+        "name": "identifiers",
+        "type": "jsonb",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "InboundWebhook",
+        "name": "fieldMappings",
+        "type": "jsonb",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "InboundWebhook",
+        "name": "actions",
+        "type": "jsonb",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "InboundWebhook",
+        "name": "sampleJson",
+        "type": "jsonb",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "InboundWebhook",
+        "name": "requestCount",
+        "type": "bigint",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "0",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "InboundWebhookRequest",
+        "name": "id",
+        "type": "bigint",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "InboundWebhookRequest",
+        "name": "createdAt",
+        "type": "timestamp(6) with time zone",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "now()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "InboundWebhookRequest",
+        "name": "updatedAt",
+        "type": "timestamp(6) with time zone",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "now()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "InboundWebhookRequest",
+        "name": "workspaceId",
+        "type": "bigint",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "InboundWebhookRequest",
+        "name": "inboundWebhookId",
+        "type": "bigint",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "InboundWebhookRequest",
+        "name": "idempotencyKey",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "InboundWebhookRequest",
+        "name": "clientIp",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "InboundWebhookRequest",
+        "name": "userAgent",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "InboundWebhookRequest",
+        "name": "status",
+        "type": "inboundWebhookRequestStatus",
+        "typeSchema": "public",
+        "notNull": true,
+        "dimensions": 0,
+        "default": "'received'",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "InboundWebhookRequest",
+        "name": "claimToken",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "InboundWebhookRequest",
+        "name": "claimedAt",
+        "type": "timestamp(6) with time zone",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "InboundWebhookRequest",
+        "name": "attempts",
+        "type": "integer",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "0",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "InboundWebhookRequest",
+        "name": "skipReason",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "InboundWebhookRequest",
+        "name": "errorCode",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "InboundWebhookRequest",
+        "name": "errorMessage",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "InboundWebhookRequest",
+        "name": "inboxId",
+        "type": "bigint",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "InboundWebhookRequest",
+        "name": "contactId",
+        "type": "bigint",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "InboundWebhookRequest",
+        "name": "contactInboxId",
+        "type": "bigint",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "InboundWebhookRequest",
+        "name": "payload",
+        "type": "jsonb",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "InboundWebhookRequest",
+        "name": "fieldErrors",
+        "type": "jsonb",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "InboundWebhookRequest",
+        "name": "actionResults",
+        "type": "jsonb",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "InboundWebhookRequest",
+        "name": "processedAt",
+        "type": "timestamp(6) with time zone",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "InboundWebhook",
+        "name": "InboundWebhook_workspaceId_idx",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "workspaceId",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "InboundWebhook",
+        "name": "InboundWebhook_token_key",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "token",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": true,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "InboundWebhookRequest",
+        "name": "InboundWebhookRequest_inboundWebhookId_idempotencyKey_key",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "inboundWebhookId",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "idempotencyKey",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": true,
+        "where": "\"idempotencyKey\" IS NOT NULL",
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "InboundWebhookRequest",
+        "name": "InboundWebhookRequest_inboundWebhookId_createdAt_idx",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "inboundWebhookId",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "createdAt",
+            "isExpression": false,
+            "asc": false,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "InboundWebhookRequest",
+        "name": "InboundWebhookRequest_workspaceId_idx",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "workspaceId",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "InboundWebhookRequest",
+        "name": "InboundWebhookRequest_contactId_idx",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "contactId",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "InboundWebhookRequest",
+        "name": "InboundWebhookRequest_inboxId_idx",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "inboxId",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "InboundWebhookRequest",
+        "name": "InboundWebhookRequest_createdAt_received_idx",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "createdAt",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": "\"status\" = 'received'",
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "InboundWebhookRequest",
+        "name": "InboundWebhookRequest_claimedAt_processing_idx",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "claimedAt",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": "\"status\" = 'processing'",
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "InboundWebhookRequest",
+        "name": "InboundWebhookRequest_createdAt_idx",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "createdAt",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "InboundWebhook",
+        "name": "InboundWebhook_workspaceId_Workspace_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "workspaceId"
+        ],
+        "schemaTo": "public",
+        "tableTo": "Workspace",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "CASCADE",
+        "onDelete": "CASCADE",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "InboundWebhookRequest",
+        "name": "InboundWebhookRequest_workspaceId_Workspace_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "workspaceId"
+        ],
+        "schemaTo": "public",
+        "tableTo": "Workspace",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "CASCADE",
+        "onDelete": "CASCADE",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "InboundWebhookRequest",
+        "name": "InboundWebhookRequest_inboundWebhookId_InboundWebhook_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "inboundWebhookId"
+        ],
+        "schemaTo": "public",
+        "tableTo": "InboundWebhook",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "CASCADE",
+        "onDelete": "CASCADE",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "InboundWebhookRequest",
+        "name": "InboundWebhookRequest_inboxId_Inbox_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "inboxId"
+        ],
+        "schemaTo": "public",
+        "tableTo": "Inbox",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "CASCADE",
+        "onDelete": "SET NULL",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "InboundWebhookRequest",
+        "name": "InboundWebhookRequest_contactId_Contact_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "contactId"
+        ],
+        "schemaTo": "public",
+        "tableTo": "Contact",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "CASCADE",
+        "onDelete": "SET NULL",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "InboundWebhook",
+        "name": "InboundWebhook_pkey",
+        "columns": [
+          "id"
+        ],
+        "nameExplicit": false,
+        "entityType": "pks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "InboundWebhookRequest",
+        "name": "InboundWebhookRequest_pkey",
+        "columns": [
+          "id"
+        ],
+        "nameExplicit": false,
+        "entityType": "pks"
+      }
+    }
+  ]
+}

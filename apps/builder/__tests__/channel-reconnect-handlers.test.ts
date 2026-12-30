@@ -16,7 +16,6 @@ const {
   mockEnsureMessengerWhitelistedDomain,
   mockSubscribePageToAppWebhook,
   mockScopesToPageSubscribeFields,
-  mockResolveTenantSettings,
   mockGetInstagramAccount,
   mockSubscribeInstagramWebhook,
   mockGetUserInstagramAccounts,
@@ -27,6 +26,11 @@ const {
   mockFindZaloIntegration,
   mockUpdateZaloIntegrationAuth,
   mockZaloHandleRequest,
+  mockCommitReconnect,
+  mockAuthExpiresAtOf,
+  mockSeedReconnectBranding,
+  mockSeedMessengerPersistentMenu,
+  mockSeedInstagramPersistentMenu,
 } = vi.hoisted(() => ({
   mockFindMessengerIntegration: vi.fn(),
   mockUpdateMessengerIntegrationAuth: vi.fn(),
@@ -41,7 +45,6 @@ const {
   mockEnsureMessengerWhitelistedDomain: vi.fn(),
   mockSubscribePageToAppWebhook: vi.fn(),
   mockScopesToPageSubscribeFields: vi.fn(),
-  mockResolveTenantSettings: vi.fn(),
   mockGetInstagramAccount: vi.fn(),
   mockSubscribeInstagramWebhook: vi.fn(),
   mockGetUserInstagramAccounts: vi.fn(),
@@ -52,22 +55,52 @@ const {
   mockFindZaloIntegration: vi.fn(),
   mockUpdateZaloIntegrationAuth: vi.fn(),
   mockZaloHandleRequest: vi.fn(),
+  mockCommitReconnect: vi.fn(
+    async ({ writeAuth }: { writeAuth: (tx: unknown) => Promise<void> }) =>
+      await writeAuth({}),
+  ),
+  mockAuthExpiresAtOf: vi.fn(() => null),
+  mockSeedReconnectBranding: vi.fn(async () => ({
+    appUrl: "https://app.example.test",
+  })),
+  mockSeedMessengerPersistentMenu: vi.fn(),
+  mockSeedInstagramPersistentMenu: vi.fn(),
 }))
 
 vi.mock("@chatbotx.io/business", () => ({
-  resolveTenantSettings: mockResolveTenantSettings,
   messengerIntegrationService: {
     findByIdForWorkspace: mockFindMessengerIntegration,
     updateAuth: mockUpdateMessengerIntegrationAuth,
+    seedPersistentMenu: mockSeedMessengerPersistentMenu,
   },
   instagramIntegrationService: {
     findByIdForWorkspace: mockFindInstagramIntegration,
     updateAuth: mockUpdateInstagramIntegrationAuth,
+    seedPersistentMenu: mockSeedInstagramPersistentMenu,
   },
   zaloIntegrationService: {
     findById: mockFindZaloIntegration,
     updateAuth: mockUpdateZaloIntegrationAuth,
   },
+  connectionStateService: {
+    commitReconnect: mockCommitReconnect,
+  },
+  publishDestinationService: {
+    captureInboxScopes: vi.fn(async () => undefined),
+  },
+  userService: { recordConnectionAuthorization: vi.fn(async () => undefined) },
+}))
+
+vi.mock("@/features/channel-connect/lib/reconnect-fan-out", () => ({
+  runReconnectFanOut: vi.fn(async () => null),
+}))
+
+vi.mock("@/features/channel-connect/lib/branding-follow-ups", () => ({
+  seedReconnectBranding: mockSeedReconnectBranding,
+}))
+
+vi.mock("@chatbotx.io/business/connection", () => ({
+  authExpiresAtOf: mockAuthExpiresAtOf,
 }))
 
 vi.mock("@chatbotx.io/integration-messenger", () => ({
@@ -76,6 +109,7 @@ vi.mock("@chatbotx.io/integration-messenger", () => ({
   getFacebookUser: mockGetMessengerFacebookUser,
   getUserPages: mockGetUserPages,
   toAppAccessToken: mockToMessengerAppAccessToken,
+  integration: {},
 }))
 
 vi.mock("@chatbotx.io/integration-messenger/apis/page", () => ({
@@ -88,16 +122,20 @@ vi.mock("@chatbotx.io/integration-messenger/apis/page", () => ({
 vi.mock("@chatbotx.io/integration-instagram", () => ({
   getInstagramAccount: mockGetInstagramAccount,
   subscribePageToInstagramWebhook: mockSubscribeInstagramWebhook,
+  integration: {},
 }))
 
 vi.mock("@chatbotx.io/integration-instagram-facebook", () => ({
   getFacebookUser: mockGetInstagramFacebookUser,
+  getGrantedPermissions: vi.fn(async () => ["instagram_content_publish"]),
   getUserInstagramAccounts: mockGetUserInstagramAccounts,
   subscribePageToInstagramWebhook: mockSubscribeInstagramFacebookWebhook,
+  integration: {},
 }))
 
 vi.mock("@chatbotx.io/sdk", () => ({
   AuthType: { oauth2: "oauth2" },
+  toAppAccessToken: mockToMessengerAppAccessToken,
 }))
 
 vi.mock("@/lib/log", () => ({
@@ -201,7 +239,9 @@ describe("reconnectMessengerHandler", () => {
     vi.clearAllMocks()
     mockFindMessengerIntegration.mockResolvedValue({
       id: "im-1",
+      inboxId: "inbox-1",
       pageId: "page-1",
+      persistentMenus: [],
     })
     mockExchangeMessengerCode.mockResolvedValue("short-token")
     mockGetMessengerFacebookUser.mockResolvedValue({
@@ -214,9 +254,6 @@ describe("reconnectMessengerHandler", () => {
       async (_config: unknown, token: string) => `long-${token}`,
     )
     mockToMessengerAppAccessToken.mockReturnValue("app-access-token")
-    mockResolveTenantSettings.mockResolvedValue({
-      appUrl: "https://app.example.test",
-    })
     mockDebugMessengerToken.mockResolvedValue({ scopes: ["pages_messaging"] })
     mockEnsureMessengerWhitelistedDomain.mockResolvedValue(undefined)
     mockScopesToPageSubscribeFields.mockReturnValue([
@@ -237,6 +274,7 @@ describe("reconnectMessengerHandler", () => {
       credentialConfig,
       workspaceId: "ws-1",
       integrationId: "im-1",
+      userId: "user-1",
       code: "code-1",
       callbackUrl: "https://broker.example.com/integrations/messenger/callback",
     })
@@ -250,6 +288,7 @@ describe("reconnectMessengerHandler", () => {
       accessToken: "long-page-token",
       version: "v23.0",
       subscribedFields: "messages,messaging_postbacks",
+      includeMarketingMessages: true,
     })
     expect(mockEnsureMessengerWhitelistedDomain).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -279,9 +318,10 @@ describe("reconnectMessengerHandler", () => {
         userAccessToken: "long-short-token",
         avatar: UPLOADED_AVATAR_PATH,
       },
+      // A login never overwrites a pasted System User token.
+      oauthOnly: true,
+      tx: expect.anything(),
     })
-    // DB write must land before the webhook subscription so a failed write
-    // never leaves the webhook re-bound to a token the row doesn't hold.
     expect(
       mockUpdateMessengerIntegrationAuth.mock.invocationCallOrder[0],
     ).toBeLessThan(mockSubscribePageToAppWebhook.mock.invocationCallOrder[0])
@@ -326,6 +366,7 @@ describe("reconnectMessengerHandler", () => {
     mockFindMessengerIntegration.mockResolvedValue({
       id: "im-1",
       pageId: "page-1",
+      persistentMenus: [],
       userInfo: { avatar: "public/space/ws-1/avatars/old.jpg" },
     })
     mockGetMessengerFacebookUser.mockResolvedValue({
@@ -377,6 +418,17 @@ describe("reconnectMessengerHandler", () => {
     expect(result).toEqual({ status: "error", reason: "failed" })
     expect(mockUpdateMessengerIntegrationAuth).not.toHaveBeenCalled()
   })
+
+  test("mirrors the Connection row's Inbox back to connected after a successful reconnect", async () => {
+    await executeReconnect()
+
+    expect(mockCommitReconnect).toHaveBeenCalledWith(
+      expect.objectContaining({
+        inboxId: "inbox-1",
+        workspaceId: "ws-1",
+      }),
+    )
+  })
 })
 
 describe("reconnectInstagramHandler", () => {
@@ -384,9 +436,11 @@ describe("reconnectInstagramHandler", () => {
     vi.clearAllMocks()
     mockFindInstagramIntegration.mockResolvedValue({
       id: "ig-1",
+      inboxId: "inbox-1",
       type: "instagram",
       igId: "ig-user-9",
       pageId: "me-1",
+      persistentMenus: [],
     })
     mockGetInstagramAccount.mockResolvedValue({
       id: "me-1",
@@ -404,7 +458,10 @@ describe("reconnectInstagramHandler", () => {
       credentialConfig,
       workspaceId: "ws-1",
       integrationId: "ig-1",
+      userId: "user-1",
       userToken: "ig-user-token",
+      grantedScopes: null,
+      loginType: "direct",
     })
 
   test("stores the user token when the authorized account matches", async () => {
@@ -415,6 +472,7 @@ describe("reconnectInstagramHandler", () => {
       igId: "me-1",
       accessToken: "ig-user-token",
       version: "v23.0",
+      loginType: "direct",
     })
     expect(mockUpdateInstagramIntegrationAuth).toHaveBeenCalledWith({
       id: "ig-1",
@@ -426,6 +484,7 @@ describe("reconnectInstagramHandler", () => {
           igName: "IG Account",
           pageId: "me-1",
           version: "v23.0",
+          loginType: "direct",
         },
       }),
       name: "IG Account",
@@ -436,6 +495,7 @@ describe("reconnectInstagramHandler", () => {
         userAccessToken: "ig-user-token",
         avatar: UPLOADED_AVATAR_PATH,
       },
+      tx: expect.anything(),
     })
     expect(
       mockUpdateInstagramIntegrationAuth.mock.invocationCallOrder[0],
@@ -463,6 +523,7 @@ describe("reconnectInstagramHandler", () => {
       type: "instagram",
       igId: "ig-user-9",
       pageId: "me-1",
+      persistentMenus: [],
       userInfo: { avatar: "public/space/ws-1/avatars/old.jpg" },
     })
     mockGetInstagramAccount.mockResolvedValue({
@@ -499,6 +560,17 @@ describe("reconnectInstagramHandler", () => {
     expect(result).toEqual({ status: "error", reason: "notFound" })
     expect(mockGetInstagramAccount).not.toHaveBeenCalled()
   })
+
+  test("mirrors the Connection row's Inbox back to connected after a successful reconnect", async () => {
+    await executeReconnect()
+
+    expect(mockCommitReconnect).toHaveBeenCalledWith(
+      expect.objectContaining({
+        inboxId: "inbox-1",
+        workspaceId: "ws-1",
+      }),
+    )
+  })
 })
 
 describe("reconnectInstagramFacebookHandler", () => {
@@ -506,9 +578,11 @@ describe("reconnectInstagramFacebookHandler", () => {
     vi.clearAllMocks()
     mockFindInstagramIntegration.mockResolvedValue({
       id: "ig-1",
+      inboxId: "inbox-1",
       type: "facebook",
       igId: "ig-biz-9",
       pageId: "old-page",
+      persistentMenus: [],
     })
     mockGetInstagramFacebookUser.mockResolvedValue({
       id: "fb-user-1",
@@ -532,6 +606,7 @@ describe("reconnectInstagramFacebookHandler", () => {
       credentialConfig,
       workspaceId: "ws-1",
       integrationId: "ig-1",
+      userId: "user-1",
       userToken: "fb-user-token",
     })
 
@@ -565,6 +640,7 @@ describe("reconnectInstagramFacebookHandler", () => {
         userAccessToken: "fb-user-token",
         avatar: UPLOADED_AVATAR_PATH,
       },
+      tx: expect.anything(),
     })
     expect(
       mockUpdateInstagramIntegrationAuth.mock.invocationCallOrder[0],
@@ -579,6 +655,7 @@ describe("reconnectInstagramFacebookHandler", () => {
       type: "facebook",
       igId: "ig-biz-9",
       pageId: "old-page",
+      persistentMenus: [],
       userInfo: { avatar: "public/space/ws-1/avatars/old.jpg" },
     })
     mockGetInstagramFacebookUser.mockResolvedValue({
@@ -629,6 +706,17 @@ describe("reconnectInstagramFacebookHandler", () => {
     expect(result).toEqual({ status: "error", reason: "notFound" })
     expect(mockGetUserInstagramAccounts).not.toHaveBeenCalled()
   })
+
+  test("mirrors the Connection row's Inbox back to connected after a successful reconnect", async () => {
+    await executeReconnect()
+
+    expect(mockCommitReconnect).toHaveBeenCalledWith(
+      expect.objectContaining({
+        inboxId: "inbox-1",
+        workspaceId: "ws-1",
+      }),
+    )
+  })
 })
 
 describe("reconnectZaloHandler", () => {
@@ -651,7 +739,11 @@ describe("reconnectZaloHandler", () => {
 
   beforeEach(() => {
     vi.clearAllMocks()
-    mockFindZaloIntegration.mockResolvedValue({ id: "iz-1", oaId: "oa-1" })
+    mockFindZaloIntegration.mockResolvedValue({
+      id: "iz-1",
+      inboxId: "inbox-1",
+      oaId: "oa-1",
+    })
     mockZaloHandleRequest.mockResolvedValue(freshAuthValue)
   })
 
@@ -660,6 +752,7 @@ describe("reconnectZaloHandler", () => {
       zaloSettings,
       workspaceId: "ws-1",
       integrationId: "iz-1",
+      userId: "user-1",
       req: new Request(
         "https://broker.example.com/integrations/zalo/callback?code=code-1",
       ),
@@ -678,10 +771,23 @@ describe("reconnectZaloHandler", () => {
         }),
       }),
     )
-    expect(mockUpdateZaloIntegrationAuth).toHaveBeenCalledWith(
-      "iz-1",
-      freshAuthValue,
-      "OA One",
+    expect(mockUpdateZaloIntegrationAuth).toHaveBeenCalledWith({
+      id: "iz-1",
+      workspaceId: "ws-1",
+      auth: freshAuthValue,
+      name: "OA One",
+      tx: expect.anything(),
+    })
+  })
+
+  test("mirrors the Connection row's Inbox back to connected after a successful reconnect", async () => {
+    await executeReconnect()
+
+    expect(mockCommitReconnect).toHaveBeenCalledWith(
+      expect.objectContaining({
+        inboxId: "inbox-1",
+        workspaceId: "ws-1",
+      }),
     )
   })
 

@@ -1,0 +1,47 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "5a13a7f8-ce93-4c29-bd95-9631f89abac2",
+  "prevIds": [
+    "b3f009a7-8078-4c3f-a9a3-f5e47492d985"
+  ],
+  "footprints": [
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "ErrorLog",
+        "stackTrace"
+      ],
+      "writes": [
+        "s|col|public.ErrorLog.stackTrace",
+        "n|col|public.ErrorLog.stackTrace",
+        "e|col|public.ErrorLog.stackTrace"
+      ],
+      "reads": [
+        "n|tbl|public.ErrorLog",
+        "n|sch|public"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "ErrorLog",
+        "name": "stackTrace",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    }
+  ]
+}

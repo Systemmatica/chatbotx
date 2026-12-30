@@ -1,0 +1,552 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "d086da49-090d-48b5-b61d-4e3c63ab0d70",
+  "prevIds": [
+    "20b14807-5c10-4aae-a20e-025c4c6ca9b5"
+  ],
+  "footprints": [
+    {
+      "statementType": "drop_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "DecisionProfile"
+      ],
+      "writes": [
+        "s|fk|public.DecisionProfile.DecisionProfile_connectionId_DecisionConnection_id_fkey",
+        "n|fk|public.DecisionProfile.DecisionProfile_connectionId_DecisionConnection_id_fkey",
+        "e|fk|public.DecisionProfile.DecisionProfile_connectionId_DecisionConnection_id_fkey",
+        "n|con|public.DecisionProfile.DecisionProfile_connectionId_DecisionConnection_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.DecisionProfile",
+        "n|sch|public",
+        "e|col|public.DecisionProfile.connectionId"
+      ]
+    },
+    {
+      "statementType": "drop_table",
+      "statementTarget": [
+        "table",
+        "public",
+        "DecisionConnection"
+      ],
+      "writes": [
+        "s|tbl|public.DecisionConnection",
+        "n|tbl|public.DecisionConnection",
+        "e|tbl|public.DecisionConnection",
+        "n|rel|public.DecisionConnection",
+        "n|type|public.DecisionConnection"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "drop_table",
+      "statementTarget": [
+        "table",
+        "public",
+        "DecisionProfile"
+      ],
+      "writes": [
+        "s|tbl|public.DecisionProfile",
+        "n|tbl|public.DecisionProfile",
+        "e|tbl|public.DecisionProfile",
+        "n|rel|public.DecisionProfile",
+        "n|type|public.DecisionProfile"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "Reflink",
+        "widgetAuthorizedDomains"
+      ],
+      "writes": [
+        "s|col|public.Reflink.widgetAuthorizedDomains",
+        "n|col|public.Reflink.widgetAuthorizedDomains",
+        "e|col|public.Reflink.widgetAuthorizedDomains"
+      ],
+      "reads": [
+        "n|tbl|public.Reflink",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "Reflink",
+        "widgetHiddenInboxIds"
+      ],
+      "writes": [
+        "s|col|public.Reflink.widgetHiddenInboxIds",
+        "n|col|public.Reflink.widgetHiddenInboxIds",
+        "e|col|public.Reflink.widgetHiddenInboxIds"
+      ],
+      "reads": [
+        "n|tbl|public.Reflink",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "Reflink",
+        "widgetLogoFileId"
+      ],
+      "writes": [
+        "s|col|public.Reflink.widgetLogoFileId",
+        "n|col|public.Reflink.widgetLogoFileId",
+        "e|col|public.Reflink.widgetLogoFileId"
+      ],
+      "reads": [
+        "n|tbl|public.Reflink",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "Reflink",
+        "widgetBrandName"
+      ],
+      "writes": [
+        "s|col|public.Reflink.widgetBrandName",
+        "n|col|public.Reflink.widgetBrandName",
+        "e|col|public.Reflink.widgetBrandName"
+      ],
+      "reads": [
+        "n|tbl|public.Reflink",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "Reflink",
+        "widgetBrandUrl"
+      ],
+      "writes": [
+        "s|col|public.Reflink.widgetBrandUrl",
+        "n|col|public.Reflink.widgetBrandUrl",
+        "e|col|public.Reflink.widgetBrandUrl"
+      ],
+      "reads": [
+        "n|tbl|public.Reflink",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "IntegrationOpenai",
+        "IntegrationOpenAI_workspaceId_key"
+      ],
+      "writes": [
+        "s|idx|public.IntegrationOpenAI_workspaceId_key",
+        "n|idx|public.IntegrationOpenAI_workspaceId_key",
+        "e|idx|public.IntegrationOpenAI_workspaceId_key",
+        "n|rel|public.IntegrationOpenAI_workspaceId_key"
+      ],
+      "reads": [
+        "n|tbl|public.IntegrationOpenai",
+        "n|sch|public",
+        "n|col|public.IntegrationOpenai.workspaceId"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "Reflink"
+      ],
+      "writes": [
+        "s|fk|public.Reflink.Reflink_widgetLogoFileId_MediaLibraryFile_id_fkey",
+        "n|fk|public.Reflink.Reflink_widgetLogoFileId_MediaLibraryFile_id_fkey",
+        "e|fk|public.Reflink.Reflink_widgetLogoFileId_MediaLibraryFile_id_fkey",
+        "n|con|public.Reflink.Reflink_widgetLogoFileId_MediaLibraryFile_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.Reflink",
+        "n|sch|public",
+        "n|tbl|public.MediaLibraryFile",
+        "n|sch|public",
+        "n|col|public.Reflink.widgetLogoFileId",
+        "n|col|public.MediaLibraryFile.id",
+        "e|uniqueness|public.MediaLibraryFile.id"
+      ]
+    },
+    {
+      "statementType": "drop_enum",
+      "statementTarget": [
+        "enum",
+        "public",
+        "DecisionConnectionStatus"
+      ],
+      "writes": [
+        "s|enum|public.DecisionConnectionStatus",
+        "n|enum|public.DecisionConnectionStatus",
+        "e|enum|public.DecisionConnectionStatus",
+        "n|type|public.DecisionConnectionStatus"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "drop_enum",
+      "statementTarget": [
+        "enum",
+        "public",
+        "DecisionConnectionTestStatus"
+      ],
+      "writes": [
+        "s|enum|public.DecisionConnectionTestStatus",
+        "n|enum|public.DecisionConnectionTestStatus",
+        "e|enum|public.DecisionConnectionTestStatus",
+        "n|type|public.DecisionConnectionTestStatus"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "drop_enum",
+      "statementTarget": [
+        "enum",
+        "public",
+        "DecisionProviderKind"
+      ],
+      "writes": [
+        "s|enum|public.DecisionProviderKind",
+        "n|enum|public.DecisionProviderKind",
+        "e|enum|public.DecisionProviderKind",
+        "n|type|public.DecisionProviderKind"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "drop_enum",
+      "statementTarget": [
+        "enum",
+        "public",
+        "DecisionProfileStatus"
+      ],
+      "writes": [
+        "s|enum|public.DecisionProfileStatus",
+        "n|enum|public.DecisionProfileStatus",
+        "e|enum|public.DecisionProfileStatus",
+        "n|type|public.DecisionProfileStatus"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "Reflink",
+        "name": "widgetAuthorizedDomains",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 1,
+        "default": "ARRAY[]",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "Reflink",
+        "name": "widgetHiddenInboxIds",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 1,
+        "default": "ARRAY[]",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "Reflink",
+        "name": "widgetLogoFileId",
+        "type": "bigint",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "Reflink",
+        "name": "widgetBrandName",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "Reflink",
+        "name": "widgetBrandUrl",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "IntegrationOpenai",
+        "name": "IntegrationOpenAI_workspaceId_key",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "workspaceId",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": true,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "Reflink",
+        "name": "Reflink_widgetLogoFileId_MediaLibraryFile_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "widgetLogoFileId"
+        ],
+        "schemaTo": "public",
+        "tableTo": "MediaLibraryFile",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "CASCADE",
+        "onDelete": "SET NULL",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "drop",
+      "key": "tables\u0000[\"public\",\"DecisionConnection\"]"
+    },
+    {
+      "op": "drop",
+      "key": "tables\u0000[\"public\",\"DecisionProfile\"]"
+    },
+    {
+      "op": "drop",
+      "key": "enums\u0000[\"public\",\"DecisionConnectionStatus\"]"
+    },
+    {
+      "op": "drop",
+      "key": "enums\u0000[\"public\",\"DecisionConnectionTestStatus\"]"
+    },
+    {
+      "op": "drop",
+      "key": "enums\u0000[\"public\",\"DecisionProviderKind\"]"
+    },
+    {
+      "op": "drop",
+      "key": "enums\u0000[\"public\",\"DecisionProfileStatus\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"DecisionConnection\",\"id\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"DecisionConnection\",\"createdAt\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"DecisionConnection\",\"updatedAt\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"DecisionConnection\",\"workspaceId\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"DecisionConnection\",\"name\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"DecisionConnection\",\"providerKind\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"DecisionConnection\",\"endpoint\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"DecisionConnection\",\"credential\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"DecisionConnection\",\"modelCatalog\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"DecisionConnection\",\"defaultModel\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"DecisionConnection\",\"status\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"DecisionConnection\",\"lastTestStatus\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"DecisionConnection\",\"lastTestedAt\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"DecisionProfile\",\"id\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"DecisionProfile\",\"createdAt\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"DecisionProfile\",\"updatedAt\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"DecisionProfile\",\"workspaceId\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"DecisionProfile\",\"name\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"DecisionProfile\",\"description\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"DecisionProfile\",\"status\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"DecisionProfile\",\"connectionId\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"DecisionProfile\",\"model\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"DecisionProfile\",\"contract\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"DecisionProfile\",\"thresholdConfig\"]"
+    },
+    {
+      "op": "drop",
+      "key": "indexes\u0000[\"public\",\"DecisionConnection_workspaceId_idx\"]"
+    },
+    {
+      "op": "drop",
+      "key": "indexes\u0000[\"public\",\"DecisionConnection_workspaceId_name_key\"]"
+    },
+    {
+      "op": "drop",
+      "key": "indexes\u0000[\"public\",\"DecisionProfile_workspaceId_idx\"]"
+    },
+    {
+      "op": "drop",
+      "key": "indexes\u0000[\"public\",\"DecisionProfile_connectionId_idx\"]"
+    },
+    {
+      "op": "drop",
+      "key": "indexes\u0000[\"public\",\"DecisionProfile_workspaceId_name_key\"]"
+    },
+    {
+      "op": "drop",
+      "key": "fks\u0000[\"public\",\"DecisionConnection\",\"DecisionConnection_workspaceId_Workspace_id_fkey\"]"
+    },
+    {
+      "op": "drop",
+      "key": "fks\u0000[\"public\",\"DecisionProfile\",\"DecisionProfile_workspaceId_Workspace_id_fkey\"]"
+    },
+    {
+      "op": "drop",
+      "key": "fks\u0000[\"public\",\"DecisionProfile\",\"DecisionProfile_connectionId_DecisionConnection_id_fkey\"]"
+    },
+    {
+      "op": "drop",
+      "key": "pks\u0000[\"public\",\"DecisionConnection\",\"DecisionConnection_pkey\"]"
+    },
+    {
+      "op": "drop",
+      "key": "pks\u0000[\"public\",\"DecisionProfile\",\"DecisionProfile_pkey\"]"
+    }
+  ]
+}

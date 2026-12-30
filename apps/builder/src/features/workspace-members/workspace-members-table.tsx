@@ -1,5 +1,7 @@
 "use client"
 
+import { hasWorkspacePermission } from "@chatbotx.io/business/workspace-member/permissions"
+import type { WorkspaceMemberPermissions } from "@chatbotx.io/database/partials"
 import { DataTable } from "@chatbotx.io/ui/components/data-table/data-table"
 import { DataTableColumnHeader } from "@chatbotx.io/ui/components/data-table/data-table-column-header"
 import { DataTableToolbar } from "@chatbotx.io/ui/components/data-table/data-table-toolbar"
@@ -75,6 +77,15 @@ function MemberNameCell({
   )
 }
 
+type MemberRow = ListWorkspaceMembersResponse["data"][number]
+
+const SECTION_PERMISSION_KEYS = [
+  "triggers",
+  "webhooks",
+  "conversions",
+  "ads",
+] as const satisfies readonly (keyof WorkspaceMemberPermissions)[]
+
 const renderPermissionCell = (enabled: boolean) =>
   enabled ? (
     <CheckCircle2Icon className="size-5 text-primary" />
@@ -125,9 +136,7 @@ export function WorkspaceMembersTable({
     ListWorkspaceMembersResponse["data"][number]
   > | null>(null)
 
-  const columns = useMemo<
-    ColumnDef<ListWorkspaceMembersResponse["data"][number]>[]
-  >(
+  const columns = useMemo<ColumnDef<MemberRow>[]>(
     () => [
       {
         id: "name",
@@ -227,6 +236,23 @@ export function WorkspaceMembersTable({
           renderPermissionCell(row.original.permissions.ecommerce),
         enableHiding: false,
       },
+      ...SECTION_PERMISSION_KEYS.map(
+        (key): ColumnDef<MemberRow> => ({
+          id: key,
+          header: ({ column }) => (
+            <DataTableColumnHeader
+              column={column}
+              title={t(`fields.permissions.${key}`)}
+            />
+          ),
+          cell: ({ row }) =>
+            // Not the raw key: a super admin's older row never stored it.
+            renderPermissionCell(
+              hasWorkspacePermission(row.original.permissions, key),
+            ),
+          enableHiding: false,
+        }),
+      ),
       {
         id: "actions",
         cell: ({ row }) => (
@@ -275,7 +301,7 @@ export function WorkspaceMembersTable({
 
   return (
     <>
-      <DataTable scrollable table={table}>
+      <DataTable table={table}>
         <DataTableToolbar table={table}>
           <InviteWorkspaceMemberDialog atLimit={teamMembersAtLimit} />
         </DataTableToolbar>

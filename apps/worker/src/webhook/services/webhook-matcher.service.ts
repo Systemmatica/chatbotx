@@ -1,8 +1,8 @@
-import { workspaceService } from "@chatbotx.io/business"
-import { db } from "@chatbotx.io/database/client"
+import { webhookService, workspaceService } from "@chatbotx.io/business"
 import type { TriggerEventType } from "@chatbotx.io/database/partials"
 import type { WorkspaceModel } from "@chatbotx.io/database/types"
 import {
+  conditionListensToSource,
   isMatchableEventType,
   matchableConditionTypesFor,
   SCANNER_VERIFIED_EVENT_TYPES,
@@ -54,14 +54,8 @@ export class WebhookMatcherService {
 
     const sourceId = metadata.sourceId as string | undefined
 
-    const webhooks = await db.query.webhookModel.findMany({
-      where: {
-        workspaceId,
-        active: true,
-      },
-      with: {
-        conditions: true,
-      },
+    const webhooks = await webhookService.listActiveWithConditions({
+      workspaceId,
     })
 
     // Filter webhooks that have matching conditions
@@ -69,7 +63,11 @@ export class WebhookMatcherService {
       webhook.conditions.some(
         (c) =>
           hasConditionType(conditionTypes, c.type) &&
-          (sourceId ? c.sourceId === sourceId : true),
+          conditionListensToSource({
+            eventType,
+            conditionSourceId: c.sourceId,
+            eventSourceId: sourceId,
+          }),
       ),
     )
 
@@ -173,6 +171,14 @@ export class WebhookMatcherService {
         ) {
           return true
         }
+        continue
+      }
+
+      // A webhook fires when ANY of its conditions matches, so a condition for a
+      // different event cannot count: the evaluator answers `true` for a simple
+      // condition whatever the event, which would let it override the product a
+      // sibling condition for THIS event is pinned to.
+      if (condition.type !== eventData.eventType) {
         continue
       }
 

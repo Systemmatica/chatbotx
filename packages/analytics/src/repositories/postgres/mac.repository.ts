@@ -1,6 +1,5 @@
 import {
   and,
-  count,
   countDistinct,
   type DatabaseClient,
   db,
@@ -17,11 +16,16 @@ import {
   contactActiveHourlyModel,
   contactActiveMonthlyModel,
   contactInboxModel,
+  inboxModel,
   workspaceMacModel,
   workspaceModel,
 } from "@chatbotx.io/database/schema"
+import { createId } from "@chatbotx.io/utils"
 import { logger } from "../../lib/logger"
-import { anchoredPeriod } from "../../lib/mac-period"
+import {
+  type AnalyticsFilter,
+  normalizeAnalyticsFilters,
+} from "../../schemas/common"
 
 export type WorkspaceCounterRow = {
   workspaceMacId: string
@@ -73,6 +77,21 @@ export function workspaceMacKey(
   return `${workspaceId}|${periodStart.toISOString()}|${periodEnd.toISOString()}`
 }
 
+/**
+ * The order every writer takes `WorkspaceMac` row locks in. A claim and an
+ * event batch both touch an owner row and a pool row; taking them in different
+ * orders deadlocks.
+ */
+function byLockOrder(
+  a: { workspaceId: string; periodStart: Date },
+  b: { workspaceId: string; periodStart: Date },
+): number {
+  return (
+    a.workspaceId.localeCompare(b.workspaceId) ||
+    a.periodStart.getTime() - b.periodStart.getTime()
+  )
+}
+
 function toIso(value: unknown): string | undefined {
   return value
     ? new Date(value as string | number | Date).toISOString()
@@ -86,36 +105,68 @@ export class MacRepository {
   ): Promise<Map<string, string>> {
     const result = new Map<string, string>()
 
-    for (const entry of entries) {
+    for (const entry of entries.toSorted(byLockOrder)) {
+      // One row per workspace and month: a month whose end differs (a period
+      // ending on day 29-31, a pool row) reuses the row with the same start.
+      const [existing] = await client
+        .select({ periodEnd: workspaceMacModel.periodEnd })
+        .from(workspaceMacModel)
+        .where(
+          and(
+            eq(workspaceMacModel.workspaceId, entry.workspaceId),
+            eq(workspaceMacModel.periodStart, entry.periodStart),
+          ),
+        )
+        .orderBy(desc(workspaceMacModel.periodEnd))
+        .limit(1)
+      const periodEnd = existing?.periodEnd ?? entry.periodEnd
+
       const [row] = await client
         .insert(workspaceMacModel)
-        .values({
-          workspaceId: entry.workspaceId,
-          periodStart: entry.periodStart,
-          periodEnd: entry.periodEnd,
-        })
+        .select(
+          client
+            .select({
+              id: sql<string>`${createId()}::bigint`.as("id"),
+              createdAt: sql<Date>`now()`.as("createdAt"),
+              updatedAt: sql<Date>`now()`.as("updatedAt"),
+              workspaceId: workspaceModel.id,
+              ownerId: workspaceModel.ownerId,
+              tenantId: workspaceModel.tenantId,
+              periodStart:
+                sql<Date>`${entry.periodStart.toISOString()}::timestamptz`.as(
+                  "periodStart",
+                ),
+              periodEnd: sql<Date>`${periodEnd.toISOString()}::timestamptz`.as(
+                "periodEnd",
+              ),
+              macCount: sql<number>`0`.as("macCount"),
+            })
+            .from(workspaceModel)
+            .where(eq(workspaceModel.id, entry.workspaceId)),
+        )
         .onConflictDoUpdate({
           target: [
             workspaceMacModel.workspaceId,
             workspaceMacModel.periodStart,
             workspaceMacModel.periodEnd,
           ],
-          set: { updatedAt: sql`now()` },
+          set: {
+            // A pool row that becomes an owner row, or a longer period.
+            periodEnd: sql`GREATEST(${workspaceMacModel.periodEnd}, ${entry.periodEnd.toISOString()}::timestamptz)`,
+            ownerId: sql`COALESCE(${workspaceMacModel.ownerId}, EXCLUDED."ownerId")`,
+            tenantId: sql`COALESCE(${workspaceMacModel.tenantId}, EXCLUDED."tenantId")`,
+            updatedAt: sql`now()`,
+          },
         })
         .returning({
           id: workspaceMacModel.id,
           workspaceId: workspaceMacModel.workspaceId,
-          periodStart: workspaceMacModel.periodStart,
-          periodEnd: workspaceMacModel.periodEnd,
         })
 
       if (row?.id) {
+        // Keyed by what was asked for, which is what callers look up.
         result.set(
-          workspaceMacKey(
-            row.workspaceId,
-            new Date(row.periodStart),
-            new Date(row.periodEnd),
-          ),
+          workspaceMacKey(row.workspaceId, entry.periodStart, entry.periodEnd),
           row.id,
         )
       }
@@ -131,10 +182,11 @@ export class MacRepository {
       return []
     }
 
+    const ordered = rows.toSorted(byLockOrder)
     const insertedRows = await client
       .insert(contactActiveMonthlyModel)
       .values(
-        rows.map((row) => ({
+        ordered.map((row) => ({
           workspaceId: row.workspaceId,
           contactId: row.contactId,
           contactInboxId: row.contactInboxId,
@@ -154,10 +206,13 @@ export class MacRepository {
       )
     }
 
+    // Returned in lock order: the counters are updated in this order.
+    const position = (workspaceMacId: string): number =>
+      ordered.findIndex((row) => row.workspaceMacId === workspaceMacId)
     return Array.from(countByWorkspaceMacId, ([workspaceMacId, count]) => ({
       workspaceMacId,
       count,
-    }))
+    })).sort((a, b) => position(a.workspaceMacId) - position(b.workspaceMacId))
   }
 
   async upsertHourlyPresence(
@@ -289,55 +344,11 @@ export class MacRepository {
     return new Map(rows.map((row) => [row.workspaceId, Number(row.macCount)]))
   }
 
-  /**
-   * The owner's monthly-active-contacts count, read from the durable
-   * `ContactActiveMonthly` ledger across every workspace they own. This is the
-   * authoritative source for `UserQuota.macUsed`: every MAC increment (webchat,
-   * worker, import, message tracking) writes a presence row in the same
-   * transaction as the live-counter bump, so the ledger never under-counts.
-   *
-   *  - `cumulative: false` (resetting plans) counts only the period containing
-   *    now, anchored to `billingPeriodStart` — the standard "this month" MAC.
-   *  - `cumulative: true` (lifetime plans, which never reset) counts every
-   *    period, matching the live counter that lifetime plans accumulate.
-   *
-   * Returns 0 when there is no billing anchor (period-less owners are not
-   * MAC-tracked).
-   */
-  async countActiveContactsForOwner(
-    input: {
-      ownerId: string
-      billingPeriodStart: Date | null
-      cumulative: boolean
-    },
-    client: DatabaseClient = db,
-  ): Promise<number> {
-    const conditions = [eq(workspaceModel.ownerId, input.ownerId)]
-
-    if (!input.cumulative) {
-      if (!input.billingPeriodStart) {
-        return 0
-      }
-      const { start } = anchoredPeriod(new Date(), input.billingPeriodStart)
-      conditions.push(eq(contactActiveMonthlyModel.periodStart, start))
-    }
-
-    const [row] = await client
-      .select({ value: count() })
-      .from(contactActiveMonthlyModel)
-      .innerJoin(
-        workspaceModel,
-        eq(contactActiveMonthlyModel.workspaceId, workspaceModel.id),
-      )
-      .where(and(...conditions))
-
-    return row ? Number(row.value) : 0
-  }
-
   async countActiveContactsByWorkspace(
-    input: { workspaceId: string; from: Date; to: Date },
+    input: { workspaceId: string; from: Date; to: Date } & AnalyticsFilter,
     client: DatabaseClient = db,
   ): Promise<number> {
+    const { channels, inboxIds } = normalizeAnalyticsFilters(input)
     const [row] = await client
       .select({ value: countDistinct(contactActiveHourlyModel.contactId) })
       .from(contactActiveHourlyModel)
@@ -346,40 +357,29 @@ export class MacRepository {
           eq(contactActiveHourlyModel.workspaceId, input.workspaceId),
           gte(contactActiveHourlyModel.hourBucket, input.from),
           lte(contactActiveHourlyModel.hourBucket, input.to),
+          inboxIds.length > 0
+            ? inArray(contactActiveHourlyModel.inboxId, inboxIds)
+            : undefined,
+          // A subquery (not a join) so unfiltered reads keep counting rows of
+          // deleted inboxes; the channel is only resolved when filtered on.
+          channels.length > 0
+            ? inArray(
+                contactActiveHourlyModel.inboxId,
+                client
+                  .select({ id: inboxModel.id })
+                  .from(inboxModel)
+                  .where(
+                    and(
+                      eq(inboxModel.workspaceId, input.workspaceId),
+                      inArray(inboxModel.channel, channels),
+                    ),
+                  ),
+              )
+            : undefined,
         ),
       )
 
     return row ? Number(row.value) : 0
-  }
-
-  async reconcilePeriod(
-    input: { workspaceId: string; periodStart: string },
-    client: DatabaseClient = db,
-  ): Promise<void> {
-    const periodStart = new Date(input.periodStart)
-
-    const activeContactCount = client
-      .select({ count: sql<number>`count(*)::int` })
-      .from(contactActiveMonthlyModel)
-      .where(
-        and(
-          eq(contactActiveMonthlyModel.workspaceId, input.workspaceId),
-          eq(contactActiveMonthlyModel.periodStart, periodStart),
-        ),
-      )
-
-    await client
-      .update(workspaceMacModel)
-      .set({
-        macCount: sql<number>`(${activeContactCount})`,
-        updatedAt: sql`now()`,
-      })
-      .where(
-        and(
-          eq(workspaceMacModel.workspaceId, input.workspaceId),
-          eq(workspaceMacModel.periodStart, periodStart),
-        ),
-      )
   }
 
   /**

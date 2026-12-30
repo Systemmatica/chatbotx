@@ -1,4 +1,6 @@
 import { beforeEach, describe, expect, test, vi } from "vitest"
+import { couponService } from "../src/coupon/service"
+import { assertResourceEditable } from "../src/template/installed-resource.service"
 
 const mocks = vi.hoisted(() => ({
   transaction: vi.fn(),
@@ -16,10 +18,34 @@ const mocks = vi.hoisted(() => ({
   createTopic: vi.fn(),
   updateTopic: vi.fn(),
   getExportFile: vi.fn(),
+  getImportFile: vi.fn(),
+  markImportFileUploaded: vi.fn(),
+  createImport: vi.fn(),
+  headObject: vi.fn(),
   isUniqueViolationError: vi.fn(),
+  listIssuedCouponsForContact: vi.fn(),
+  contactFindByIdOrFail: vi.fn(),
   selectWorkspace: vi.fn(),
 }))
+vi.mock("../src/template/installed-resource.service", async () => ({
+  ...(await import("./helpers/template-guard-mocks")).templateGuardMocks({
+    assertDeletable: vi.fn(),
+    assertResourceEditable: vi.fn(),
+  }),
 
+  changedKeysOf: () => [],
+}))
+const lockedTx = { marker: "locked-tx" }
+const mockLockOptions = vi.hoisted(() => vi.fn())
+vi.mock("../src/template/template-resource-locks", () => ({
+  withTemplateLockedTransaction: (
+    run: (tx: unknown) => unknown,
+    options?: unknown,
+  ) => {
+    mockLockOptions(options)
+    return run(lockedTx)
+  },
+}))
 vi.mock("@chatbotx.io/database/client", () => ({
   db: {
     transaction: mocks.transaction,
@@ -58,9 +84,14 @@ vi.mock("@chatbotx.io/database/repositories", () => ({
     isTopicIssueable: (...args: unknown[]) => mocks.isTopicIssueable(...args),
     findTopic: (...args: unknown[]) => mocks.findTopic(...args),
     findTopicByName: (...args: unknown[]) => mocks.findTopicByName(...args),
-    createTopic: (...args: unknown[]) => mocks.createTopic(...args),
     updateTopic: (...args: unknown[]) => mocks.updateTopic(...args),
     getExportFile: (...args: unknown[]) => mocks.getExportFile(...args),
+    getImportFile: (...args: unknown[]) => mocks.getImportFile(...args),
+    markImportFileUploaded: (...args: unknown[]) =>
+      mocks.markImportFileUploaded(...args),
+    createImport: (...args: unknown[]) => mocks.createImport(...args),
+    listIssuedCouponsForContact: (...args: unknown[]) =>
+      mocks.listIssuedCouponsForContact(...args),
   },
 }))
 
@@ -72,7 +103,16 @@ vi.mock("@chatbotx.io/redis", () => ({
   invalidateCacheByTags: vi.fn(),
 }))
 
-const { couponService } = await import("../src/coupon/service")
+vi.mock("@chatbotx.io/filesystem", () => ({
+  uploader: { headObject: (...args: unknown[]) => mocks.headObject(...args) },
+}))
+
+vi.mock("../src/contact/service", () => ({
+  contactService: {
+    findByIdOrFail: (...args: unknown[]) =>
+      mocks.contactFindByIdOrFail(...args),
+  },
+}))
 
 describe("couponService.importBatch", () => {
   beforeEach(() => {
@@ -110,6 +150,55 @@ describe("couponService.importBatch", () => {
       { workspaceId: "workspace-1", topicId: "topic-2", codes: ["NEW"] },
       "tx",
     )
+  })
+})
+
+describe("couponService.startImport", () => {
+  const input = {
+    workspaceId: "workspace-1",
+    userId: "owner-1",
+    fileId: "file-1",
+    topicId: "topic-1",
+  }
+
+  beforeEach(() => {
+    vi.clearAllMocks()
+    mocks.transaction.mockImplementation(
+      async (fn: (tx: unknown) => unknown) => await fn("tx"),
+    )
+    mocks.getImportFile.mockResolvedValue({
+      id: "file-1",
+      path: "workspaces/workspace-1/imports/coupons/import-1.csv",
+      fileName: "coupons.csv",
+      mimeType: "text/csv",
+    })
+    mocks.findTopic.mockResolvedValue({ id: "topic-1", status: "active" })
+    mocks.headObject.mockResolvedValue({ ContentLength: 1024 })
+    mocks.createImport.mockResolvedValue({ id: "import-1" })
+  })
+
+  test("verifies the uploaded object size before creating an import", async () => {
+    await expect(couponService.startImport(input)).resolves.toEqual({
+      id: "import-1",
+    })
+
+    expect(mocks.headObject).toHaveBeenCalledWith(
+      "workspaces/workspace-1/imports/coupons/import-1.csv",
+    )
+    expect(mocks.markImportFileUploaded).toHaveBeenCalledWith(
+      { workspaceId: "workspace-1", fileId: "file-1" },
+      "tx",
+    )
+  })
+
+  test("rejects an object exceeding the coupon import size limit", async () => {
+    mocks.headObject.mockResolvedValue({ ContentLength: 10 * 1024 * 1024 + 1 })
+
+    await expect(couponService.startImport(input)).rejects.toMatchObject({
+      code: "couponImportFileTooLarge",
+    })
+
+    expect(mocks.createImport).not.toHaveBeenCalled()
   })
 })
 
@@ -335,7 +424,121 @@ describe("couponService topic validation", () => {
         description: undefined,
         expiresAt: expect.any(Date),
       }),
+      lockedTx,
     )
+  })
+
+  test("updateTopic asks the template lock guard for the keys that really changed", async () => {
+    mocks.findTopic.mockResolvedValue({
+      id: "topic-1",
+      hasEverHadCoupon: false,
+      name: "Old name",
+      description: null,
+    })
+    mocks.updateTopic.mockResolvedValue({ id: "topic-1" })
+
+    await couponService.updateTopic({
+      workspaceId: "workspace-1",
+      topicId: "topic-1",
+      name: "New name",
+    })
+
+    expect(assertResourceEditable).toHaveBeenCalledWith(
+      expect.objectContaining({
+        resourceKind: "couponTopic",
+        resourceIds: ["topic-1"],
+        tx: lockedTx,
+      }),
+    )
+    expect(
+      vi.mocked(assertResourceEditable).mock.invocationCallOrder[0],
+    ).toBeLessThan(mocks.updateTopic.mock.invocationCallOrder[0] as number)
+  })
+
+  test("updateTopic locks the topic, then reads the stored row on the locked transaction", async () => {
+    mocks.findTopic.mockResolvedValue({
+      id: "topic-1",
+      hasEverHadCoupon: false,
+      name: "Old name",
+      description: null,
+    })
+    mocks.updateTopic.mockResolvedValue({ id: "topic-1" })
+    mocks.findTopic.mockClear()
+    mockLockOptions.mockClear()
+
+    await couponService.updateTopic({
+      workspaceId: "workspace-1",
+      topicId: "topic-1",
+      name: "New name",
+    })
+
+    expect(mockLockOptions).toHaveBeenCalledWith({
+      workspaceId: expect.any(String),
+      initialKeys: [{ kind: "couponTopic", resourceId: "topic-1" }],
+    })
+    // The second findTopic is the in-transaction read, on the locked client.
+    expect(mocks.findTopic).toHaveBeenLastCalledWith(
+      { workspaceId: "workspace-1", topicId: "topic-1" },
+      lockedTx,
+    )
+    expect(mockLockOptions.mock.invocationCallOrder[0]).toBeLessThan(
+      mocks.findTopic.mock.invocationCallOrder[1] as number,
+    )
+  })
+
+  test("updateTopic blocked by the guard writes nothing", async () => {
+    mocks.findTopic.mockResolvedValue({
+      id: "topic-1",
+      hasEverHadCoupon: false,
+      name: "Old name",
+      description: null,
+    })
+    vi.mocked(assertResourceEditable).mockRejectedValueOnce(new Error("locked"))
+
+    await expect(
+      couponService.updateTopic({
+        workspaceId: "workspace-1",
+        topicId: "topic-1",
+        name: "New name",
+      }),
+    ).rejects.toThrow("locked")
+    expect(mocks.updateTopic).not.toHaveBeenCalled()
+  })
+})
+
+describe("couponService.listIssuedCouponsForContact", () => {
+  const input = { workspaceId: "workspace-1", contactId: "contact-1" }
+
+  beforeEach(() => {
+    vi.clearAllMocks()
+  })
+
+  test("checks restricted contact access before reading issued coupons", async () => {
+    const denied = new Error("Contact not found")
+    mocks.contactFindByIdOrFail.mockRejectedValue(denied)
+
+    await expect(
+      couponService.listIssuedCouponsForContact({
+        ...input,
+        accessScope: { restrictToAssignedUserId: "user-1" },
+      }),
+    ).rejects.toThrow(denied)
+
+    expect(mocks.contactFindByIdOrFail).toHaveBeenCalledWith({
+      workspaceId: input.workspaceId,
+      id: input.contactId,
+      accessScope: { restrictToAssignedUserId: "user-1" },
+    })
+    expect(mocks.listIssuedCouponsForContact).not.toHaveBeenCalled()
+  })
+
+  test("skips the contact lookup for unrestricted requests", async () => {
+    mocks.listIssuedCouponsForContact.mockResolvedValue([])
+
+    await couponService.listIssuedCouponsForContact(input)
+
+    expect(mocks.contactFindByIdOrFail).not.toHaveBeenCalled()
+    expect(mocks.listIssuedCouponsForContact).toHaveBeenCalledWith(input)
   })
 })
 

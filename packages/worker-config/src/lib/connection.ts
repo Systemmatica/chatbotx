@@ -1,8 +1,12 @@
 import { createRedisConnection } from "@chatbotx.io/redis"
 import type { default as IORedis, RedisOptions } from "ioredis"
 import { keys } from "../keys"
+import type { QueueName } from "./types"
 
-let permanentRedis: IORedis | null = null
+const connectionsByGroup: Record<QueueGroup, IORedis | null> = {
+  hot: null,
+  bulk: null,
+}
 const env = keys()
 
 /**
@@ -17,9 +21,73 @@ export function isNoRedisEnv(): boolean {
   )
 }
 
-export function getRedisConnection() {
-  if (permanentRedis) {
-    return permanentRedis
+export type QueueGroup = "hot" | "bulk"
+
+export const queueGroupByName: Record<QueueName, QueueGroup> = {
+  integration: "hot",
+  chat: "hot",
+  aiAgent: "bulk",
+  heavy: "bulk",
+  schedule: "bulk",
+  trigger: "bulk",
+  webhook: "bulk",
+  default: "bulk",
+  // Uses sequenceConnections directly.
+  sequenceScheduler: "hot",
+  // Has no Queue or Worker.
+  broadcast: "hot",
+  quota: "bulk",
+  notification: "hot",
+  callTranscription: "hot",
+  whatsappVoipSignaling: "hot",
+  low: "hot",
+  // Rate-limited background enrichment; must not compete with chat/integration.
+  profileSnapshot: "bulk",
+  // Leaderboard scoring: bursty (livestream comments) but never latency-critical.
+  leaderboard: "bulk",
+  // FB Marketing Messages campaign steps: long-running Meta sends, isolated
+  // from the shared schedule queue so they never hold its slots.
+  marketingMessage: "bulk",
+  // Template install / sync / uninstall: long transactions, bursty on a
+  // widely installed template's save, never latency-critical.
+  template: "bulk",
+  // Broadcast "left a phone/email" attribution: bounded, rate-limited, and the
+  // statistic may be late, so it must never compete with chat/integration.
+  contactInfoCapture: "bulk",
+  // Ad attribution facts (conversation starts, phone numbers): reads message
+  // history, never latency-critical, and a late fact only delays a statistic.
+  adsAttribution: "bulk",
+  // Ad inventory sync: provider reads paced by the cost model, never latency-critical.
+  adsSync: "bulk",
+  // Composed posts published to social networks: one job per destination.
+  postPublish: "bulk",
+  // Channel comment exports: long reads that wait on the channel, never latency-critical.
+  channelPostExport: "bulk",
+  // Temporary-file deliveries: long streamed destination calls, rate limited, never latency-critical.
+  temporaryFileDelivery: "bulk",
+  // Outbound message webhook deliveries: I/O to customer endpoints, bursty
+  // (a broadcast fans out one row per message), so they never queue behind the
+  // receipts of `low`. Its own bulk connection keeps a backlog off the hot one.
+  webhookDelivery: "bulk",
+  // ffmpeg re-encodes of uploaded media: minutes of CPU, never latency-critical.
+  mediaNormalize: "bulk",
+  // AI images, videos and drafts for Posts: model calls and renders that run
+  // for minutes, bursty, never latency-critical.
+  postStudio: "bulk",
+}
+
+function resolveGroupUrl(group: QueueGroup): string {
+  const queueUrl = env.REDIS_QUEUE_URL ?? env.REDIS_URL
+  if (group === "bulk") {
+    return env.REDIS_QUEUE_BULK_URL ?? queueUrl
+  }
+  return queueUrl
+}
+
+export function getRedisConnection(group: QueueGroup) {
+  const existing = connectionsByGroup[group]
+  if (existing) {
+    return existing
   }
 
   const options: RedisOptions = {
@@ -43,10 +111,14 @@ export function getRedisConnection() {
     },
   }
 
-  permanentRedis = createRedisConnection(env.REDIS_URL, options)
+  const connection = createRedisConnection(resolveGroupUrl(group), options)
+  connectionsByGroup[group] = connection
 
-  return permanentRedis
+  return connection
 }
+
+export const getQueueConnection = (name: QueueName) =>
+  getRedisConnection(queueGroupByName[name])
 
 export const defaultJobOptions = {
   attempts: 2,
@@ -67,5 +139,14 @@ export const fakeQueue = {
   add: () => Promise.resolve(""),
   addBulk: () => Promise.resolve(""),
   getJob: () => Promise.resolve(undefined),
+  toKey: (type: string) => type,
+  get client(): Promise<never> {
+    return Promise.reject(new Error("No queue connection in this build"))
+  },
   remove: () => Promise.resolve(0),
+  getWaitingCount: () => Promise.resolve(0),
+  getPrioritizedCount: () => Promise.resolve(0),
+  getDelayedCount: () => Promise.resolve(0),
+  getJobCounts: (..._types: string[]) =>
+    Promise.resolve<Record<string, number>>({}),
 }

@@ -2,6 +2,8 @@
 
 import { describe, expect, test } from "vitest"
 import {
+  hasAdsReadAccess,
+  hasAnyWorkspacePermission,
   hasContactsAccess,
   hasWorkspacePermission,
   PERMISSION_NAV,
@@ -10,12 +12,14 @@ import {
 
 describe("workspace permission routes", () => {
   test("maps guarded workspace routes to their permission flags", () => {
-    expect(PERMISSION_NAV).toEqual({
+    expect(PERMISSION_NAV).toMatchObject({
       dashboard: "analytics",
       processes: "flows",
       flows: "flows",
       contacts: "contacts",
+      pipelines: "contacts",
       broadcasts: "broadcast",
+      posts: "broadcast",
       sequences: "broadcast",
       products: "ecommerce",
     })
@@ -40,6 +44,43 @@ describe("workspace permission routes", () => {
   })
 })
 
+describe("the ads permission", () => {
+  test("the stored key is the value: an absent key is false, whatever analytics holds", () => {
+    expect(hasWorkspacePermission({ analytics: true }, "ads")).toBe(false)
+    expect(hasWorkspacePermission({}, "ads")).toBe(false)
+    expect(hasWorkspacePermission({ analytics: true, ads: true }, "ads")).toBe(
+      true,
+    )
+    expect(hasWorkspacePermission({ analytics: false, ads: true }, "ads")).toBe(
+      true,
+    )
+  })
+
+  test("a super admin holds it without the key", () => {
+    expect(hasWorkspacePermission({ superAdmin: true }, "ads")).toBe(true)
+  })
+
+  test("hasAdsReadAccess passes for ads or analytics and denies the rest", () => {
+    expect(hasAdsReadAccess({ ads: true })).toBe(true)
+    expect(hasAdsReadAccess({ analytics: true })).toBe(true)
+    expect(hasAdsReadAccess({ superAdmin: true })).toBe(true)
+    expect(hasAdsReadAccess({ conversions: true, flows: true })).toBe(false)
+    expect(hasAdsReadAccess({})).toBe(false)
+  })
+
+  test("hasAnyWorkspacePermission passes on any one key and denies none", () => {
+    expect(hasAnyWorkspacePermission({ flows: true }, ["ads", "flows"])).toBe(
+      true,
+    )
+    expect(
+      hasAnyWorkspacePermission({ broadcast: true }, ["ads", "flows"]),
+    ).toBe(false)
+    expect(
+      hasAnyWorkspacePermission({ superAdmin: true }, ["ads", "flows"]),
+    ).toBe(true)
+  })
+})
+
 describe("hasContactsAccess", () => {
   test("grants access with the full contacts flag", () => {
     expect(hasContactsAccess({ contacts: true })).toBe(true)
@@ -59,6 +100,10 @@ describe("hasContactsAccess", () => {
 })
 
 describe("resolveWorkspaceLandingSegment", () => {
+  test("pipelines shares the contacts-access rule with contacts and inbox", () => {
+    expect(PERMISSION_NAV.pipelines).toBe(PERMISSION_NAV.contacts)
+  })
+
   test("lands super admins on the processes", () => {
     expect(resolveWorkspaceLandingSegment({ superAdmin: true })).toBe(
       "processes",
@@ -106,6 +151,45 @@ describe("resolveWorkspaceLandingSegment", () => {
 
   test("lands ecommerce-only members on products", () => {
     expect(resolveWorkspaceLandingSegment({ ecommerce: true })).toBe("products")
+  })
+
+  test("lands triggers-only and webhooks-only members on their section", () => {
+    expect(resolveWorkspaceLandingSegment({ triggers: true })).toBe("triggers")
+    expect(resolveWorkspaceLandingSegment({ webhooks: true })).toBe("webhooks")
+  })
+
+  test("lands a conversions-only member on the Conversions section", () => {
+    expect(resolveWorkspaceLandingSegment({ conversions: true })).toBe(
+      "conversions",
+    )
+  })
+
+  test("prefers the sections ahead of Conversions in nav order, and the dashboard for analytics readers", () => {
+    expect(
+      resolveWorkspaceLandingSegment({ conversions: true, contacts: true }),
+    ).toBe("inbox")
+    expect(
+      resolveWorkspaceLandingSegment({ conversions: true, broadcast: true }),
+    ).toBe("conversions")
+    expect(
+      resolveWorkspaceLandingSegment({ conversions: true, analytics: true }),
+    ).toBe("dashboard")
+  })
+
+  test("lands an ads-only member on /ads, after every other section in nav order", () => {
+    expect(
+      resolveWorkspaceLandingSegment({ analytics: false, ads: true }),
+    ).toBe("ads")
+    expect(
+      resolveWorkspaceLandingSegment({ ads: true, conversions: true }),
+    ).toBe("conversions")
+    expect(
+      resolveWorkspaceLandingSegment({
+        analytics: false,
+        ads: true,
+        broadcast: true,
+      }),
+    ).toBe("broadcasts")
   })
 
   test("returns null when no section is granted", () => {

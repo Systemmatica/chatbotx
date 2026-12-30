@@ -1,5 +1,8 @@
 import { and, type DatabaseClient, db, eq } from "@chatbotx.io/database/client"
+import { deploymentQuotaRepository } from "@chatbotx.io/database/repositories/deployment-quota"
 import {
+  tenantModel,
+  userModel,
   userQuotaModel,
   workspaceMemberModel,
 } from "@chatbotx.io/database/schema"
@@ -9,13 +12,26 @@ import {
   cacheConnections,
   distributedStore,
 } from "@chatbotx.io/redis"
-import { liveKeyFor, USER_QUOTA_LABEL } from "@chatbotx.io/utils"
+import {
+  DEPLOYMENT_QUOTA_ID,
+  DEPLOYMENT_QUOTA_LABEL,
+  DEPLOYMENT_QUOTA_PERIOD_FIELD,
+  LIVE_COUNTER_APPLY_CODES,
+  LIVE_COUNTER_APPLY_LUA,
+  LIVE_COUNTER_OPS,
+  liveKeyFor,
+  USER_QUOTA_LABEL,
+} from "@chatbotx.io/utils"
 import { logger } from "../lib/logger"
 import {
-  anchoredPeriod,
   calcEndOfDayTtl,
+  type LedgerMonths,
+  ledgerMonths,
+  ledgerWindows,
   secondsUntilEndOfHour,
   truncateHourInTimezone,
+  type UsageAccount,
+  utcMonthStart,
   workspaceMacCacheKey,
 } from "../lib/mac-period"
 import {
@@ -54,17 +70,63 @@ const HOURLY_BLOOM_FILTER_CAPACITY = 100_000
 const BLOOM_FILTER_ERROR_RATE = 0.001
 const MAC_LIVE_FIELD = "mac"
 
+/**
+ * Self-hosted enterprise deployments have no per-user billing period: MAC is
+ * metered per UTC calendar month against the `DeploymentQuota` row, whose
+ * limits come from the signed license. Read from env so this package stays free of
+ * the business package's edition helpers.
+ */
+const isEnterpriseEdition = (): boolean =>
+  process.env.NEXT_PUBLIC_EDITION === "enterprise"
+
 type QuotaContext = {
   userId: string
-  periodStart: Date
+  account: UsageAccount
+  /** The reseller's account when the owner is their sub-account. */
+  pool: UsageAccount | null
+  /**
+   * `false` for the placeholder synthesized for an enterprise owner without a
+   * `UserQuota` period: the owner is metered at the deployment level only,
+   * so no per-user live counter is kept for them.
+   */
+  ownerMetered: boolean
+}
+
+type CachedAccount = {
+  periodStart: string | null
+  periodEnd: string | null
+  createdAt: string
+  usageStart: string | null
 }
 
 type QuotaContextCacheValue = {
   userId: string
-  periodStart: string
+  account: CachedAccount
+  pool: CachedAccount | null
 }
 
 type DraftRow = Omit<PreparedRow, "workspaceMacId">
+type DraftEvent = Omit<DraftRow, "periodStart" | "periodEnd"> & {
+  months: LedgerMonths
+}
+
+const toCachedAccount = (account: UsageAccount): CachedAccount => ({
+  periodStart: account.periodStart?.toISOString() ?? null,
+  periodEnd: account.periodEnd?.toISOString() ?? null,
+  createdAt: account.createdAt.toISOString(),
+  usageStart: account.usageStart?.toISOString() ?? null,
+})
+
+const fromCachedAccount = (account: CachedAccount): UsageAccount => ({
+  periodStart: account.periodStart ? new Date(account.periodStart) : null,
+  periodEnd: account.periodEnd ? new Date(account.periodEnd) : null,
+  createdAt: new Date(account.createdAt),
+  usageStart: account.usageStart ? new Date(account.usageStart) : null,
+})
+
+/** A pool row ends where it starts (see `ledgerWindows`). */
+const isOwnerRow = (row: PreparedRow): boolean =>
+  row.periodEnd > row.periodStart
 type ResolvedOutPayload = {
   payload: MacMessageOutPayload
   contactInboxId: string
@@ -72,7 +134,8 @@ type ResolvedOutPayload = {
 }
 
 function quotaContextCacheKey(workspaceId: string): string {
-  return `mac:ctx:ws:${workspaceId}`
+  // v2: entries carry whole usage accounts; older ones must not be read.
+  return `mac:ctx:v2:ws:${workspaceId}`
 }
 
 function formatMinuteBucket(date: Date): string {
@@ -287,8 +350,8 @@ export class MacTrackingService {
       contactId: string
       contactInboxId: string
       inboxId: string
-      /** Owner billing-period anchor (`UserQuota.periodStart`). */
-      periodStart: Date
+      /** The ledger rows to write (see `ledgerMonths`). */
+      months: LedgerMonths
       occurredAt: Date
     },
     tx: DatabaseClient = db,
@@ -297,7 +360,7 @@ export class MacTrackingService {
       {
         workspaceId: input.workspaceId,
         inboxId: input.inboxId,
-        periodStart: input.periodStart,
+        months: input.months,
         occurredAt: input.occurredAt,
         contacts: [
           { contactId: input.contactId, contactInboxId: input.contactInboxId },
@@ -322,8 +385,8 @@ export class MacTrackingService {
     input: {
       workspaceId: string
       inboxId: string
-      /** Owner billing-period anchor (`UserQuota.periodStart`). */
-      periodStart: Date
+      /** The ledger rows to write (see `ledgerMonths`). */
+      months: LedgerMonths
       occurredAt: Date
       contacts: { contactId: string; contactInboxId: string }[]
     },
@@ -333,25 +396,28 @@ export class MacTrackingService {
       return { counted: 0 }
     }
 
-    const { start, end } = anchoredPeriod(input.occurredAt, input.periodStart)
-
+    const windows = ledgerWindows(input.months)
     const macIdByKey = await macRepository.ensureWorkspaceMac(
-      [{ workspaceId: input.workspaceId, periodStart: start, periodEnd: end }],
+      windows.map(({ start, end }) => ({
+        workspaceId: input.workspaceId,
+        periodStart: start,
+        periodEnd: end,
+      })),
       tx,
     )
-    const workspaceMacId = macIdByKey.get(
-      workspaceMacKey(input.workspaceId, start, end),
-    )
-    if (!workspaceMacId) {
-      return { counted: 0 }
-    }
 
     const hourBucket = truncateHourInTimezone(
       input.occurredAt,
       DEFAULT_TIMEZONE,
     )
-    const deltas = await macRepository.upsertMonthlyPresence(
-      input.contacts.map((contact) => ({
+    const rows: PreparedRow[] = windows.flatMap(({ start, end }) => {
+      const workspaceMacId = macIdByKey.get(
+        workspaceMacKey(input.workspaceId, start, end),
+      )
+      if (!workspaceMacId) {
+        return []
+      }
+      return input.contacts.map((contact) => ({
         workspaceId: input.workspaceId,
         contactId: contact.contactId,
         contactInboxId: contact.contactInboxId,
@@ -362,9 +428,13 @@ export class MacTrackingService {
         periodStart: start,
         periodEnd: end,
         workspaceMacId,
-      })),
-      tx,
-    )
+      }))
+    })
+    if (rows.length === 0) {
+      return { counted: 0 }
+    }
+
+    const deltas = await macRepository.upsertMonthlyPresence(rows, tx)
 
     await macRepository.upsertHourlyPresence(
       input.contacts.map((contact) => ({
@@ -385,7 +455,15 @@ export class MacTrackingService {
       deltas.map((delta) => ({ id: delta.workspaceMacId, count: delta.count })),
       tx,
     )
-    return { counted: deltas.reduce((sum, delta) => sum + delta.count, 0) }
+
+    const ownerMacIds = new Set(
+      rows.filter(isOwnerRow).map((row) => row.workspaceMacId),
+    )
+    return {
+      counted: deltas
+        .filter((delta) => ownerMacIds.has(delta.workspaceMacId))
+        .reduce((sum, delta) => sum + delta.count, 0),
+    }
   }
 
   /**
@@ -436,7 +514,7 @@ export class MacTrackingService {
     const contextByWorkspace =
       await this.getQuotaContextByWorkspaceId(workspaceIds)
 
-    const draftByKey = new Map<string, DraftRow>()
+    const draftByKey = new Map<string, DraftEvent>()
     for (const event of deduped) {
       const context = contextByWorkspace.get(event.workspaceId)
       if (!context) {
@@ -447,10 +525,6 @@ export class MacTrackingService {
         continue
       }
 
-      const { start, end } = anchoredPeriod(
-        event.occurredAt,
-        context.periodStart,
-      )
       const hourBucket = truncateHourInTimezone(
         event.occurredAt,
         DEFAULT_TIMEZONE,
@@ -473,12 +547,18 @@ export class MacTrackingService {
         eventType: MAC_EVENT_TYPE_CODE[event.eventType],
         occurredAt: event.occurredAt,
         hourBucket,
-        periodStart: start,
-        periodEnd: end,
+        months: ledgerMonths(event.occurredAt, context.account, context.pool),
       })
     }
 
-    const draftRows = Array.from(draftByKey.values())
+    const draftRows: DraftRow[] = Array.from(draftByKey.values()).flatMap(
+      ({ months, ...draft }) =>
+        ledgerWindows(months).map(({ start, end }) => ({
+          ...draft,
+          periodStart: start,
+          periodEnd: end,
+        })),
+    )
     if (draftRows.length === 0) {
       return new Map()
     }
@@ -543,7 +623,11 @@ export class MacTrackingService {
       if (cachedContext) {
         result.set(workspaceId, {
           userId: cachedContext.userId,
-          periodStart: new Date(cachedContext.periodStart),
+          account: fromCachedAccount(cachedContext.account),
+          pool: cachedContext.pool
+            ? fromCachedAccount(cachedContext.pool)
+            : null,
+          ownerMetered: true,
         })
       } else {
         missing.push(workspaceId)
@@ -561,12 +645,19 @@ export class MacTrackingService {
             workspaceId: workspaceMemberModel.workspaceId,
             userId: workspaceMemberModel.userId,
             periodStart: userQuotaModel.periodStart,
+            periodEnd: userQuotaModel.periodEnd,
+            usageStart: userQuotaModel.monthlyBotMessagesPeriodStart,
+            createdAt: userModel.createdAt,
+            poolOwnerId: tenantModel.ownerId,
+            tenantStatus: tenantModel.status,
           })
           .from(workspaceMemberModel)
-          .innerJoin(
+          .leftJoin(
             userQuotaModel,
             eq(userQuotaModel.userId, workspaceMemberModel.userId),
           )
+          .innerJoin(userModel, eq(userModel.id, workspaceMemberModel.userId))
+          .leftJoin(tenantModel, eq(tenantModel.id, userModel.tenantId))
           .where(
             and(
               eq(workspaceMemberModel.workspaceId, workspaceId),
@@ -583,20 +674,55 @@ export class MacTrackingService {
       value: unknown
       ttlInSeconds: number
     }> = []
+    const enterprise = isEnterpriseEdition()
     for (const row of rows) {
-      if (!row?.periodStart) {
+      if (!row) {
         continue
       }
+      if (!row.periodStart) {
+        if (enterprise) {
+          // Deliberately not cached: the period flips at the month boundary.
+          const monthStart = utcMonthStart(new Date())
+          result.set(row.workspaceId, {
+            userId: row.userId,
+            account: {
+              periodStart: monthStart,
+              periodEnd: null,
+              createdAt: monthStart,
+              usageStart: null,
+            },
+            pool: null,
+            ownerMetered: false,
+          })
+        }
+        continue
+      }
+      // A suspended tenant has no pool; the reseller's own rows are their pool.
+      const isSubAccount =
+        row.tenantStatus === "active" &&
+        row.poolOwnerId !== null &&
+        row.poolOwnerId !== row.userId
       const context: QuotaContext = {
         userId: row.userId,
-        periodStart: row.periodStart,
+        account: {
+          periodStart: row.periodStart,
+          periodEnd: row.periodEnd,
+          createdAt: row.createdAt,
+          usageStart: row.usageStart,
+        },
+        pool:
+          isSubAccount && row.poolOwnerId
+            ? await this.findUsageAccount(row.poolOwnerId)
+            : null,
+        ownerMetered: true,
       }
       result.set(row.workspaceId, context)
       cacheEntries.push({
         key: quotaContextCacheKey(row.workspaceId),
         value: {
           userId: context.userId,
-          periodStart: context.periodStart.toISOString(),
+          account: toCachedAccount(context.account),
+          pool: context.pool ? toCachedAccount(context.pool) : null,
         } satisfies QuotaContextCacheValue,
         ttlInSeconds: calcBloomFilterTtl(new Date()),
       })
@@ -614,6 +740,21 @@ export class MacTrackingService {
     }
 
     return result
+  }
+
+  private async findUsageAccount(userId: string): Promise<UsageAccount | null> {
+    const [row] = await db
+      .select({
+        periodStart: userQuotaModel.periodStart,
+        periodEnd: userQuotaModel.periodEnd,
+        usageStart: userQuotaModel.monthlyBotMessagesPeriodStart,
+        createdAt: userModel.createdAt,
+      })
+      .from(userModel)
+      .leftJoin(userQuotaModel, eq(userQuotaModel.userId, userModel.id))
+      .where(eq(userModel.id, userId))
+      .limit(1)
+    return row ?? null
   }
 
   private async filterDuplicateSources(
@@ -695,8 +836,10 @@ export class MacTrackingService {
     rows: PreparedRow[],
     contextByWorkspace: Map<string, QuotaContext>,
   ): Promise<Map<string, number>> {
+    // Pool rows are left out: the returned totals and live counters count the
+    // owner's rows, and the pool's counter is raised by the quota sync.
     const workspaceIdByMacId = new Map<string, string>()
-    for (const row of rows) {
+    for (const row of rows.filter(isOwnerRow)) {
       workspaceIdByMacId.set(row.workspaceMacId, row.workspaceId)
     }
 
@@ -718,7 +861,11 @@ export class MacTrackingService {
         return workspaceDeltas
       })
 
-      await this.incrementCaches(deltas, workspaceIdByMacId, contextByWorkspace)
+      await this.incrementCaches(
+        deltas.filter((delta) => workspaceIdByMacId.has(delta.workspaceMacId)),
+        workspaceIdByMacId,
+        contextByWorkspace,
+      )
 
       const workspaceTotals = new Map<string, number>()
       for (const delta of deltas) {
@@ -749,6 +896,7 @@ export class MacTrackingService {
 
     const workspaceTotals = new Map<string, number>()
     const userTotals = new Map<string, number>()
+    let deploymentTotal = 0
     for (const delta of deltas) {
       const workspaceId = workspaceIdByMacId.get(delta.workspaceMacId)
       if (!workspaceId) {
@@ -760,6 +908,9 @@ export class MacTrackingService {
       )
       const context = contextByWorkspace.get(workspaceId)
       if (context) {
+        deploymentTotal += delta.count
+      }
+      if (context?.ownerMetered) {
         userTotals.set(
           context.userId,
           (userTotals.get(context.userId) ?? 0) + delta.count,
@@ -769,6 +920,9 @@ export class MacTrackingService {
 
     const ttl = calcEndOfDayTtl()
     const ops: Promise<unknown>[] = []
+    if (isEnterpriseEdition() && deploymentTotal > 0) {
+      ops.push(this.incrementDeploymentQuotaMac(deploymentTotal))
+    }
     for (const [workspaceId, delta] of workspaceTotals) {
       if (delta === 0) {
         continue
@@ -798,33 +952,90 @@ export class MacTrackingService {
       )
     }
   }
-  private async incrementUserQuotaMac(
-    userId: string,
-    count: number,
-  ): Promise<void> {
+  private incrementUserQuotaMac(userId: string, count: number): Promise<void> {
+    return this.incrementLiveMac({
+      key: liveKeyFor(USER_QUOTA_LABEL, userId),
+      count,
+      seed: async () =>
+        (
+          await db.query.userQuotaModel.findFirst({
+            where: { userId },
+            columns: { macUsed: true },
+          })
+        )?.macUsed ?? 0,
+      logContext: { userId },
+    })
+  }
+
+  /**
+   * Enterprise: the deployment-wide MAC live counter (Redis only between
+   * syncs), cold-seeded from `DeploymentQuota.macUsed`.
+   */
+  private incrementDeploymentQuotaMac(count: number): Promise<void> {
+    const periodStart = utcMonthStart(new Date())
+    return this.incrementLiveMac({
+      key: liveKeyFor(DEPLOYMENT_QUOTA_LABEL, DEPLOYMENT_QUOTA_ID),
+      count,
+      // A row still on last month holds last month's MAC: this month starts at 0.
+      seed: async () => {
+        const row = await deploymentQuotaRepository.find()
+        return row?.periodStart?.getTime() === periodStart.getTime()
+          ? row.macUsed
+          : 0
+      },
+      periodIso: periodStart.toISOString(),
+      logContext: { scope: "deployment" },
+    })
+  }
+
+  private async incrementLiveMac(input: {
+    key: string
+    count: number
+    seed: () => Promise<number>
+    /** Deployment only: the UTC month the period counters must belong to. */
+    periodIso?: string
+    logContext: Record<string, string>
+  }): Promise<void> {
+    const { key, count } = input
     if (count <= 0) {
       return
     }
     try {
       const client = await cacheConnections.useExisting()
-      const key = liveKeyFor(USER_QUOTA_LABEL, userId)
-
-      // Cold-seed BEFORE incrementing, using `hsetnx` so a concurrent seed can
-      // never clobber a concurrent increment: whichever of them writes the
-      // field first wins, and the other's `hsetnx` becomes a no-op.
-      if ((await client.hget(key, MAC_LIVE_FIELD)) === null) {
-        const quota = await db.query.userQuotaModel.findFirst({
-          where: { userId },
-          columns: { macUsed: true },
-        })
-        await client.hsetnx(key, MAC_LIVE_FIELD, String(quota?.macUsed ?? 0))
+      // One round trip: rolls a deployment hash to this month first.
+      const increment = async () => {
+        const [code] = (await client.eval(
+          LIVE_COUNTER_APPLY_LUA,
+          1,
+          key,
+          input.periodIso ?? "",
+          MAC_LIVE_FIELD,
+          LIVE_COUNTER_OPS.increment,
+          String(count),
+        )) as [code: number, value: number]
+        return code !== LIVE_COUNTER_APPLY_CODES.missing
       }
-
-      await client.hincrby(key, MAC_LIVE_FIELD, count)
+      if (await increment()) {
+        return
+      }
+      // Cold seed with `hsetnx` so a concurrent seed can never clobber a
+      // concurrent increment: whichever writes the field first wins. A
+      // deployment seed also seeds the month marker, so a Redis flush cannot
+      // carry the counter into the next month.
+      await client.hsetnx(key, MAC_LIVE_FIELD, String(await input.seed()))
+      if (input.periodIso) {
+        await client.hsetnx(key, DEPLOYMENT_QUOTA_PERIOD_FIELD, input.periodIso)
+      }
+      if (!(await increment())) {
+        logger.warn(
+          { ...input.logContext, count },
+          "[MacTrackingService] quota mac increment still missing after seeding",
+        )
+      }
     } catch (err) {
       logger.warn(
-        { err, userId, count },
-        "[MacTrackingService] user quota mac increment failed",
+        { err, ...input.logContext, count },
+        "[MacTrackingService] quota mac increment failed",
       )
     }
   }

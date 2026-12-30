@@ -1,9 +1,8 @@
-import { workspaceSearchService } from "@chatbotx.io/business"
-import { ORPCError } from "@orpc/server"
 import {
-  canViewContactEmailAndPhone,
-  getAssignedContactsUserId,
-} from "@/features/contacts/permissions"
+  buildContactPermissionScope,
+  workspaceSearchService,
+} from "@chatbotx.io/business"
+import { ORPCError } from "@orpc/server"
 import {
   hasContactsAccess,
   hasWorkspacePermission,
@@ -36,18 +35,19 @@ export const workspaceSearchAPI = {
       // of the contacts list.
       const { permissions } = member.targetWorkspaceMember
       const contactsAccess = hasContactsAccess(permissions)
+      const contactScope = buildContactPermissionScope({
+        permissions,
+        userId: member.user.id,
+      })
 
       return await workspaceSearchService.search({
         workspaceId: input.workspaceId,
         query: input.query,
         scope: {
-          contacts: contactsAccess
+          contacts: contactScope
             ? {
-                includePhone: canViewContactEmailAndPhone(permissions),
-                restrictToAssignedUserId: getAssignedContactsUserId({
-                  permissions,
-                  userId: member.user.id,
-                }),
+                includePhone: contactScope.canViewEmailAndPhone,
+                restrictToAssignedUserId: contactScope.restrictToAssignedUserId,
               }
             : null,
           flows: hasWorkspacePermission(permissions, "flows"),

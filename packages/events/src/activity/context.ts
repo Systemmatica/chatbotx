@@ -1,5 +1,5 @@
 import { AsyncLocalStorage } from "node:async_hooks"
-import type { ContactActivityActor } from "@chatbotx.io/database/repositories"
+import type { ContactEventActor } from "@chatbotx.io/database/repositories"
 
 /**
  * Who is performing the current request, for the contact activity log. The
@@ -8,17 +8,17 @@ import type { ContactActivityActor } from "@chatbotx.io/database/repositories"
  * is attributed without threading a user id through each call site. Without
  * a context (worker jobs, channel webhooks) the change is the bot's.
  */
-const activityActorStorage = new AsyncLocalStorage<ContactActivityActor>()
+const activityActorStorage = new AsyncLocalStorage<ContactEventActor>()
 
-const BOT_ACTOR: ContactActivityActor = { type: "bot" }
+const BOT_ACTOR: ContactEventActor = { type: "bot" }
 
 export function runWithActivityActor<T>(
-  actor: ContactActivityActor,
+  actor: ContactEventActor,
   callback: () => T,
 ): T {
   return activityActorStorage.run(actor, callback)
 }
 
-export function getActivityActor(): ContactActivityActor {
+export function getActivityActor(): ContactEventActor {
   return activityActorStorage.getStore() ?? BOT_ACTOR
 }

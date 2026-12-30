@@ -3,12 +3,14 @@ import {
   type MetaAppCredentialType,
   platformCredentialService,
 } from "@chatbotx.io/business"
+import type { IntegrationNotFoundError } from "@chatbotx.io/channel-registry/errors"
 import {
   type IntegrationType,
   integrationTypes,
 } from "@chatbotx.io/database/partials"
 import { unsubscribePageFromInstagramWebhook } from "@chatbotx.io/integration-instagram"
 import { unsubscribePageFromAppWebhook } from "@chatbotx.io/integration-messenger/apis/page"
+import { getRedisConnection } from "@chatbotx.io/worker-config"
 import { logger } from "../lib/logger"
 
 /**
@@ -17,17 +19,7 @@ import { logger } from "../lib/logger"
  * subscription can be cleaned up (see `handleOrphanedIntegration`). Both fields
  * are public ids — safe to log.
  */
-export class IntegrationNotFoundError extends Error {
-  readonly channel: IntegrationType
-  readonly identifier: string
-
-  constructor(channel: IntegrationType, identifier: string) {
-    super(`Integration not found: ${channel} ${identifier}`)
-    this.name = "IntegrationNotFoundError"
-    this.channel = channel
-    this.identifier = identifier
-  }
-}
+export { IntegrationNotFoundError } from "@chatbotx.io/channel-registry/errors"
 
 type OrphanUnsubscribe = (props: {
   identifier: string
@@ -37,7 +29,9 @@ type OrphanUnsubscribe = (props: {
 /**
  * How to revoke a still-live Meta webhook subscription for a channel whose
  * integration row is gone. Only channels whose subscription can be dropped with
- * the platform app access token get a strategy; every other channel is skipped.
+ * the platform app access token get a strategy; channels without one (for
+ * example Zalo, whose per-app subscription cannot be revoked per OA) are
+ * skipped.
  */
 type OrphanCleanupStrategy = {
   /** Platform credential whose app access token authorizes the unsubscribe. */
@@ -70,14 +64,50 @@ const ORPHAN_CLEANUP_STRATEGIES: Partial<
   },
 }
 
-function toErrorMessage(error: unknown): string {
-  return error instanceof Error ? error.message : String(error)
+const ORPHAN_CLEANUP_KEY_PREFIX = "orphan-integration-cleanup"
+const ORPHAN_CLEANUP_THROTTLE_SECONDS = 3600
+
+/**
+ * Throttles best-effort orphaned integration cleanup so repeated webhooks do
+ * not repeatedly call the platform API. Redis failures intentionally preserve
+ * the orphaned job's successful completion.
+ */
+export async function cleanupOrphanedIntegrationOnce(
+  error: IntegrationNotFoundError,
+): Promise<void> {
+  const { channel, identifier } = error
+
+  if (!ORPHAN_CLEANUP_STRATEGIES[channel]) {
+    return
+  }
+
+  try {
+    const cleanupKey = `${ORPHAN_CLEANUP_KEY_PREFIX}:${channel}:${identifier}`
+    const isFirstInWindow = await getRedisConnection("hot").set(
+      cleanupKey,
+      "1",
+      "EX",
+      ORPHAN_CLEANUP_THROTTLE_SECONDS,
+      "NX",
+    )
+
+    if (!isFirstInWindow) {
+      return
+    }
+
+    await handleOrphanedIntegration(error)
+  } catch (cleanupError) {
+    logger.warn(
+      { channel, identifier, err: cleanupError },
+      "Orphaned integration cleanup throttle failed; skipping cleanup",
+    )
+  }
 }
 
 /**
  * Best-effort cleanup for a webhook that keeps arriving after its integration
- * row was deleted. Never throws: the caller marks the job unrecoverable
- * regardless of what happens here.
+ * row was deleted. Never throws. Reached through the throttled
+ * `cleanupOrphanedIntegrationOnce`; exported for its unit tests.
  */
 export async function handleOrphanedIntegration(
   error: IntegrationNotFoundError,
@@ -122,7 +152,7 @@ export async function handleOrphanedIntegration(
     )
   } catch (cleanupError) {
     logger.warn(
-      { channel, identifier, err: toErrorMessage(cleanupError) },
+      { channel, identifier, err: cleanupError },
       "Orphaned integration cleanup failed",
     )
   }

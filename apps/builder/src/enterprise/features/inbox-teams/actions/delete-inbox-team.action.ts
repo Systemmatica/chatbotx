@@ -4,7 +4,7 @@ import { inboxTeamService } from "@chatbotx.io/business"
 import {
   bulkUpdateIdsRequest,
   workspaceIdrequestParams,
-} from "@/features/common/schemas"
+} from "@/features/common/schema"
 import { workspaceActionClient } from "@/lib/safe-action"
 
 export const deleteInboxTeamAction = workspaceActionClient
@@ -16,5 +16,5 @@ export const deleteInboxTeamAction = workspaceActionClient
       bindArgsParsedInputs: [workspaceId],
     } = props
 
-    await inboxTeamService.delete({ workspaceId, ids: parsedInput.ids })
+    return await inboxTeamService.delete({ workspaceId, ids: parsedInput.ids })
   })

@@ -10,7 +10,9 @@ import {
   IntegrationJobAction,
   integrationQueue,
 } from "@chatbotx.io/worker-config"
+import type { JobsOptions } from "bullmq"
 import { logger } from "../../../lib/logger"
+import { rethrowReplyReadError } from "./reply-read"
 
 /**
  * Result of {@link triggerDefaultReplyFlow}:
@@ -28,25 +30,17 @@ export const defaultReplyTriggerResults = [
 export type DefaultReplyTriggerResult =
   (typeof defaultReplyTriggerResults)[number]
 
-export async function triggerDefaultReplyFlow(props: {
+/**
+ * The workspace's Default Reply flow when it can run: configured, active and
+ * published. `null` (logged) otherwise.
+ */
+export async function findRunnableDefaultReplyFlow(props: {
   workspaceId: string
   defaultReplyFlowId: string | null | undefined
-  defaultReplyFrequency: DefaultReplyFrequency
-  conversation: ConversationModel
-  contactInbox: ContactInboxModel
-  trackingContext?: BotResponseTrackingContext
-}): Promise<DefaultReplyTriggerResult> {
-  const {
-    workspaceId,
-    defaultReplyFlowId,
-    defaultReplyFrequency,
-    conversation,
-    contactInbox,
-    trackingContext,
-  } = props
-
+}): Promise<{ id: string } | null> {
+  const { workspaceId, defaultReplyFlowId } = props
   if (!defaultReplyFlowId) {
-    return "skipped"
+    return null
   }
 
   const flow = await flowService.findBy({
@@ -59,6 +53,71 @@ export async function triggerDefaultReplyFlow(props: {
       { workspaceId, defaultReplyFlowId },
       "[default-reply] configured default reply flow is missing, inactive, or has no published version",
     )
+    return null
+  }
+  return flow
+}
+
+/** Enqueues the Default Reply flow as started by the contact's message. */
+export async function enqueueDefaultReplyFlow(
+  props: {
+    flowId: string
+    conversationId: string
+    contactInboxId: string
+    triggerMessageId?: string
+    triggerMessageCreatedAt?: Date
+    trackingContext?: BotResponseTrackingContext
+  },
+  opts?: JobsOptions,
+): Promise<void> {
+  const job = {
+    type: IntegrationJobAction.sendFlow,
+    data: {
+      conversationId: props.conversationId,
+      contactInboxId: props.contactInboxId,
+      flowId: props.flowId,
+      triggerMessageId: props.triggerMessageId,
+      triggerMessageCreatedAt: props.triggerMessageCreatedAt,
+      startedByContactMessage: true,
+      origin: webhookChannelOrigin(),
+      trackingContext: props.trackingContext,
+    },
+  }
+  if (opts) {
+    await integrationQueue.add(IntegrationJobAction.sendFlow, job, opts)
+    return
+  }
+  await integrationQueue.add(IntegrationJobAction.sendFlow, job)
+}
+
+export async function triggerDefaultReplyFlow(props: {
+  /** Only safe when no AI provider has been attempted. */
+  retryLookup?: boolean
+  workspaceId: string
+  defaultReplyFlowId: string | null | undefined
+  defaultReplyFrequency: DefaultReplyFrequency
+  conversation: ConversationModel
+  contactInbox: ContactInboxModel
+  triggerMessageId?: string
+  triggerMessageCreatedAt?: Date
+  trackingContext?: BotResponseTrackingContext
+}): Promise<DefaultReplyTriggerResult> {
+  const {
+    workspaceId,
+    defaultReplyFlowId,
+    defaultReplyFrequency,
+    conversation,
+    contactInbox,
+    triggerMessageId,
+    triggerMessageCreatedAt,
+    trackingContext,
+  } = props
+
+  const flow = await findRunnableDefaultReplyFlow({
+    workspaceId,
+    defaultReplyFlowId,
+  }).catch(props.retryLookup ? rethrowReplyReadError : undefined)
+  if (!flow) {
     return "skipped"
   }
 
@@ -76,15 +135,13 @@ export async function triggerDefaultReplyFlow(props: {
   }
 
   try {
-    await integrationQueue.add(IntegrationJobAction.sendFlow, {
-      type: IntegrationJobAction.sendFlow,
-      data: {
-        conversationId: conversation.id,
-        contactInboxId: contactInbox.id,
-        flowId: flow.id,
-        origin: webhookChannelOrigin(),
-        trackingContext,
-      },
+    await enqueueDefaultReplyFlow({
+      flowId: flow.id,
+      conversationId: conversation.id,
+      contactInboxId: contactInbox.id,
+      triggerMessageId,
+      triggerMessageCreatedAt,
+      trackingContext,
     })
   } catch (error) {
     // Roll back only a claim we actually own — a `bypassed` claim (Postgres

@@ -1,5 +1,14 @@
-import { type AnyColumn, asc, desc, type SQL } from "drizzle-orm"
-import type { PgTable } from "drizzle-orm/pg-core"
+import {
+  type AnyColumn,
+  and,
+  asc,
+  desc,
+  eq,
+  inArray,
+  type SQL,
+} from "drizzle-orm"
+import type { AnyPgColumn, PgTable } from "drizzle-orm/pg-core"
+import type { DatabaseClient } from "./client"
 
 type PaginationInput = {
   page?: number | null
@@ -23,6 +32,8 @@ export const escapeLikePattern = (value: string): string =>
 
 export const likeContains = (value: string): string =>
   `%${escapeLikePattern(value)}%`
+
+export { isBigintId } from "@chatbotx.io/utils/bigint-id"
 
 export const parsePagination = (
   input: PaginationInput,
@@ -56,6 +67,32 @@ export const getPaginationWithDefaults = (
   return pagination
 }
 
+/**
+ * Columns the caller permits ordering by. Omitting it accepts any column on the
+ * model, which is what every caller did before this parameter existed.
+ *
+ * Pass one whenever the resource has a column it does not return: ordering by a
+ * value the caller cannot read turns the sort into a lexicographic oracle over
+ * it. Enforced here rather than by each caller pre-filtering `input.sort`, so
+ * the guard lives in the mechanism every list shares.
+ *
+ * Deliberately opt-in, and today only `features/error-logs` opts in — it is the
+ * only list that withholds a column from its own response. A list that returns
+ * every column it can sort by has nothing to leak, so requiring an allow-list
+ * from all ~25 callers would buy nothing and rot on the next added column.
+ * Accepted on both helpers regardless of which currently has a caller: they are
+ * one API over one `isSortable`, and a resource that later withholds a column
+ * must not first have to widen the signature.
+ */
+type SortableColumns = ReadonlySet<string>
+
+const isSortable = (
+  modelSchema: PgTable,
+  id: string,
+  allowedColumns: SortableColumns | undefined,
+): boolean =>
+  id in modelSchema && (allowedColumns === undefined || allowedColumns.has(id))
+
 export const parseOrderBy = (
   modelSchema: PgTable,
   input: {
@@ -64,13 +101,15 @@ export const parseOrderBy = (
       id: string
     }[]
   },
+  /** See {@link SortableColumns}. */
+  allowedColumns?: SortableColumns,
 ): SQL[] => {
   if (!input.sort) {
     return []
   }
 
   return input.sort.reduce((acc, sortItem) => {
-    if (sortItem.id in modelSchema) {
+    if (isSortable(modelSchema, sortItem.id, allowedColumns)) {
       const column = (modelSchema as unknown as Record<string, unknown>)[
         sortItem.id
       ] as AnyColumn
@@ -90,6 +129,8 @@ export const parseOrderByAsObject = (
         }[]
       | null
   },
+  /** See {@link SortableColumns}. */
+  allowedColumns?: SortableColumns,
 ): Record<string, unknown> => {
   if (!input.sort) {
     return {}
@@ -97,7 +138,7 @@ export const parseOrderByAsObject = (
 
   return input.sort?.reduce(
     (acc, sortItem) => {
-      if (sortItem.id in modelSchema) {
+      if (isSortable(modelSchema, sortItem.id, allowedColumns)) {
         acc[sortItem.id] = sortItem.desc ? "desc" : "asc"
       }
       return acc
@@ -105,6 +146,17 @@ export const parseOrderByAsObject = (
     {} as Record<string, unknown>,
   )
 }
+
+/**
+ * Rows written in one statement share `createdAt`, and ties come back in no
+ * set order: ids grow in creation order, so they settle it the same way.
+ */
+export const withIdTieBreak = (
+  orderBy: Record<string, unknown>,
+): Record<string, unknown> =>
+  "id" in orderBy
+    ? orderBy
+    : { ...orderBy, id: Object.values(orderBy)[0] ?? "desc" }
 
 type ChunkByIdOptions<T> = {
   chunkSize?: number
@@ -139,4 +191,28 @@ export async function chunkById<T extends { id: string }>(
       lastId = records.at(-1)?.id ?? null
     }
   }
+}
+
+/**
+ * Deletes the rows of a workspace-scoped table by id in one statement and
+ * returns the ids that went (so a caller can tell which were already absent).
+ */
+export const deleteByIdsInWorkspace = async (
+  tx: DatabaseClient,
+  model: PgTable & { id: AnyPgColumn; workspaceId: AnyPgColumn },
+  input: { workspaceId: string; ids: string[] },
+): Promise<string[]> => {
+  if (input.ids.length === 0) {
+    return []
+  }
+  const rows = await tx
+    .delete(model)
+    .where(
+      and(
+        eq(model.workspaceId, input.workspaceId),
+        inArray(model.id, input.ids),
+      ),
+    )
+    .returning({ id: model.id })
+  return rows.map((row) => String(row.id))
 }

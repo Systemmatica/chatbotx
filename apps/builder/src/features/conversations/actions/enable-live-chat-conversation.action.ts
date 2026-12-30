@@ -5,7 +5,7 @@ import {
   bulkUpdateIdsRequest,
   type WorkspaceIdRequestParams,
   workspaceIdrequestParams,
-} from "@/features/common/schemas"
+} from "@/features/common/schema"
 import { workspaceActionClient } from "@/lib/safe-action"
 
 export const enableLiveChatConversationAction = workspaceActionClient
@@ -28,6 +28,7 @@ export const enableLiveChatConversationAction = workspaceActionClient
 
       await conversationService.disableBotState({
         workspaceId,
+        botPauseReason: "manual",
         conversations,
         userId: ctx.user.id,
         triggerContext: {

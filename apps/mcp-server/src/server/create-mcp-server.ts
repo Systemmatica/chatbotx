@@ -3,15 +3,55 @@ import {
   CallToolRequestSchema,
   ListToolsRequestSchema,
 } from "@modelcontextprotocol/sdk/types.js"
-import {
-  name as packageName,
-  version as packageVersion,
-} from "../../package.json"
+import { version as packageVersion } from "../../package.json"
 import { env } from "../env"
-import { type DynamicTool, getCachedTools } from "../openapi-loader"
+import { getGuide, guideNames } from "../guides"
+import {
+  getToolByName,
+  getVisibleTools,
+  refreshOpenApiSpecIfStale,
+} from "../openapi-loader"
+import {
+  CLAUDE_PROFILE_INSTRUCTIONS,
+  claudeGuideResources,
+  getClaudeTool,
+  handleClaudeGuide,
+  listClaudeTools,
+  omitTransportOnlyFields,
+} from "../profiles/claude"
+import {
+  handleClaudeCatalogCall,
+  isClaudeCatalogTool,
+  previewReadFilter,
+  reachesAnotherRoute,
+  stateLookupReachesAnotherRoute,
+} from "../profiles/claude-catalog"
+import {
+  executeOpenAiTool,
+  handleOpenAiGuide,
+  listOpenAiTools,
+  OPENAI_PROFILE_INSTRUCTIONS,
+  openAiGuideResources,
+} from "../profiles/openai"
+import { introspectToken } from "../token-introspection"
+import {
+  errorResult,
+  executeTool,
+  type RequestCredentials,
+} from "./execute-tool"
+import {
+  handleCallTool,
+  handleGetGuide,
+  handleSearchTools,
+  META_TOOLS,
+} from "./meta-tools"
+
+export type McpProfile = "default" | "openai" | "claude"
 
 export type CreateMcpServerOptions = {
-  getApiKey?: () => string
+  /** Fixed tool profile. Selected by the transport path, never by arguments. */
+  profile?: McpProfile
+  getCredentials?: () => RequestCredentials | undefined
 }
 
 type InputSchema = {
@@ -21,156 +61,225 @@ type InputSchema = {
   [key: string]: unknown
 }
 
-const NO_BODY_METHODS = new Set(["GET", "HEAD", "DELETE"])
+/**
+ * Server name clients display. Brand-neutral by default because one server
+ * serves every white-label tenant; operators may set CHATBOTX_MCP_SERVER_NAME.
+ */
+const DEFAULT_SERVER_NAME = "mcp"
 
-function buildQueryString(params: Record<string, string>): string {
-  const qs = new URLSearchParams(params).toString()
-  return qs ? `?${qs}` : ""
+const NO_CREDENTIAL_MESSAGE =
+  "No credential. Authorize this MCP server with OAuth, or set CHATBOTX_API_KEY / pass ?workspace_token=."
+
+type GuideResource = {
+  content: string
+  description: string
+  name: string
+  uri: string
 }
 
-async function executeTool(
-  tool: DynamicTool,
-  args: Record<string, unknown>,
-  apiKey: string,
-): Promise<{
-  content: Array<{ type: "text"; text: string }>
-  isError?: boolean
-}> {
-  let path = tool.pathTemplate
-
-  for (const paramName of tool.pathParamNames) {
-    const value = args[paramName]
-    if (value === undefined || value === null) {
-      return {
-        isError: true,
-        content: [
-          {
-            type: "text",
-            text: `Missing required path parameter: ${paramName}`,
-          },
+const registerGuideResources = (
+  mcpServer: McpServer,
+  guides: GuideResource[],
+): void => {
+  for (const guide of guides) {
+    mcpServer.registerResource(
+      `guide-${guide.name}`,
+      guide.uri,
+      { description: guide.description, mimeType: "text/markdown" },
+      async (uri) => ({
+        contents: [
+          { mimeType: "text/markdown", text: guide.content, uri: uri.href },
         ],
-      }
-    }
-    path = path.replace(`{${paramName}}`, encodeURIComponent(String(value)))
+      }),
+    )
   }
+}
 
-  const queryArgs: Record<string, string> = {}
-  for (const key of tool.queryParamNames) {
-    const value = args[key]
-    if (value !== undefined && value !== null) {
-      queryArgs[key] = String(value)
-    }
+/** Token permission/scopes for `tools/list` filtering; null when unknown. */
+const introspectCaller = async (
+  credentials: RequestCredentials | undefined,
+) => {
+  if (!credentials) {
+    return null
   }
+  const result = await introspectToken(
+    credentials.token,
+    credentials.workspaceId,
+  )
+  return result.status === "ok" ? result.data : null
+}
 
-  const body: Record<string, unknown> = {}
-  for (const key of tool.bodyParamNames) {
-    if (args[key] !== undefined) {
-      body[key] = args[key]
+/**
+ * The Claude connector profile: a fixed allow-list of live operations, each
+ * its own tool, plus `get_guide` and, behind a flag, the catalog tools. OAuth
+ * only (the transport rejects anything else); never the environment API key.
+ */
+const configureClaudeProfile = (
+  mcpServer: McpServer,
+  getCredentials: () => RequestCredentials | undefined,
+): void => {
+  registerGuideResources(mcpServer, claudeGuideResources())
+  mcpServer.server.registerCapabilities({ tools: {} })
+  mcpServer.server.setRequestHandler(ListToolsRequestSchema, async () => {
+    await refreshOpenApiSpecIfStale()
+    return { tools: listClaudeTools(await introspectCaller(getCredentials())) }
+  })
+  mcpServer.server.setRequestHandler(CallToolRequestSchema, async (request) => {
+    const { name, arguments: args } = request.params
+    const toolArgs = (args ?? {}) as Record<string, unknown>
+    if (name === "get_guide") {
+      return handleClaudeGuide(toolArgs)
     }
-  }
-
-  const url = `${tool.baseUrl}${path}${buildQueryString(queryArgs)}`
-  const sendBody =
-    !NO_BODY_METHODS.has(tool.method) && tool.bodyParamNames.length > 0
-
-  try {
-    const response = await fetch(url, {
-      method: tool.method,
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${apiKey}`,
-      },
-      body: sendBody ? JSON.stringify(body) : undefined,
-    })
-
-    let result: unknown
-    const contentType = response.headers.get("content-type") ?? ""
-    if (contentType.includes("application/json")) {
-      result = await response.json()
-    } else {
-      result = await response.text()
+    const credentials = getCredentials()
+    if (!credentials) {
+      return errorResult(NO_CREDENTIAL_MESSAGE)
     }
-
-    if (!response.ok) {
-      return {
-        isError: true,
-        content: [
-          {
-            type: "text",
-            text: `Error ${response.status}:\n${JSON.stringify(result, null, 2)}`,
-          },
-        ],
-      }
+    await refreshOpenApiSpecIfStale()
+    if (isClaudeCatalogTool(name, env.CHATBOTX_MCP_CLAUDE_CATALOG)) {
+      return await handleClaudeCatalogCall(name, toolArgs, {
+        credentials,
+        introspection: await introspectCaller(credentials),
+        omitTransportOnlyFields,
+      })
     }
-
-    return {
-      content: [{ type: "text", text: JSON.stringify(result, null, 2) }],
+    const tool = getClaudeTool(name)
+    if (!tool) {
+      return errorResult(`Unknown tool: ${name}`)
     }
-  } catch (error) {
-    const message = error instanceof Error ? error.message : "Unknown error"
-    return {
-      isError: true,
-      content: [{ type: "text", text: `Request failed: ${message}` }],
+    // Same refusal as the catalog tools: a filled path that resolves to a
+    // sibling route, or (for a call that asks first) whose confirmation read
+    // would, runs another operation than the one named.
+    if (
+      reachesAnotherRoute(tool, toolArgs) ||
+      (tool.hitlPolicy !== "none" &&
+        stateLookupReachesAnotherRoute(tool, toolArgs))
+    ) {
+      return errorResult("Invalid path parameter: it names another operation.")
     }
-  }
+    return omitTransportOnlyFields(
+      name,
+      await executeTool(tool, toolArgs, credentials, {
+        confirmationAsResult: true,
+        previewReadFilter: previewReadFilter(env.CHATBOTX_MCP_CLAUDE_CATALOG),
+      }),
+    )
+  })
 }
 
 export const createMcpServer = (
   options?: CreateMcpServerOptions,
 ): McpServer => {
+  const profile = options?.profile ?? "default"
+  const isOpenAi = profile === "openai"
+  const instructionsByProfile: Record<McpProfile, string | undefined> = {
+    claude: CLAUDE_PROFILE_INSTRUCTIONS,
+    default: env.CHATBOTX_MCP_SERVER_INSTRUCTIONS,
+    openai: OPENAI_PROFILE_INSTRUCTIONS,
+  }
   const mcpServer = new McpServer(
     {
-      name: env.CHATBOTX_MCP_SERVER_NAME ?? packageName,
+      name: env.CHATBOTX_MCP_SERVER_NAME ?? DEFAULT_SERVER_NAME,
       version: packageVersion,
     },
-    { instructions: env.CHATBOTX_MCP_SERVER_INSTRUCTIONS },
+    { instructions: instructionsByProfile[profile] },
   )
 
-  const getApiKey = (): string =>
-    options?.getApiKey?.().trim() || env.CHATBOTX_API_KEY
+  // Connector profiles never fall back to the environment API key.
+  const getCredentials = (): RequestCredentials | undefined =>
+    options?.getCredentials?.() ??
+    (profile === "default" && env.CHATBOTX_API_KEY
+      ? { token: env.CHATBOTX_API_KEY }
+      : undefined)
+
+  if (profile === "claude") {
+    configureClaudeProfile(mcpServer, getCredentials)
+    return mcpServer
+  }
+
+  if (isOpenAi) {
+    registerGuideResources(mcpServer, openAiGuideResources())
+    mcpServer.server.registerCapabilities({ tools: {} })
+    mcpServer.server.setRequestHandler(ListToolsRequestSchema, async () => {
+      await refreshOpenApiSpecIfStale()
+      return {
+        tools: listOpenAiTools(await introspectCaller(getCredentials())),
+      }
+    })
+    mcpServer.server.setRequestHandler(
+      CallToolRequestSchema,
+      async (request) => {
+        const { name, arguments: args } = request.params
+        const toolArgs = (args ?? {}) as Record<string, unknown>
+        if (name === "get_guide") {
+          return handleOpenAiGuide(toolArgs)
+        }
+        const credentials = getCredentials()
+        if (!credentials) {
+          return errorResult(NO_CREDENTIAL_MESSAGE)
+        }
+        await refreshOpenApiSpecIfStale()
+        return await executeOpenAiTool(name, toolArgs, credentials)
+      },
+    )
+    return mcpServer
+  }
+
+  registerGuideResources(
+    mcpServer,
+    guideNames.map((name) => getGuide(name)),
+  )
 
   // Bypass McpServer's high-level tool API to support raw JSON Schema from
   // the OpenAPI spec. We register handlers on the underlying low-level server.
   mcpServer.server.registerCapabilities({ tools: {} })
 
-  mcpServer.server.setRequestHandler(ListToolsRequestSchema, async () => ({
-    tools: getCachedTools().map((tool) => ({
-      name: tool.name,
-      description: tool.description,
-      inputSchema: tool.inputSchema as InputSchema,
-    })),
-  }))
+  mcpServer.server.setRequestHandler(ListToolsRequestSchema, async () => {
+    await refreshOpenApiSpecIfStale()
+    // `META_TOOLS` come first: they are the fixed discovery path into the
+    // ~300 operations `getVisibleTools()` excludes.
+    return {
+      tools: [
+        ...META_TOOLS,
+        ...getVisibleTools(await introspectCaller(getCredentials())).map(
+          (tool) => ({
+            name: tool.name,
+            description: tool.description,
+            inputSchema: tool.inputSchema as InputSchema,
+            annotations: tool.annotations,
+          }),
+        ),
+      ],
+    }
+  })
 
   mcpServer.server.setRequestHandler(CallToolRequestSchema, async (request) => {
     const { name, arguments: args } = request.params
+    const toolArgs = (args ?? {}) as Record<string, unknown>
 
-    const apiKey = getApiKey()
-    if (!apiKey) {
-      return {
-        isError: true,
-        content: [
-          {
-            type: "text",
-            text: "No workspace token configured. Set CHATBOTX_API_KEY in the server environment or pass the token via the ?workspace_token= URL query parameter.",
-          },
-        ],
-      }
+    // `search_tools` is read-only discovery over the cached tool list — it
+    // needs no workspace token, unlike `call_tool` and every regular tool.
+    if (name === "search_tools") {
+      return handleSearchTools(toolArgs)
     }
 
-    const tool = getCachedTools().find((t) => t.name === name)
+    const credentials = getCredentials()
+    if (name === "get_guide") {
+      return handleGetGuide(toolArgs)
+    }
 
+    if (!credentials) {
+      return errorResult(NO_CREDENTIAL_MESSAGE)
+    }
+
+    if (name === "call_tool") {
+      return await handleCallTool(toolArgs, credentials)
+    }
+    const tool = getToolByName(name)
     if (!tool) {
-      return {
-        isError: true,
-        content: [{ type: "text", text: `Unknown tool: ${name}` }],
-      }
+      return errorResult(`Unknown tool: ${name}`)
     }
 
-    return await executeTool(
-      tool,
-      (args ?? {}) as Record<string, unknown>,
-      apiKey,
-    )
+    return await executeTool(tool, toolArgs, credentials)
   })
 
   return mcpServer

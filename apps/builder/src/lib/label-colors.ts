@@ -1,4 +1,6 @@
 import {
+  AUTO_LABEL_COLORS,
+  LABEL_COLOR_HEX,
   type LabelColor,
   labelColors,
   resolveLabelColor,
@@ -87,6 +89,40 @@ export const getLabelColorStyle = (
   color: string | null | undefined,
   name = "",
 ): LabelColorStyle => LABEL_COLOR_STYLES[resolveLabelColor(color, name)]
+
+const hexChannels = (hex: string): number[] =>
+  [1, 3, 5].map((start) => Number.parseInt(hex.slice(start, start + 2), 16))
+
+const hexDistance = (first: string, second: string): number => {
+  const other = hexChannels(second)
+  return hexChannels(first).reduce(
+    (sum, channel, index) => sum + (channel - other[index]) ** 2,
+    0,
+  )
+}
+
+/**
+ * Chip classes for a tag, whose color is a `#RRGGBB` value: the palette token
+ * closest to it. A tag without a color is neutral; an unknown name (`undefined`
+ * color, not created yet) gets the color code would assign to it.
+ */
+export const getTagChipClassName = (
+  color: string | null | undefined,
+  name: string,
+): string => {
+  if (color === null) {
+    return LABEL_COLOR_STYLES.default.chip
+  }
+  if (!color) {
+    return getLabelColorStyle(null, name).chip
+  }
+  const [closest] = [...AUTO_LABEL_COLORS].sort(
+    (a, b) =>
+      hexDistance(color, LABEL_COLOR_HEX[a]) -
+      hexDistance(color, LABEL_COLOR_HEX[b]),
+  )
+  return LABEL_COLOR_STYLES[closest].chip
+}
 
 export const LABEL_COLOR_OPTIONS = labelColors.options
 

@@ -11,7 +11,7 @@ import {
   getCustomFieldConditionOptions,
   getCustomFieldValueInputConfig,
 } from "@/features/contact-filter/components/custom-field-filter-config"
-import { customFieldConditionSchema } from "@/features/contact-filter/schemas"
+import { customFieldConditionSchema } from "@/features/contact-filter/schema"
 
 const options = [
   { id: "1", label: "Hot", color: "red" as const },

@@ -6,101 +6,53 @@ import {
 import { beforeEach, describe, expect, test, vi } from "vitest"
 
 const mocks = vi.hoisted(() => ({
-  transaction: vi.fn(),
-  insertValues: vi.fn(),
-  insertReturning: vi.fn(),
   findOrCreateRootByName: vi.fn(),
-  createPublishedDefault: vi.fn(),
-  invalidateList: vi.fn(),
+  createPublished: vi.fn(),
+  deleteMany: vi.fn(),
 }))
 
+const tx = {}
 vi.mock("@chatbotx.io/database/client", () => ({
-  db: { transaction: mocks.transaction },
-  and: vi.fn(),
-  asc: vi.fn(),
-  count: vi.fn(),
-  desc: vi.fn(),
-  eq: vi.fn(),
-  gt: vi.fn(),
-  inArray: vi.fn(),
-  isNotNull: vi.fn(),
-  isNull: vi.fn(),
+  db: { transaction: async (fn: (client: unknown) => unknown) => await fn(tx) },
 }))
-
-vi.mock("@chatbotx.io/database/queries", () => ({
-  buildContactInboxContactFilterSQL: vi.fn(),
-  contactInboxInteractedWithin24hSQL: vi.fn(),
-  pruneEmailPhoneFilterConditions: vi.fn(),
-}))
-
-vi.mock("@chatbotx.io/database/utils", () => ({ chunkById: vi.fn() }))
-
-vi.mock("../src/inbox/service", () => ({ inboxService: {} }))
-
 vi.mock("../src/folder/service", () => ({
   folderService: { findOrCreateRootByName: mocks.findOrCreateRootByName },
 }))
-
 vi.mock("../src/flow/service", () => ({
-  flowService: { createPublishedDefault: mocks.createPublishedDefault },
+  flowService: {
+    createPublished: mocks.createPublished,
+    deleteMany: mocks.deleteMany,
+  },
 }))
 
-vi.mock("../src/flow-version", () => ({
-  flowVersionService: { invalidateList: mocks.invalidateList },
-}))
-
-const { broadcastService } = await import("../src/broadcast/service")
+const { withTextMessageFlow } = await import(
+  "../src/broadcast/text-message-flow"
+)
 const { buildBroadcastTextFlowNode, buildBroadcastTextName } = await import(
   "../src/broadcast/text-message"
 )
 
-const tx = {
-  insert: vi.fn(() => ({
-    values: (values: unknown) => {
-      mocks.insertValues(values)
-      return { returning: mocks.insertReturning }
+describe("withTextMessageFlow", () => {
+  const input = {
+    contentType: "text" as const,
+    channel: "telegram",
+    textMessage: {
+      text: "<b>Ребята, привет!</b> Вы остановились на этом шаге",
+      version: "v2" as const,
+      buttons: [{ label: "Продолжить", url: "https://example.com/step" }],
     },
-  })),
-}
+  }
 
-const baseValues = {
-  channel: "telegram" as const,
-  subaction: "telegramAllContacts",
-  schedulesType: "now" as const,
-  schedulesAt: new Date("2026-10-08T10:00:00.000Z"),
-  contactFilter: { operator: "and" as const, conditions: [] },
-  status: "scheduled" as const,
-}
-
-describe("broadcastService.createWithTextMessage", () => {
   beforeEach(() => {
     vi.clearAllMocks()
-    mocks.transaction.mockImplementation(
-      async (fn: (client: unknown) => unknown) => await fn(tx),
-    )
     mocks.findOrCreateRootByName.mockResolvedValue({ id: "folder-1" })
-    mocks.createPublishedDefault.mockResolvedValue({
-      flowId: "flow-1",
-      draftVersionId: "draft-1",
-      publishedVersionId: "published-1",
-    })
-    mocks.insertReturning.mockResolvedValue([
-      { id: "broadcast-1", flowId: "flow-1" },
-    ])
+    mocks.createPublished.mockResolvedValue({ id: "flow-1" })
   })
 
-  test("creates a published service flow in the broadcasts folder and a broadcast pointing at it", async () => {
-    const result = await broadcastService.createWithTextMessage({
-      workspaceId: "workspace-1",
-      textMessage: {
-        text: "<b>Ребята, привет!</b> Вы остановились на этом шаге",
-        version: "v2",
-        buttons: [{ label: "Продолжить", url: "https://example.com/step" }],
-      },
-      values: baseValues,
-    })
+  test("publishes a one-block flow in the broadcasts folder and saves the broadcast with it", async () => {
+    const save = vi.fn().mockResolvedValue("saved")
 
-    expect(result).toEqual({ id: "broadcast-1", flowId: "flow-1" })
+    expect(await withTextMessageFlow("workspace-1", input, save)).toBe("saved")
 
     expect(mocks.findOrCreateRootByName).toHaveBeenCalledWith({
       workspaceId: "workspace-1",
@@ -108,23 +60,20 @@ describe("broadcastService.createWithTextMessage", () => {
       name: BROADCAST_TEXT_FLOW_FOLDER_NAME,
       tx,
     })
-
-    expect(mocks.createPublishedDefault).toHaveBeenCalledTimes(1)
-    const [flowTx, flowInput] = mocks.createPublishedDefault.mock.calls[0]
-    expect(flowTx).toBe(tx)
-    expect(flowInput).toMatchObject({
-      workspaceId: "workspace-1",
-      folderId: "folder-1",
+    const [{ workspaceId, data, graph }] = mocks.createPublished.mock.calls[0]
+    expect(workspaceId).toBe("workspace-1")
+    expect(data).toEqual({
       name: "Ребята, привет! Вы остановились на этом шаге",
-      edges: [],
+      folderId: "folder-1",
     })
-    expect(flowInput.nodes).toHaveLength(1)
-    expect(flowInput.startNodeId).toBe(flowInput.nodes[0].id)
-    expect(flowInput.nodes[0].data.details.steps).toEqual([
+    expect(graph.edges).toEqual([])
+    expect(graph.nodes).toHaveLength(1)
+    expect(graph.startNodeId).toBe(graph.nodes[0].id)
+    expect(graph.nodes[0].data.details.steps).toEqual([
       expect.objectContaining({
         stepType: "sendText",
         version: "v2",
-        text: "<b>Ребята, привет!</b> Вы остановились на этом шаге",
+        text: input.textMessage.text,
         buttons: [
           expect.objectContaining({
             label: "Продолжить",
@@ -133,36 +82,38 @@ describe("broadcastService.createWithTextMessage", () => {
               stepType: "openWebsite",
               url: "https://example.com/step",
             }),
-            steps: [],
           }),
         ],
       }),
     ])
-
-    expect(mocks.insertValues).toHaveBeenCalledWith({
-      ...baseValues,
-      workspaceId: "workspace-1",
-      flowId: "flow-1",
-      name: "Ребята, привет! Вы остановились на этом шаге",
-      templateId: null,
-      templateData: null,
-    })
-
-    expect(mocks.invalidateList).toHaveBeenCalledWith("flow-1")
+    expect(save).toHaveBeenCalledWith({ channel: "telegram", flowId: "flow-1" })
+    expect(mocks.deleteMany).not.toHaveBeenCalled()
   })
 
-  test("does not invalidate the flow cache when the transaction fails", async () => {
-    mocks.insertReturning.mockRejectedValue(new Error("insert failed"))
+  test("removes the flow again when the broadcast is not saved", async () => {
+    const save = vi.fn().mockRejectedValue(new Error("save failed"))
 
     await expect(
-      broadcastService.createWithTextMessage({
-        workspaceId: "workspace-1",
-        textMessage: { text: "Hi", version: "v2", buttons: [] },
-        values: baseValues,
-      }),
-    ).rejects.toThrow("insert failed")
+      withTextMessageFlow("workspace-1", input, save),
+    ).rejects.toThrow("save failed")
 
-    expect(mocks.invalidateList).not.toHaveBeenCalled()
+    expect(mocks.deleteMany).toHaveBeenCalledWith({
+      workspaceId: "workspace-1",
+      ids: ["flow-1"],
+    })
+  })
+
+  test("a flow broadcast is saved as is, without creating a flow", async () => {
+    const save = vi.fn().mockResolvedValue("saved")
+
+    await withTextMessageFlow(
+      "workspace-1",
+      { contentType: "flow", flowId: "flow-9" },
+      save,
+    )
+
+    expect(save).toHaveBeenCalledWith({ flowId: "flow-9" })
+    expect(mocks.createPublished).not.toHaveBeenCalled()
   })
 })
 

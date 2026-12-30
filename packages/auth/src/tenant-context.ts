@@ -1,7 +1,9 @@
 import { AsyncLocalStorage } from "node:async_hooks"
-import { customDomainService, tenantService } from "@chatbotx.io/business"
+import { customDomainService } from "@chatbotx.io/business/custom-domain"
+import { tenantService } from "@chatbotx.io/business/tenant"
 import { db, eq } from "@chatbotx.io/database/client"
 import { ROOT_TENANT_ID, verificationModel } from "@chatbotx.io/database/schema"
+import { env } from "./keys"
 
 /**
  * Tenant scoping for white-label isolation.
@@ -17,7 +19,7 @@ import { ROOT_TENANT_ID, verificationModel } from "@chatbotx.io/database/schema"
  * accounts across tenants. See `server.ts` for the adapter wrapper that reads
  * `getTenantId()`.
  */
-type TenantStore = { tenantId: string }
+type TenantStore = { tenantId: string; provisionedByOwner?: boolean }
 
 /**
  * The tenant ALS instance MUST be a process-wide singleton. `withTenant` (called
@@ -40,9 +42,22 @@ if (!globalForTenant.__chatbotxTenantStorage) {
 
 const tenantStorage = globalForTenant.__chatbotxTenantStorage
 
-/** Run `fn` with the given tenant bound for the duration of the async call. */
-export function withTenant<T>(tenantId: string, fn: () => T): T {
-  return tenantStorage.run({ tenantId }, fn)
+/**
+ * Run `fn` with the given tenant bound for the duration of the async call.
+ *
+ * `provisionedByOwner` lifts the self sign-up gates (see `signup-gate.ts`) for
+ * users created inside `fn`. Only pass it after authenticating the tenant owner,
+ * never from a public auth route. A nested call does not inherit it.
+ */
+export function withTenant<T>(
+  tenantId: string,
+  fn: () => T,
+  options?: Pick<TenantStore, "provisionedByOwner">,
+): T {
+  return tenantStorage.run(
+    { tenantId, provisionedByOwner: options?.provisionedByOwner },
+    fn,
+  )
 }
 
 /**
@@ -51,6 +66,23 @@ export function withTenant<T>(tenantId: string, fn: () => T): T {
  */
 export function getTenantId(): string {
   return tenantStorage.getStore()?.tenantId ?? ROOT_TENANT_ID
+}
+
+/**
+ * `true` when the tenant owner is creating the account (see `withTenant`).
+ * The root tenant has no owner, so it is never `true` there.
+ */
+export function isProvisionedByOwner(): boolean {
+  const store = tenantStorage.getStore()
+  return store?.provisionedByOwner === true && store.tenantId !== ROOT_TENANT_ID
+}
+
+const isBuilderHost = (domain: string): boolean => {
+  const builderUrl = env.NEXT_PUBLIC_BUILDER_URL
+  if (!(builderUrl && URL.canParse(builderUrl))) {
+    return false
+  }
+  return new URL(builderUrl).hostname === domain.toLowerCase()
 }
 
 /**
@@ -63,6 +95,12 @@ export async function resolveTenantByDomain(
   domain: string | null | undefined,
 ): Promise<string> {
   if (!domain) {
+    return ROOT_TENANT_ID
+  }
+
+  // The platform's own host (`NEXT_PUBLIC_BUILDER_URL`) is never a reseller
+  // custom domain — skip the `CustomDomain` lookup entirely.
+  if (isBuilderHost(domain)) {
     return ROOT_TENANT_ID
   }
 
@@ -103,6 +141,10 @@ export async function resolveTenantOwnerId(
   return tenant?.ownerId ?? null
 }
 
+/** Mirrors better-auth's internal `getAuthStateVerificationIdentifier` (state.mjs). */
+export const getAuthStateVerificationIdentifier = (state: string): string =>
+  `auth-state:${state}`
+
 /**
  * Recover the originating `callbackURL` carried in an OAuth `state`.
  *
@@ -110,8 +152,9 @@ export async function resolveTenantOwnerId(
  * platform host), so on `/api/auth/callback/*` the request itself no longer
  * carries the reseller's branded origin. better-auth persists the originating
  * origin for us: at sign-in time it writes the `state` to the `Verification`
- * table (`identifier = state`) with a JSON value whose `callbackURL` is the
- * origin the client passed (the reseller's domain — see `sso-sign-in.tsx`).
+ * table (`identifier = auth-state:<state>` since 1.7) with a JSON value whose
+ * `callbackURL` is the origin the client passed (the reseller's domain — see
+ * `sso-sign-in.tsx`).
  *
  * Read-only: the verification row is consumed later by better-auth's own
  * `parseGenericState` in the same request, so we must not delete it here.
@@ -127,7 +170,12 @@ export async function resolveOAuthStateCallbackURL(
   const [record] = await db
     .select({ value: verificationModel.value })
     .from(verificationModel)
-    .where(eq(verificationModel.identifier, state))
+    .where(
+      eq(
+        verificationModel.identifier,
+        getAuthStateVerificationIdentifier(state),
+      ),
+    )
     .limit(1)
 
   if (!record?.value) {

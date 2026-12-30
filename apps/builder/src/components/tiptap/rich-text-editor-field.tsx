@@ -13,6 +13,7 @@ import {
 import { cn } from "@chatbotx.io/ui/lib/utils"
 import { useEffect, useState } from "react"
 import { useFormContext } from "react-hook-form"
+import { CharacterCounter } from "@/components/character-counter"
 import { RichTextTiptapEditor } from "./rich-text-tiptap-editor"
 
 const TEXT_FIELD_SUFFIX_REGEX = /\.text$/
@@ -26,7 +27,12 @@ export type RichTextEditorFieldProps = {
   formItemClassName?: string
   channels?: ChannelType[]
   includeCouponVariables?: boolean
+  includePipelineVariables?: boolean
+  includePostCommentVariables?: boolean
+  includeBotFieldVariables?: boolean
   description?: string
+  /** When set, renders a live `used/limit` character counter in the toolbar. */
+  maxLength?: number
 }
 
 /**
@@ -45,6 +51,10 @@ export const RichTextEditorField = ({
   placeholder,
   channels,
   includeCouponVariables = false,
+  includePipelineVariables = false,
+  includePostCommentVariables = false,
+  includeBotFieldVariables = false,
+  maxLength,
 }: RichTextEditorFieldProps) => {
   const { control, getValues, setValue } = useFormContext()
   const versionName = name.replace(TEXT_FIELD_SUFFIX_REGEX, ".version")
@@ -78,7 +88,10 @@ export const RichTextEditorField = ({
           <FormControl>
             <RichTextTiptapEditor
               channels={channels}
+              includeBotFieldVariables={includeBotFieldVariables}
               includeCouponVariables={includeCouponVariables}
+              includePipelineVariables={includePipelineVariables}
+              includePostCommentVariables={includePostCommentVariables}
               initValue={initValue}
               onChange={({ text, version }) => {
                 field.onChange(text)
@@ -88,6 +101,15 @@ export const RichTextEditorField = ({
                 })
               }}
               placeholder={placeholder}
+              toolbarEnd={
+                maxLength ? (
+                  <CharacterCounter
+                    max={maxLength}
+                    value={field.value}
+                    variant="inverted"
+                  />
+                ) : null
+              }
               version={initVersion}
             />
           </FormControl>

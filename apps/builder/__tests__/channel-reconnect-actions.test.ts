@@ -3,7 +3,7 @@
 import { beforeEach, describe, expect, test, vi } from "vitest"
 
 type ReconnectActionArgs = {
-  bindArgsParsedInputs: [string, string]
+  bindArgsParsedInputs: [string, string] | [string, string, string]
   ctx: { workspace: { id: string; ownerId: string } }
 }
 
@@ -25,16 +25,19 @@ const {
   mockFindMessengerIntegration,
   mockFindInstagramIntegration,
   mockFindZaloIntegration,
+  mockFindThreadsIntegration,
   mockResolveForOwner,
   mockRedirect,
   mockGenerateMessengerAuthUrl,
   mockGenerateInstagramAuthUrl,
   mockGenerateInstagramFacebookAuthUrl,
   mockGenerateZaloAuthUrl,
+  mockGenerateThreadsAuthUrl,
 } = vi.hoisted(() => ({
   mockFindMessengerIntegration: vi.fn(),
   mockFindInstagramIntegration: vi.fn(),
   mockFindZaloIntegration: vi.fn(),
+  mockFindThreadsIntegration: vi.fn(),
   mockResolveForOwner: vi.fn(),
   mockRedirect: vi.fn(),
   mockGenerateMessengerAuthUrl: vi.fn(() => "https://facebook.example/auth"),
@@ -43,6 +46,7 @@ const {
     () => "https://facebook.example/instagram-auth",
   ),
   mockGenerateZaloAuthUrl: vi.fn(() => "https://zalo.example/auth"),
+  mockGenerateThreadsAuthUrl: vi.fn(() => "https://threads.example/auth"),
 }))
 
 vi.mock("@/lib/safe-action", () => ({
@@ -58,6 +62,9 @@ vi.mock("@chatbotx.io/business", () => ({
   },
   zaloIntegrationService: {
     findById: mockFindZaloIntegration,
+  },
+  integrationThreadsService: {
+    findByIdForWorkspace: mockFindThreadsIntegration,
   },
   platformCredentialService: {
     resolveForOwner: mockResolveForOwner,
@@ -78,14 +85,26 @@ vi.mock("@/lib/platform-credential-owner", () => ({
 
 vi.mock("@chatbotx.io/business/errors", () => ({
   ChatbotXException: class ChatbotXException extends Error {},
+  connectionManualTokenUpdateRequiredException: () =>
+    Object.assign(new Error("pasted token"), {
+      code: "connectionManualTokenUpdateRequired",
+    }),
 }))
 
 vi.mock("@chatbotx.io/integration-messenger", () => ({
   generateAuthUrl: mockGenerateMessengerAuthUrl,
+  // Older fixtures in this file carry no `auth`.
+  isSystemUserAuth: (auth?: { metadata?: { loginType?: string } }) =>
+    auth?.metadata?.loginType === "systemUser",
 }))
 
-vi.mock("@chatbotx.io/integration-instagram", () => ({
+vi.mock("@chatbotx.io/integration-instagram", async () => ({
   generateAuthUrl: mockGenerateInstagramAuthUrl,
+  resolveInstagramReconnectApp: (
+    await vi.importActual<
+      typeof import("@chatbotx.io/integration-instagram/apis/auth")
+    >("@chatbotx.io/integration-instagram/apis/auth")
+  ).resolveInstagramReconnectApp,
 }))
 
 vi.mock("@chatbotx.io/integration-instagram-facebook", () => ({
@@ -96,8 +115,16 @@ vi.mock("@chatbotx.io/integration-zalo", () => ({
   generateAuthUrl: mockGenerateZaloAuthUrl,
 }))
 
+vi.mock("@chatbotx.io/integration-threads", () => ({
+  generateAuthUrl: mockGenerateThreadsAuthUrl,
+}))
+
 vi.mock("next/navigation", () => ({
   redirect: mockRedirect,
+}))
+
+vi.mock("next-intl/server", () => ({
+  getTranslations: vi.fn(async () => (key: string) => key),
 }))
 
 vi.mock("@/lib/domain", () => ({
@@ -120,11 +147,13 @@ vi.mock("@/env", () => ({ isCloud: () => true }))
 await import("../src/features/integration-messenger/actions/reconnect.action")
 await import("../src/features/integration-instagram/actions/reconnect.action")
 await import("../src/features/integration-zalo/actions/reconnect.action")
+await import("../src/features/integration-threads/actions/reconnect.action")
 
 const [
   reconnectMessengerHandler,
   reconnectInstagramHandler,
   reconnectZaloHandler,
+  reconnectThreadsHandler,
 ] = capturedActionHandlers
 
 const executeMessengerReconnect = () =>
@@ -142,6 +171,12 @@ const executeInstagramReconnect = () =>
 const executeZaloReconnect = () =>
   reconnectZaloHandler({
     bindArgsParsedInputs: ["ws-1", "iz-1"],
+    ctx: { workspace: { id: "ws-1", ownerId: "owner-1" } },
+  })
+
+const executeThreadsReconnect = () =>
+  reconnectThreadsHandler({
+    bindArgsParsedInputs: ["ws-1", "th-1"],
     ctx: { workspace: { id: "ws-1", ownerId: "owner-1" } },
   })
 
@@ -180,6 +215,21 @@ describe("reconnectMessengerAction", () => {
       },
     })
     expect(mockRedirect).toHaveBeenCalledWith("https://facebook.example/auth")
+  })
+
+  test("sends a Page holding a pasted System User token to the Update token dialog instead of a login", async () => {
+    mockFindMessengerIntegration.mockResolvedValue({
+      id: "im-1",
+      pageId: "page-1",
+      auth: { metadata: { loginType: "systemUser", systemUserId: "su-1" } },
+    })
+
+    await executeMessengerReconnect()
+
+    expect(mockGenerateMessengerAuthUrl).not.toHaveBeenCalled()
+    expect(mockRedirect).toHaveBeenCalledWith(
+      "/space/ws-1/settings/channels/messenger?updateToken=im-1",
+    )
   })
 
   test("throws when the integration does not exist in the workspace", async () => {
@@ -270,6 +320,66 @@ describe("reconnectInstagramAction", () => {
     })
     expect(mockGenerateInstagramFacebookAuthUrl).not.toHaveBeenCalled()
     expect(mockRedirect).toHaveBeenCalledWith("https://instagram.example/auth")
+  })
+
+  test("keeps a direct-login channel on its own Instagram app under a Unified Login credential", async () => {
+    mockResolveForOwner.mockResolvedValueOnce({
+      userId: null,
+      config: {
+        clientId: "meta-app-1",
+        clientSecret: "meta-secret-1",
+        version: "v23.0",
+        unifiedLoginConfigId: "config-1",
+      },
+    })
+    mockFindInstagramIntegration.mockResolvedValue({
+      id: "ig-1",
+      type: "instagram",
+      auth: {
+        clientId: "ig-app-old",
+        clientSecret: "ig-secret-old",
+        metadata: { loginType: "direct" },
+      },
+    })
+
+    await executeInstagramReconnect()
+
+    expect(mockGenerateInstagramAuthUrl).toHaveBeenCalledWith(
+      expect.objectContaining({
+        clientId: "ig-app-old",
+        unifiedLoginConfigId: undefined,
+      }),
+    )
+  })
+
+  test("reconnects a Unified Login channel through Unified Login", async () => {
+    mockResolveForOwner.mockResolvedValueOnce({
+      userId: null,
+      config: {
+        clientId: "meta-app-1",
+        clientSecret: "meta-secret-1",
+        version: "v23.0",
+        unifiedLoginConfigId: "config-1",
+      },
+    })
+    mockFindInstagramIntegration.mockResolvedValue({
+      id: "ig-1",
+      type: "instagram",
+      auth: {
+        clientId: "meta-app-1",
+        clientSecret: "meta-secret-1",
+        metadata: { loginType: "unified" },
+      },
+    })
+
+    await executeInstagramReconnect()
+
+    expect(mockGenerateInstagramAuthUrl).toHaveBeenCalledWith(
+      expect.objectContaining({
+        clientId: "meta-app-1",
+        unifiedLoginConfigId: "config-1",
+      }),
+    )
   })
 
   test("opens the Facebook dialog for type facebook", async () => {
@@ -390,5 +500,108 @@ describe("reconnectZaloAction", () => {
         redirectUrl: "https://chat.acme.com/integrations/zalo/callback",
       }),
     )
+  })
+})
+
+describe("reconnectThreadsAction", () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    mockResolveForOwner.mockResolvedValue({
+      config: {
+        clientId: "client-1",
+        clientSecret: "secret-1",
+        version: "v23.0",
+      },
+    })
+  })
+
+  test("redirects to the Threads dialog with reconnect state", async () => {
+    mockFindThreadsIntegration.mockResolvedValue({
+      id: "th-1",
+      threadsUserId: "threads-user-1",
+    })
+
+    await executeThreadsReconnect()
+
+    expect(mockGenerateThreadsAuthUrl).toHaveBeenCalledWith({
+      clientId: "client-1",
+      redirectUrl: "https://broker.example.com/integrations/threads/callback",
+      stateParams: {
+        workspaceId: "ws-1",
+        referer:
+          "https://app.example.com/space/ws-1/settings/channels?channel=threads",
+        reconnectIntegrationId: "th-1",
+      },
+    })
+    expect(mockRedirect).toHaveBeenCalledWith("https://threads.example/auth")
+  })
+
+  test("throws a translated not-found error when the integration is missing", async () => {
+    mockFindThreadsIntegration.mockResolvedValue(undefined)
+
+    await expect(executeThreadsReconnect()).rejects.toThrow(
+      "channels.reconnect.errors.notFound",
+    )
+    expect(mockRedirect).not.toHaveBeenCalled()
+  })
+
+  test("throws a translated app-settings error when the credential is missing", async () => {
+    mockFindThreadsIntegration.mockResolvedValue({
+      id: "th-1",
+      threadsUserId: "threads-user-1",
+    })
+    mockResolveForOwner.mockResolvedValue(null)
+
+    await expect(executeThreadsReconnect()).rejects.toThrow(
+      "messages.needToAddSettings",
+    )
+    expect(mockRedirect).not.toHaveBeenCalled()
+  })
+})
+
+describe("reconnect actions — returnTo", () => {
+  const POSTS_CONNECT = "https://app.example.com/space/ws-1/posts/connect"
+  const refererOf = (generate: { mock: { calls: unknown[][] } }): unknown =>
+    (
+      generate.mock.calls.at(-1)?.[0] as {
+        stateParams: { referer: string }
+      }
+    ).stateParams.referer
+
+  beforeEach(() => {
+    vi.clearAllMocks()
+    mockResolveForOwner.mockResolvedValue({
+      userId: null,
+      config: { clientId: "c", clientSecret: "s", version: "v23.0" },
+    })
+    mockFindByOwner.mockResolvedValue(undefined)
+    mockFindActiveByTenantId.mockResolvedValue(undefined)
+    mockFindMessengerIntegration.mockResolvedValue({ id: "im-1", pageId: "p" })
+    mockFindInstagramIntegration.mockResolvedValue({
+      id: "ig-1",
+      type: "instagram",
+    })
+    mockFindThreadsIntegration.mockResolvedValue({ id: "th-1" })
+  })
+
+  test("postsConnect sends every Meta reconnect back to the Posts Connect tab", async () => {
+    const ctx = { workspace: { id: "ws-1", ownerId: "owner-1" } }
+
+    await reconnectMessengerHandler({
+      bindArgsParsedInputs: ["ws-1", "im-1", "postsConnect"],
+      ctx,
+    })
+    await reconnectInstagramHandler({
+      bindArgsParsedInputs: ["ws-1", "ig-1", "postsConnect"],
+      ctx,
+    })
+    await reconnectThreadsHandler({
+      bindArgsParsedInputs: ["ws-1", "th-1", "postsConnect"],
+      ctx,
+    })
+
+    expect(refererOf(mockGenerateMessengerAuthUrl)).toBe(POSTS_CONNECT)
+    expect(refererOf(mockGenerateInstagramAuthUrl)).toBe(POSTS_CONNECT)
+    expect(refererOf(mockGenerateThreadsAuthUrl)).toBe(POSTS_CONNECT)
   })
 })

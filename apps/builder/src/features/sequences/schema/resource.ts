@@ -10,15 +10,16 @@ export const sequenceResource = createSelectSchema(sequenceModel, {
   workspaceId: z.string(),
   folderId: z.string().nullable(),
 })
-export type SequenceResource = typeof sequenceModel.$inferSelect
-
 export const sequenceStepResource = createSelectSchema(sequenceStepModel, {
   id: z.string(),
   sequenceId: z.string(),
   flowId: z.string().nullable(),
 })
-export type SequenceStepResource = typeof sequenceStepModel.$inferSelect
 
-export const sequenceWithStepsResource = sequenceResource.extend({
+// `sequences.get` returns the steps too: their ids are the only handle for
+// `sequences.upsertStep` / `sequences.deleteStep`.
+export const sequenceDetailResource = sequenceResource.extend({
   steps: z.array(sequenceStepResource),
 })
+
+export type SequenceResource = typeof sequenceModel.$inferSelect

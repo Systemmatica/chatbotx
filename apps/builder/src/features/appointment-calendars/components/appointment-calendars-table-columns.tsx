@@ -18,6 +18,7 @@ import {
 import type { DataTableRowAction } from "@chatbotx.io/ui/types/data-table"
 import type { ColumnDef } from "@tanstack/react-table"
 import {
+  CopyIcon,
   CopyPlusIcon,
   EllipsisVerticalIcon,
   LinkIcon,
@@ -28,10 +29,16 @@ import Link from "next/link"
 import type { useTranslations } from "next-intl"
 import { useAction } from "next-safe-action/hooks"
 import type { Dispatch, SetStateAction } from "react"
+import { LockBadge } from "@/features/templates/components/lock-badge"
+import {
+  LockedGuard,
+  UndeletableGuard,
+} from "@/features/templates/components/lock-context"
 import { useTenantSettings } from "@/features/tenant"
 import { useClipboard } from "@/hooks/use-clipboard"
 import { updateAppointmentCalendarActiveAction } from "../actions/update-appointment-calendar-active.action"
-import type { AppointmentCalendarListItem } from "../schemas/resource"
+import { buildCalendarFullUrl, buildCalendarShortUrl } from "../lib/booking-url"
+import type { AppointmentCalendarListItem } from "../schema/resource"
 
 type Props = {
   t: ReturnType<typeof useTranslations>
@@ -66,22 +73,39 @@ function ActiveCell({
   )
 }
 
-function CopyCalendarLinkMenuItem({
+/**
+ * "Copy short link" (`/ap/{{appointment_code:<id>}}`) and "Copy full link"
+ * (`/booking/picker?token={{appointment_token:<id>}}`): both are filled per
+ * contact when a flow sends them and open the booking picker signed for that
+ * contact.
+ */
+function CopyCalendarLinkMenuItems({
   calendar,
-  label,
+  shortLabel,
+  fullLabel,
 }: {
   calendar: AppointmentCalendarListItem
-  label: string
+  shortLabel: string
+  fullLabel: string
 }) {
   const { appUrl } = useTenantSettings()
   const { handleCopy } = useClipboard()
-  const url = `${appUrl}/booking/${calendar.publicLinkSlug}`
 
   return (
-    <DropdownMenuItem onClick={() => handleCopy(url)}>
-      <LinkIcon />
-      {label}
-    </DropdownMenuItem>
+    <>
+      <DropdownMenuItem
+        onClick={() => handleCopy(buildCalendarShortUrl(calendar.id))}
+      >
+        <LinkIcon />
+        {shortLabel}
+      </DropdownMenuItem>
+      <DropdownMenuItem
+        onClick={() => handleCopy(buildCalendarFullUrl(appUrl, calendar.id))}
+      >
+        <CopyIcon />
+        {fullLabel}
+      </DropdownMenuItem>
+    </>
   )
 }
 
@@ -125,12 +149,15 @@ export function getAppointmentCalendarColumns({
         <Tooltip>
           <TooltipTrigger
             render={
-              <Link
-                className="inline-block max-w-[320px] truncate font-medium"
-                href={`/space/${row.original.workspaceId}/appointment-calendars/${row.original.id}/edit`}
-              >
-                {row.original.name}
-              </Link>
+              <span className="flex max-w-[320px] items-center font-medium">
+                <Link
+                  className="truncate"
+                  href={`/space/${row.original.workspaceId}/appointment-calendars/${row.original.id}/edit`}
+                >
+                  {row.original.name}
+                </Link>
+                <LockBadge resourceId={row.original.id} />
+              </span>
             }
           />
           <TooltipContent>{row.original.name}</TooltipContent>
@@ -177,29 +204,45 @@ export function getAppointmentCalendarColumns({
             }
           />
           <DropdownMenuContent align="end">
-            <CopyCalendarLinkMenuItem
+            <CopyCalendarLinkMenuItems
               calendar={row.original}
-              label={t("actions.copyUrl")}
+              fullLabel={t("publicLinks.copyFullLink")}
+              shortLabel={t("publicLinks.copyShortLink")}
             />
-            <DropdownMenuItem
-              onClick={() => setRowAction({ row, variant: "rename" })}
-            >
-              <TextIcon />
-              {t("actions.rename")}
-            </DropdownMenuItem>
-            <DropdownMenuItem
-              onClick={() => setRowAction({ row, variant: "duplicate" })}
-            >
-              <CopyPlusIcon />
-              {t("actions.duplicate")}
-            </DropdownMenuItem>
-            <DropdownMenuItem
-              onClick={() => setRowAction({ row, variant: "delete" })}
-              variant="destructive"
-            >
-              <Trash2Icon />
-              {t("actions.delete")}
-            </DropdownMenuItem>
+            <LockedGuard resourceId={row.original.id}>
+              {(locked) => (
+                <DropdownMenuItem
+                  disabled={locked}
+                  onClick={() => setRowAction({ row, variant: "rename" })}
+                >
+                  <TextIcon />
+                  {t("actions.rename")}
+                </DropdownMenuItem>
+              )}
+            </LockedGuard>
+            <LockedGuard resourceId={row.original.id}>
+              {(locked) => (
+                <DropdownMenuItem
+                  disabled={locked}
+                  onClick={() => setRowAction({ row, variant: "duplicate" })}
+                >
+                  <CopyPlusIcon />
+                  {t("actions.duplicate")}
+                </DropdownMenuItem>
+              )}
+            </LockedGuard>
+            <UndeletableGuard resourceId={row.original.id}>
+              {(disabled) => (
+                <DropdownMenuItem
+                  disabled={disabled}
+                  onClick={() => setRowAction({ row, variant: "delete" })}
+                  variant="destructive"
+                >
+                  <Trash2Icon />
+                  {t("actions.delete")}
+                </DropdownMenuItem>
+              )}
+            </UndeletableGuard>
           </DropdownMenuContent>
         </DropdownMenu>
       ),

@@ -1,25 +1,32 @@
 import {
   aiAgentService,
+  commentAutomationService,
   contactInboxService,
-  fbCommentAutomationService,
   igStoryAutomationService,
   workspaceService,
 } from "@chatbotx.io/business"
-import type {
-  FBCommentIncludeKeywords,
-  IgStoryTarget,
+import { logProviderError } from "@chatbotx.io/business/error-log"
+import {
+  type CommentIncludeKeywords,
+  type IgStoryAutomationTrigger,
+  type IgStoryTarget,
+  igStoryAutomationTriggers,
 } from "@chatbotx.io/database/partials"
 import type {
   ContactInboxModel,
   ConversationModel,
+  IgStoryAutomationModel,
 } from "@chatbotx.io/database/types"
 import { webhookChannelOrigin } from "@chatbotx.io/events/context"
+import { normalizeForMatch } from "@chatbotx.io/utils/normalize-for-match"
+import { applySpintax } from "@chatbotx.io/utils/spintax"
 import { contactVariableService } from "@chatbotx.io/variables"
 import {
+  type AIJobProcessStoryMentionAutomation,
+  type AIJobProcessStoryReplyAutomation,
   ChatJobAction,
   chatQueue,
   IntegrationJobAction,
-  type IntegrationJobProcessStoryReplyAutomation,
   integrationQueue,
 } from "@chatbotx.io/worker-config"
 import { logger } from "../../../lib/logger"
@@ -35,14 +42,14 @@ function matchStory(story: IgStoryTarget, storyId: string): boolean {
 // Only the `includeKeywords` half of `comment-automation/index.ts`'s
 // `matchKeywords` applies here — this feature has no `excludeKeywords` field.
 function matchIncludeKeywords(
-  includeKeywords: FBCommentIncludeKeywords,
+  includeKeywords: CommentIncludeKeywords,
   message: string | undefined,
 ): boolean {
   if (includeKeywords.type === "all") {
     return true
   }
-  const text = (message ?? "").toLowerCase()
-  const keywords = includeKeywords.value.map((k) => k.toLowerCase())
+  const text = normalizeForMatch(message ?? "")
+  const keywords = includeKeywords.value.map((k) => normalizeForMatch(k))
   if (includeKeywords.type === "equal") {
     return keywords.includes(text)
   }
@@ -108,37 +115,78 @@ async function dispatchAIAgentReply(props: {
   return true
 }
 
-const logAutomationSkipped = ({
-  automationId,
-  messageId,
-  storyId,
-  workspaceId,
-  reason,
-}: {
-  automationId: string
-  messageId: string
-  storyId: string
+// A story mention usually carries no text, so the AI agent is told what
+// happened instead of being handed an empty message.
+const STORY_MENTION_AI_MESSAGE =
+  "The contact mentioned your account in their Instagram story."
+
+const automationLabels: Record<IgStoryAutomationTrigger, string> = {
+  storyReply: "Story reply automation",
+  storyMention: "Story mention automation",
+}
+
+type StoryAutomationEvent = {
+  trigger: IgStoryAutomationTrigger
   workspaceId: string
-  reason: string
-}) => {
-  logger.info(
-    { automationId, messageId, storyId, workspaceId, reason },
-    "Story reply automation skipped",
-  )
+  conversationId: string
+  contactInboxId: string
+  messageId: string
+  channelType: "instagram" | "instagramFacebook"
+  // Text handed to an AI agent reply.
+  aiMessage: string | undefined
+  // Extra fields carried on every log line (e.g. the story id).
+  logContext: Record<string, unknown>
+  // Returns why the automation does not apply, or null when it does.
+  findMismatch: (automation: IgStoryAutomationModel) => string | null
 }
 
 export async function processStoryReplyAutomation(
-  data: IntegrationJobProcessStoryReplyAutomation["data"],
+  data: AIJobProcessStoryReplyAutomation["data"],
 ): Promise<void> {
+  const { storyId, message } = data
+  await runStoryAutomations({
+    ...data,
+    trigger: igStoryAutomationTriggers.enum.storyReply,
+    aiMessage: message,
+    logContext: { storyId },
+    findMismatch: (automation) => {
+      if (!matchStory(automation.story, storyId)) {
+        return "story does not match"
+      }
+      if (!matchIncludeKeywords(automation.includeKeywords, message)) {
+        return "keywords do not match"
+      }
+      return null
+    },
+  })
+}
+
+// The mention happens on the contact's own story, so there is no story or
+// keyword filter: every active, in-schedule automation applies.
+export async function processStoryMentionAutomation(
+  data: AIJobProcessStoryMentionAutomation["data"],
+): Promise<void> {
+  await runStoryAutomations({
+    ...data,
+    trigger: igStoryAutomationTriggers.enum.storyMention,
+    aiMessage: STORY_MENTION_AI_MESSAGE,
+    logContext: {},
+    findMismatch: () => null,
+  })
+}
+
+async function runStoryAutomations(event: StoryAutomationEvent): Promise<void> {
   const {
+    trigger,
     workspaceId,
     conversationId,
     contactInboxId,
     messageId,
-    storyId,
-    message,
     channelType,
-  } = data
+    aiMessage,
+    logContext,
+  } = event
+  const label = automationLabels[trigger]
 
   const contactInbox = await contactInboxService.findBy({
     where: { id: contactInboxId },
@@ -146,7 +194,7 @@ export async function processStoryReplyAutomation(
   if (!contactInbox) {
     logger.warn(
       { contactInboxId, workspaceId, messageId },
-      "Story reply automation skipped: contactInbox not found",
+      `${label} skipped: contactInbox not found`,
     )
     return
   }
@@ -155,47 +203,34 @@ export async function processStoryReplyAutomation(
     igStoryAutomationService.findActiveAutomations({
       workspaceId,
       channelType,
+      trigger,
+      inboxId: contactInbox.inboxId,
     }),
     workspaceService.findById({ id: workspaceId }),
   ])
 
+  const logAutomationSkipped = (automationId: string, reason: string) => {
+    logger.info(
+      { automationId, messageId, workspaceId, reason, ...logContext },
+      `${label} skipped`,
+    )
+  }
+
   for (const automation of automations) {
     try {
       if (
-        !fbCommentAutomationService.isWithinSchedule(
+        !commentAutomationService.isWithinSchedule(
           automation,
           workspace.timezone,
         )
       ) {
-        logAutomationSkipped({
-          automationId: automation.id,
-          messageId,
-          storyId,
-          workspaceId,
-          reason: "outside schedule",
-        })
+        logAutomationSkipped(automation.id, "outside schedule")
         continue
       }
 
-      if (!matchStory(automation.story, storyId)) {
-        logAutomationSkipped({
-          automationId: automation.id,
-          messageId,
-          storyId,
-          workspaceId,
-          reason: "story does not match",
-        })
-        continue
-      }
-
-      if (!matchIncludeKeywords(automation.includeKeywords, message)) {
-        logAutomationSkipped({
-          automationId: automation.id,
-          messageId,
-          storyId,
-          workspaceId,
-          reason: "keywords do not match",
-        })
+      const mismatch = event.findMismatch(automation)
+      if (mismatch) {
+        logAutomationSkipped(automation.id, mismatch)
         continue
       }
 
@@ -203,19 +238,23 @@ export async function processStoryReplyAutomation(
       let dispatched = false
 
       if (reply.type === "text" && reply.value) {
-        let text = reply.value
+        // Spun before the variable pass, and outside the try/catch, so a reply
+        // still varies even when contact data fails to load and the raw text
+        // below is what ships.
+        const spunValue = applySpintax(reply.value)
+        let text = spunValue
         try {
           const variables = await contactVariableService.getAll({
             contactId: contactInbox.contactId,
             contactInbox,
           })
           text = await contactVariableService.replaceAll({
-            text: reply.value,
+            text: spunValue,
             variables,
           })
         } catch (err) {
           logger.warn(
-            { err, messageId, storyId },
+            { err, messageId, ...logContext },
             "Failed to resolve variables in reply text, sending raw text",
           )
         }
@@ -243,15 +282,8 @@ export async function processStoryReplyAutomation(
           workspaceId,
           conversationId,
           contactInbox,
-          message,
-          onSkipped: (reason) =>
-            logAutomationSkipped({
-              automationId: automation.id,
-              messageId,
-              storyId,
-              workspaceId,
-              reason,
-            }),
+          message: aiMessage,
+          onSkipped: (reason) => logAutomationSkipped(automation.id, reason),
         })
       }
 
@@ -261,8 +293,15 @@ export async function processStoryReplyAutomation(
     } catch (err) {
       logger.error(
         { err, automationId: automation.id, messageId, workspaceId },
-        "Failed to process story reply automation",
+        `Failed to process ${label.toLowerCase()}`,
       )
+      await logProviderError({
+        provider: "instagram",
+        workspaceId,
+        contactId: contactInbox.contactId,
+        sourceId: contactInbox.sourceId,
+        error: err,
+      })
     }
   }
 }

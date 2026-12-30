@@ -9,7 +9,7 @@ import { customDomainService } from "../enterprise/custom-domain/service"
 import { tenantService } from "../enterprise/tenant/service"
 import { tenantHelpItemService } from "../enterprise/tenant-help-item/service"
 import { integrationContextEnv } from "../integration-context/keys"
-import { hasEnterpriseFeatures } from "../user/entitlements"
+import { hasLicenseFeature } from "../user/entitlements"
 import { workspaceService } from "../workspace/service"
 import { deriveUrls } from "./derive-urls"
 import { configuredBrandName } from "./wordmark"
@@ -20,7 +20,7 @@ export type EmailTemplate = { subject?: string; body?: string }
 
 export type TenantSettings = {
   appUrl: string
-  wsUrl: string
+  publicRealtimeUrl: string
   storageUrl: string
   name: string
   logoLightUrl: string
@@ -73,7 +73,7 @@ const buildDefaults = (helpItems: TenantHelpItemModel[]): TenantSettings => {
   )
   return {
     appUrl: derived.appUrl,
-    wsUrl: derived.wsUrl,
+    publicRealtimeUrl: derived.publicRealtimeUrl,
     storageUrl: derived.storageUrl,
     // Self-hosted instances name the product via PLATFORM_BRAND_NAME; the
     // tenant brandName (Enterprise branding) still wins when licensed.
@@ -98,6 +98,15 @@ const getDefaultSettings = async (): Promise<TenantSettings> => {
 }
 
 /**
+ * Settings for the platform itself (root tenant), with no workspace, owner, or
+ * hostname in context. Platform-administration flows must use this rather than
+ * `resolveTenantSettingsByOwner`: a super admin may also own a reseller
+ * `Tenant`, and a platform email must never pick up that reseller's branding.
+ */
+export const resolvePlatformSettings = async (): Promise<TenantSettings> =>
+  await getDefaultSettings()
+
+/**
  * Re-anchor the URL-derived settings to a white-label custom domain.
  * The env defaults key every URL off `NEXT_PUBLIC_BUILDER_URL`; on a custom
  * domain those must instead point at the tenant's own host so that public
@@ -113,7 +122,7 @@ const applyCustomDomain = (
   return {
     ...defaults,
     appUrl: derived.appUrl,
-    wsUrl: derived.wsUrl,
+    publicRealtimeUrl: derived.publicRealtimeUrl,
     storageUrl: derived.storageUrl,
     ...defaultBrandAssets(derived.appUrl),
   }
@@ -123,48 +132,46 @@ const applyTenantSetting = (
   defaults: TenantSettings,
   setting: TenantModel,
   helpItems: TenantHelpItemModel[],
-  enterpriseFeaturesEnabled: boolean,
+  brandingEnabled: boolean,
 ): TenantSettings => {
   const storageUrl = setting.storageUrl
     ? `${setting.storageUrl.replace(TRAILING_SLASH_RE, "")}/`
     : defaults.storageUrl
   // Branding (name, logos, favicon, theme), custom JS/CSS, and email
-  // templates are all gated to Enterprise/Cloud. Without a valid license the
-  // stored values are ignored and defaults apply (mail falls back to the
-  // built-in templates on null).
+  // templates are all gated on the license's `customBranding` feature.
+  // Without it the stored values are ignored and defaults apply (mail falls
+  // back to the built-in templates on null).
   return {
     ...defaults,
     storageUrl,
-    name: enterpriseFeaturesEnabled
+    name: brandingEnabled
       ? (setting.brandName ?? defaults.name)
       : defaults.name,
     logoLightUrl:
-      enterpriseFeaturesEnabled && setting.logoLightPath
+      brandingEnabled && setting.logoLightPath
         ? new URL(setting.logoLightPath, storageUrl).toString()
         : defaults.logoLightUrl,
     logoDarkUrl:
-      enterpriseFeaturesEnabled && setting.logoDarkPath
+      brandingEnabled && setting.logoDarkPath
         ? new URL(setting.logoDarkPath, storageUrl).toString()
         : defaults.logoDarkUrl,
     faviconUrl:
-      enterpriseFeaturesEnabled && setting.faviconPath
+      brandingEnabled && setting.faviconPath
         ? new URL(setting.faviconPath, storageUrl).toString()
         : defaults.faviconUrl,
-    theme: enterpriseFeaturesEnabled ? (setting.theme ?? null) : null,
-    customJS: enterpriseFeaturesEnabled ? (setting.customJs ?? null) : null,
-    customCSS: enterpriseFeaturesEnabled ? (setting.customCss ?? null) : null,
+    theme: brandingEnabled ? (setting.theme ?? null) : null,
+    customJS: brandingEnabled ? (setting.customJs ?? null) : null,
+    customCSS: brandingEnabled ? (setting.customCss ?? null) : null,
     policyUrl: setting.policyUrl ?? defaults.policyUrl,
     termsOfServiceUrl: setting.termsOfServiceUrl ?? defaults.termsOfServiceUrl,
-    signupEmailTemplate: enterpriseFeaturesEnabled
-      ? setting.signupEmailTemplate
-      : null,
-    forgotPasswordEmailTemplate: enterpriseFeaturesEnabled
+    signupEmailTemplate: brandingEnabled ? setting.signupEmailTemplate : null,
+    forgotPasswordEmailTemplate: brandingEnabled
       ? setting.forgotPasswordEmailTemplate
       : null,
-    magicLinkEmailTemplate: enterpriseFeaturesEnabled
+    magicLinkEmailTemplate: brandingEnabled
       ? setting.magicLinkEmailTemplate
       : null,
-    accountCredentialsEmailTemplate: enterpriseFeaturesEnabled
+    accountCredentialsEmailTemplate: brandingEnabled
       ? setting.accountCredentialsEmailTemplate
       : null,
     helpItems,
@@ -199,8 +206,53 @@ export const resolveTenantSettings = async (args: {
     defaults,
     tenant,
     helpItems,
-    await hasEnterpriseFeatures(),
+    await hasLicenseFeature("customBranding"),
   )
+}
+
+/** Resolve the platform app URL without a workspace, owner, or hostname context. */
+export const resolvePlatformAppUrl = (): string => {
+  const env = integrationContextEnv()
+  return deriveUrls(env.NEXT_PUBLIC_BUILDER_URL, undefined, {
+    forceHttps: parseEnvBool(env.FORCE_PUBLIC_HTTPS),
+  }).appUrl
+}
+
+/**
+ * Resolve the tenant and app URL currently serving a tenant's workspaces.
+ * A non-active tenant or one without an active custom domain falls back to
+ * the platform host, matching request-domain tenant resolution.
+ */
+export const resolveServingHost = async (
+  tenantId: string,
+): Promise<{ tenantId: string; appUrl: string }> => {
+  if (tenantId === ROOT_TENANT_ID) {
+    return {
+      tenantId: ROOT_TENANT_ID,
+      appUrl: resolvePlatformAppUrl(),
+    }
+  }
+
+  const tenant = await tenantService.findById(tenantId)
+  if (tenant?.status !== "active") {
+    return {
+      tenantId: ROOT_TENANT_ID,
+      appUrl: resolvePlatformAppUrl(),
+    }
+  }
+
+  const customDomain = await customDomainService.findActiveByTenantId(tenantId)
+  if (!customDomain) {
+    return {
+      tenantId: ROOT_TENANT_ID,
+      appUrl: resolvePlatformAppUrl(),
+    }
+  }
+
+  return {
+    tenantId,
+    appUrl: deriveUrls(`https://${customDomain.domain}`).appUrl,
+  }
 }
 
 /**
@@ -218,26 +270,31 @@ export const resolveWorkspaceAppUrl = async (args: {
   })
 
   if (workspace.tenantId !== ROOT_TENANT_ID) {
-    const domains = await customDomainService.findByTenantId(workspace.tenantId)
-    const activeDomain = domains.find((domain) => domain.status === "active")
-    if (activeDomain) {
-      return deriveUrls(`https://${activeDomain.domain}`).appUrl
+    const customDomain = await customDomainService.findActiveByTenantId(
+      workspace.tenantId,
+    )
+    if (customDomain) {
+      return deriveUrls(`https://${customDomain.domain}`).appUrl
     }
   }
 
-  const env = integrationContextEnv()
-  return deriveUrls(env.NEXT_PUBLIC_BUILDER_URL, undefined, {
-    forceHttps: parseEnvBool(env.FORCE_PUBLIC_HTTPS),
-  }).appUrl
+  return resolvePlatformAppUrl()
 }
 
 /**
- * Resolve the `REALTIME_BROADCAST_SECRET` for a workspace.
- * Returns the global env var (per-user secrets are an enterprise concern).
+ * Resolve the shared secret used for all realtime authentication.
  */
-export const resolveBroadcastSecret = (_args: {
-  workspaceId: string
-}): string => integrationContextEnv().REALTIME_BROADCAST_SECRET
+export const resolveBroadcastSecret = (): string =>
+  integrationContextEnv().REALTIME_BROADCAST_SECRET
+
+/**
+ * Resolve the validated Redis endpoint used by realtime publishers, preferring
+ * the optional dedicated REDIS_REALTIME_URL.
+ */
+export const resolveRealtimeRedisUrl = (): string => {
+  const environment = integrationContextEnv()
+  return environment.REDIS_REALTIME_URL ?? environment.REDIS_URL
+}
 
 /**
  * Resolve tenant settings for a reseller/owner directly, without a request
@@ -260,19 +317,30 @@ export const resolveTenantSettingsByOwner = async (
     defaults,
     tenant,
     helpItems,
-    await hasEnterpriseFeatures(),
+    await hasLicenseFeature("customBranding"),
   )
 }
 
 /**
  * Resolve tenant settings by request hostname (from the `x-domain` header set by
- * the builder proxy). On enterprise/cloud, maps the active CustomDomain to its
- * `Tenant` and applies that tenant's branding. On community, returns env defaults.
+ * the builder proxy). With the license's `customBranding` feature, maps the
+ * active CustomDomain to its `Tenant` and applies that tenant's branding;
+ * otherwise (community included) returns env defaults.
  */
 export const resolveTenantSettingsByDomain = async (
   domain: string | null | undefined,
 ): Promise<TenantSettings> => {
-  if (!(domain && (await hasEnterpriseFeatures()))) {
+  if (!(domain && (await hasLicenseFeature("customBranding")))) {
+    return getDefaultSettings()
+  }
+
+  // The platform's own host is never a reseller custom domain — skip the
+  // `CustomDomain` lookup.
+  const builderUrl = integrationContextEnv().NEXT_PUBLIC_BUILDER_URL
+  if (
+    URL.canParse(builderUrl) &&
+    new URL(builderUrl).hostname === domain.toLowerCase()
+  ) {
     return getDefaultSettings()
   }
 

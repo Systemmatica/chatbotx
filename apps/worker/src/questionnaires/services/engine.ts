@@ -2,6 +2,7 @@ import {
   conversationService,
   questionnaireSubmissionService,
 } from "@chatbotx.io/business"
+import { enqueueLeaderboardAward } from "@chatbotx.io/business/leaderboard"
 import type { ConversationAttributes } from "@chatbotx.io/database/partials"
 import {
   createMessageRepository,
@@ -10,7 +11,8 @@ import {
 import type { QuestionnaireQuestionModel } from "@chatbotx.io/database/types"
 import { webhookChannelOrigin } from "@chatbotx.io/events/context"
 import {
-  BUTTON_LABEL_MAX,
+  COMMON_BUTTON_LABEL_MAX,
+  getChannelFlowPolicy,
   MAX_QUICK_REPLIES,
   type QuestionnairesStepSchema,
 } from "@chatbotx.io/flow-config"
@@ -21,6 +23,7 @@ import {
 import {
   ChatJobAction,
   chatQueue,
+  flowContinuationJobOptions,
   IntegrationJobAction,
   integrationQueue,
 } from "@chatbotx.io/worker-config"
@@ -69,10 +72,14 @@ const questionQuickReplies = (
     return
   }
   const options = question.config?.options ?? []
+  // Each channel's own label limit (Telegram 64, the others 20): a longer
+  // option would be cut or rejected, so the question goes without buttons.
+  const labelMax =
+    getChannelFlowPolicy(channel)?.limits.buttonLabel ?? COMMON_BUTTON_LABEL_MAX
   if (
     options.length === 0 ||
     options.length > MAX_QUICK_REPLIES ||
-    options.some((option) => option.label.length > BUTTON_LABEL_MAX)
+    options.some((option) => option.label.length > labelMax)
   ) {
     return
   }
@@ -133,18 +140,22 @@ async function startTriggerFlow(
     return
   }
 
-  await integrationQueue.add(IntegrationJobAction.sendFlow, {
-    type: IntegrationJobAction.sendFlow,
-    data: {
-      conversationId: props.conversation.id,
-      contactInboxId: props.contactInbox.id,
-      flowId,
-      metadata: props.metadata,
-      trackingContext: props.trackingContext,
-      sendFrom: props.sendFrom,
-      origin: webhookChannelOrigin(),
+  await integrationQueue.add(
+    IntegrationJobAction.sendFlow,
+    {
+      type: IntegrationJobAction.sendFlow,
+      data: {
+        conversationId: props.conversation.id,
+        contactInboxId: props.contactInbox.id,
+        flowId,
+        metadata: props.metadata,
+        trackingContext: props.trackingContext,
+        sendFrom: props.sendFrom,
+        origin: webhookChannelOrigin(),
+      },
     },
-  })
+    flowContinuationJobOptions(props.metadata),
+  )
 }
 
 function toValidDate(value: Date | number | string | null | undefined) {
@@ -197,6 +208,8 @@ async function sendQuestion(
         (quickReplies ? data.question.title : questionText(data.question)),
       url: data.question.image?.url,
       quickReplies,
+      metadata: props.metadata,
+      isBulkBroadcast: props.isBulkBroadcast,
     },
   })
   await waitForChatJobCompletion(job, { conversationId: props.conversation.id })
@@ -331,7 +344,7 @@ export async function runQuestionnaireEngine(
   const attributes = conversation.additionalAttributes as
     | ConversationAttributes
     | undefined
-  if (attributes?.challenge) {
+  if (attributes?.challenge?.type === "step") {
     const attempts =
       (props.ctx?.variables.conversation.challengeAttempts?.value as
         | number
@@ -366,6 +379,17 @@ export async function runQuestionnaireEngine(
     }
 
     if (result.status === "completed") {
+      // WhatsApp leaderboards score a completed questionnaire ("survey").
+      // The submission is the source event; its completion time keeps a
+      // retry from scoring twice. The pre-check drops other channels.
+      await enqueueLeaderboardAward({
+        workspaceId: conversation.workspaceId,
+        contactId: conversation.contactId,
+        inboxId: props.contactInbox.inboxId,
+        rule: "survey",
+        sourceRef: `questionnaire:${result.submissionId}`,
+        eventAt: result.completedAt,
+      })
       await conversationService.updateChallenge({
         workspaceId: conversation.workspaceId,
         conversationId: conversation.id,

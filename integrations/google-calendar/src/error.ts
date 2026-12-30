@@ -1,5 +1,5 @@
 import { SdkException } from "@chatbotx.io/sdk"
-import type { Common as GoogleApisCommon } from "googleapis"
+import type { GaxiosError } from "googleapis-common"
 import { normalizeError } from "universal-error-normalizer"
 import { googleCalendarLogger } from "./logger"
 
@@ -19,7 +19,9 @@ export const handleError = (error: unknown, context: string): never => {
     finalMessage,
   )
 
-  throw new SdkException(`Google Calendar API error: ${finalMessage}`)
+  throw new SdkException(
+    `Google Calendar API error: ${finalMessage}`,
+  ).setOriginError(error)
 }
 
 const extractGoogleApiError = (error: Error) =>
@@ -30,9 +32,20 @@ const extractGoogleApiError = (error: Error) =>
         .join(", ")
     : null
 
-type AggregateGaxiosError = GoogleApisCommon.GaxiosError & {
+type AggregateGaxiosError = GaxiosError & {
   errors: { message?: string }[]
 }
 
 const isGaxiosError = (error: Error): error is AggregateGaxiosError =>
   "errors" in error && Array.isArray(error.errors)
+
+export const getGaxiosStatus = (error: unknown): number | null => {
+  if (!(error instanceof Error && "response" in error)) {
+    return null
+  }
+  const response = error.response
+  if (!response || typeof response !== "object" || !("status" in response)) {
+    return null
+  }
+  return typeof response.status === "number" ? response.status : null
+}

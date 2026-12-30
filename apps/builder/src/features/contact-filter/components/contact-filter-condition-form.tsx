@@ -1,10 +1,11 @@
 "use client"
 
 import { Button } from "@chatbotx.io/ui/components/ui/button"
+import type { DateTimePickerProps } from "@chatbotx.io/ui/components/ui/date-picker"
 import { PlusIcon } from "lucide-react"
 import { useTranslations } from "next-intl"
 import { useCallback, useState } from "react"
-import type { ContactFilterCondition } from "../schemas"
+import type { ContactFilterCondition } from "../schema"
 import {
   ContactFilterConditionDialog,
   getResetDraftForField,
@@ -14,12 +15,14 @@ import type {
   ContactFilterConditionFormDraft,
   FieldConfig,
 } from "./contact-filter-config"
+import { getDefaultFilterConfig } from "./contact-filter-config"
 
 type ContactFilterConditionFormProps = {
   onAdd: (data: ContactFilterCondition) => void
   configs: FieldConfig[]
   conditionOptions: ConditionOption[]
   enableVariables?: boolean
+  hourCycle?: DateTimePickerProps["hourCycle"]
 }
 
 export const ContactFilterConditionForm = ({
@@ -27,16 +30,17 @@ export const ContactFilterConditionForm = ({
   configs,
   conditionOptions,
   enableVariables = false,
+  hourCycle,
 }: ContactFilterConditionFormProps) => {
   const t = useTranslations()
   const [open, setOpen] = useState(false)
 
   const getInitialDraft = useCallback((): ContactFilterConditionFormDraft => {
-    const firstConfig = configs[0]
-    const resetDraft = getResetDraftForField(firstConfig, conditionOptions)
+    const defaultConfig = getDefaultFilterConfig(configs)
+    const resetDraft = getResetDraftForField(defaultConfig, conditionOptions)
 
     return {
-      field: firstConfig?.name ?? "",
+      field: defaultConfig?.name ?? "",
       ...resetDraft,
     }
   }, [configs, conditionOptions])
@@ -62,6 +66,7 @@ export const ContactFilterConditionForm = ({
         conditionOptions={conditionOptions}
         configs={configs}
         enableVariables={enableVariables}
+        hourCycle={hourCycle}
         initialDraft={getInitialDraft()}
         key={String(open)}
         onOpenChange={setOpen}

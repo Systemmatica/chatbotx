@@ -12,7 +12,11 @@
       "packages/**",
       "integrations/**",
       "!**/.next",
+      "!**/next-env.d.ts",
+      "!**/messages/*.d.json.ts",
+      "!**/packages/database/drizzle",
       "!**/.turbo",
+      "!**/docs/meta-business-agent/mockups",
       "!**/packages/ui/src/components/data-table",
       "!**/packages/ui/src/components/ui",
       "!**/packages/ui/src/lib",
@@ -20,11 +24,15 @@
       "!**/packages/ui/src/components/carousel-snap.tsx",
       "!**/packages/ui/src/types/data-table.ts",
       "!**/dist",
+      "!**/apps/mcp-server/src/profiles/openai-manifest.json",
       "!**/coverage",
       "!**/.github/assets/readme",
       "!**/apps/builder/public/brand",
       "!**/apps/builder/public/chat-widget/plugin-toggle.svg",
-      "!**/.claude"
+      "!**/.claude",
+      "!**/playwright-report",
+      "!**/test-results",
+      "!**/blob-report"
     ]
   },
   "formatter": {
@@ -40,6 +48,9 @@
   },
   "linter": {
     "enabled": true,
+    "domains": {
+      "test": "recommended"
+    },
     "rules": {
       "recommended": true,
       "correctness": {
@@ -80,5 +91,69 @@
       "trailingCommas": "all"
     }
   },
+  "overrides": [
+    {
+      "includes": ["apps/**", "integrations/**", "!**/__tests__/**"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "paths": {
+                  "@chatbotx.io/database/client": {
+                    "importNames": ["db"],
+                    "message": "App code calls a service from @chatbotx.io/business, never db directly. See .agents/rules/data-access.md."
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "includes": [
+        "apps/builder/src/app/integrations/\\[...integration\\]/callback.ts",
+        "apps/builder/src/features/integration-instagram/actions/disconnect-instagram.ts",
+        "apps/builder/src/features/integration-instagram/lib/update-instagram-settings.ts",
+        "apps/builder/src/features/integration-messenger/lib/update-messenger-settings.ts",
+        "apps/builder/src/features/integration-whatsapp/actions/disconnect.action.ts",
+        "apps/builder/src/features/messages/actions/create-webchat-message.action.ts",
+        "apps/worker/scripts/webhook-delivery-perf.ts",
+        "apps/worker/src/ai-agent/handlers/process-conversation-source-embedding.ts",
+        "apps/worker/src/ai-agent/handlers/process-pending-embeddings.ts",
+        "apps/worker/src/default/handlers/send-audit-log.ts",
+        "apps/worker/src/integration/handlers/flow.ts",
+        "apps/worker/src/sequence-scheduler/revert-dispatch.ts",
+        "apps/worker/src/sequence-scheduler/services/retry-scheduler.service.ts",
+        "apps/worker/src/trigger/services/handoff-executor.service.ts"
+      ],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": "off"
+          }
+        }
+      }
+    },
+    {
+      "includes": [
+        "apps/builder/**",
+        "packages/ui/**",
+        "packages/analytics-nextjs/**",
+        "packages/minigame-ui/**"
+      ],
+      "linter": { "domains": { "react": "recommended" } }
+    },
+    {
+      "includes": ["apps/builder/**", "packages/auth/**", "packages/ui/**"],
+      "linter": { "domains": { "next": "recommended" } }
+    },
+    {
+      "includes": ["apps/builder/e2e/**"],
+      "linter": { "rules": { "performance": { "useTopLevelRegex": "off" } } }
+    }
+  ],
   "extends": ["ultracite/biome/core", "ultracite/biome/next"]
 }

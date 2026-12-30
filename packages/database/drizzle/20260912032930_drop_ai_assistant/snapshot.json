@@ -1,0 +1,124 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "b8c75a25-e938-41e9-99b8-3e88e0a74a8c",
+  "prevIds": [
+    "24977fb3-bcbe-458c-aa6f-5fddaa6aae8c"
+  ],
+  "footprints": [
+    {
+      "statementType": "drop_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "IntegrationOpenai"
+      ],
+      "writes": [
+        "s|fk|public.IntegrationOpenai.IntegrationOpenai_aiAssistantId_AIAssistant_id_fkey",
+        "n|fk|public.IntegrationOpenai.IntegrationOpenai_aiAssistantId_AIAssistant_id_fkey",
+        "e|fk|public.IntegrationOpenai.IntegrationOpenai_aiAssistantId_AIAssistant_id_fkey",
+        "n|con|public.IntegrationOpenai.IntegrationOpenai_aiAssistantId_AIAssistant_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.IntegrationOpenai",
+        "n|sch|public",
+        "e|col|public.IntegrationOpenai.aiAssistantId"
+      ]
+    },
+    {
+      "statementType": "drop_table",
+      "statementTarget": [
+        "table",
+        "public",
+        "AIAssistant"
+      ],
+      "writes": [
+        "s|tbl|public.AIAssistant",
+        "n|tbl|public.AIAssistant",
+        "e|tbl|public.AIAssistant",
+        "n|rel|public.AIAssistant",
+        "n|type|public.AIAssistant"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "drop_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "IntegrationOpenai",
+        "aiAssistantId"
+      ],
+      "writes": [
+        "s|col|public.IntegrationOpenai.aiAssistantId",
+        "n|col|public.IntegrationOpenai.aiAssistantId",
+        "e|col|public.IntegrationOpenai.aiAssistantId"
+      ],
+      "reads": [
+        "n|tbl|public.IntegrationOpenai",
+        "n|sch|public"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "drop",
+      "key": "tables\u0000[\"public\",\"AIAssistant\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"AIAssistant\",\"id\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"AIAssistant\",\"createdAt\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"AIAssistant\",\"updatedAt\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"AIAssistant\",\"workspaceId\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"AIAssistant\",\"name\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"AIAssistant\",\"prompt\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"AIAssistant\",\"model\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"AIAssistant\",\"attachmentIds\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"AIAssistant\",\"temperature\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"IntegrationOpenai\",\"aiAssistantId\"]"
+    },
+    {
+      "op": "drop",
+      "key": "fks\u0000[\"public\",\"AIAssistant\",\"AIAssistant_workspaceId_Workspace_id_fkey\"]"
+    },
+    {
+      "op": "drop",
+      "key": "fks\u0000[\"public\",\"IntegrationOpenai\",\"IntegrationOpenai_aiAssistantId_AIAssistant_id_fkey\"]"
+    },
+    {
+      "op": "drop",
+      "key": "pks\u0000[\"public\",\"AIAssistant\",\"AIAssistant_pkey\"]"
+    }
+  ]
+}

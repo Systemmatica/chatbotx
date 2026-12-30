@@ -1,4 +1,4 @@
-import { relationsFilterToSQL, sql } from "drizzle-orm"
+import { sql } from "drizzle-orm"
 import { PgDialect } from "drizzle-orm/pg-core"
 import { describe, expect, test } from "vitest"
 import { operatorTypes } from "../src/partials"
@@ -12,6 +12,7 @@ import {
   isContactFilterGroup,
   pruneContactFilterFields,
 } from "../src/queries/contact-filter"
+import { relationsFilterToSQL } from "../src/relations-filter"
 import { contactInboxModel, contactModel } from "../src/schema"
 
 const dialect = new PgDialect()

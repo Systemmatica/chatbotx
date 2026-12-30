@@ -1,10 +1,14 @@
 // @vitest-environment node
 
+import { readdirSync } from "node:fs"
+import { join } from "node:path"
+import type { ReactElement } from "react"
 import { renderToStaticMarkup } from "react-dom/server"
 import { beforeEach, describe, expect, test, vi } from "vitest"
 
 const {
   mockResolveGuardedWorkspaceId,
+  mockResolveMemberGuardedWorkspace,
   mockRequireWorkspacePermission,
   mockGetCurrentUserAndTargetWorkspace,
   mockGetCurrentUserId,
@@ -12,8 +16,14 @@ const {
   mockRedirect,
   mockInboxCardList,
 } = vi.hoisted(() => ({
-  mockResolveGuardedWorkspaceId: vi.fn(async () => "ws-1"),
-  mockRequireWorkspacePermission: vi.fn(async () => undefined),
+  mockResolveGuardedWorkspaceId: vi.fn(async () => "1"),
+  mockResolveMemberGuardedWorkspace: vi.fn(async () => ({
+    workspaceId: "1",
+    canManage: false,
+  })),
+  mockRequireWorkspacePermission: vi.fn(async () => ({
+    targetWorkspace: { tenantId: "1" },
+  })),
   mockGetCurrentUserAndTargetWorkspace: vi.fn(),
   mockGetCurrentUserId: vi.fn(),
   mockNotFound: vi.fn(() => {
@@ -26,11 +36,16 @@ const {
 vi.mock("@/lib/auth/require-workspace-permission", () => ({
   requireWorkspacePermission: mockRequireWorkspacePermission,
   resolveGuardedWorkspaceId: mockResolveGuardedWorkspaceId,
+  resolveMemberGuardedWorkspace: mockResolveMemberGuardedWorkspace,
 }))
 
 vi.mock("@/lib/auth/utils", () => ({
   getCurrentUserAndTargetWorkspace: mockGetCurrentUserAndTargetWorkspace,
   getCurrentUserId: mockGetCurrentUserId,
+}))
+
+vi.mock("@/features/analytics/components/analytics-channel-filter", () => ({
+  AnalyticsChannelFilter: () => null,
 }))
 
 vi.mock("next/navigation", () => ({
@@ -46,11 +61,9 @@ vi.mock("@chatbotx.io/analytics-nextjs/components/contacts-dashboard", () => ({
   ContactsDashboard: () => null,
 }))
 
-vi.mock("@/features/analytics/components/analytics-nav", () => ({
-  AnalyticsNav: () => null,
-}))
-
 vi.mock("@chatbotx.io/business", () => ({
+  isBillingEnabled: async () => false,
+  templateInstallIntentService: { clear: vi.fn(async () => undefined) },
   isWorkspaceScheduledForDeletion: (
     workspace:
       | { scheduledDeletionAt?: Date | string | null }
@@ -59,9 +72,15 @@ vi.mock("@chatbotx.io/business", () => ({
   ) => Boolean(workspace?.scheduledDeletionAt),
   inboxService: {
     distinctConnectedChannels: vi.fn(async () => []),
+    listAnalyticsFilterOptions: vi.fn(async () => []),
+    find: vi.fn(async () => ({ markReadOnOutbound: false })),
+  },
+  integrationWebchatService: {
+    findByIdForWorkspace: vi.fn(async () => ({})),
   },
   platformCredentialService: {
     resolveForOwner: vi.fn(async () => null),
+    findOwnerApp: vi.fn(async () => undefined),
   },
   tenantService: {
     resolveVisibleChannels: vi.fn(async () => [
@@ -80,6 +99,19 @@ vi.mock("@chatbotx.io/business", () => ({
   },
 }))
 
+// The pending-approval channel allowlist (Threads) reads the session. These
+// suites cover tenant channel policy, not that gate, so it is stubbed as
+// "previewer" and passes every channel through untouched.
+vi.mock("@/lib/workspace/preview-channels", () => ({
+  PREVIEW_CHANNELS: ["threads"],
+  canSeePreviewChannels: vi.fn(async () => true),
+  filterPreviewChannels: vi.fn(async (channels: string[]) => [...channels]),
+}))
+
+vi.mock("@/lib/tenant/request-tenant", () => ({
+  resolveRequestTenantId: vi.fn(async () => "1"),
+}))
+
 vi.mock("@/lib/platform-credential-owner", () => ({
   resolvePlatformOwnerId: vi.fn(async () => "owner-1"),
   resolveOwnerForWorkspace: vi.fn(async () => "owner-1"),
@@ -87,6 +119,10 @@ vi.mock("@/lib/platform-credential-owner", () => ({
 
 vi.mock("@/lib/workspace-quota", () => ({
   resolveWorkspaceBlockState: vi.fn(async () => ({
+    blocked: false,
+    blockReason: null,
+  })),
+  getWorkspaceBlockStateForRender: vi.fn(async () => ({
     blocked: false,
     blockReason: null,
   })),
@@ -98,6 +134,7 @@ vi.mock("@/features/inboxes/components/inbox-card-list", () => ({
 
 vi.mock("@/features/inboxes/queries", () => ({
   listInboxes: vi.fn(async () => ({ data: [] })),
+  listInboxContactCounts: vi.fn(async () => ({ data: [] })),
 }))
 
 vi.mock("@/features/inboxes/components/inbox-select-card", () => ({
@@ -110,18 +147,6 @@ vi.mock(
     InstagramLoginSelect: () => null,
   }),
 )
-
-vi.mock("@/features/integration-instagram/libs/oauth", () => ({
-  generateInstagramRedirectUri: vi.fn(async () => ""),
-}))
-
-vi.mock("@/features/integration-instagram/libs/oauth-facebook", () => ({
-  generateInstagramFacebookRedirectUri: vi.fn(async () => ""),
-}))
-
-vi.mock("@/features/integration-messenger/libs/oauth", () => ({
-  generateMessengerRedirectUri: vi.fn(async () => ""),
-}))
 
 vi.mock("@/features/integration-telegram/components/telegram-connect", () => ({
   TelegramConnect: () => null,
@@ -143,14 +168,6 @@ vi.mock("@/features/integration-zalo/libs/zalo", () => ({
   generateZaloRedirectUri: vi.fn(async () => ""),
 }))
 
-vi.mock("@/features/flows/provider/flow-store-context", () => ({
-  FlowStoreProvider: ({ children }: { children: unknown }) => children,
-}))
-
-vi.mock("@/features/custom-fields/provider/custom-field-store-context", () => ({
-  CustomFieldStoreProvider: ({ children }: { children: unknown }) => children,
-}))
-
 vi.mock(
   "@/features/integration-webchat/components/create-webchat-form",
   () => ({
@@ -164,10 +181,6 @@ vi.mock(
     UpdateWebchatForm: () => null,
   }),
 )
-
-vi.mock("@/features/integration-webchat/queries", () => ({
-  findIntegrationWebchat: vi.fn(async () => ({})),
-}))
 
 vi.mock(
   "@/features/integration-instagram/components/update-instagram-form",
@@ -221,7 +234,7 @@ const { default: CreateChannelPage } = await import(
   "../src/app/(no-sidebar)/channels/create/page"
 )
 const { default: DashboardLayout } = await import(
-  "../src/app/space/[workspaceId]/dashboard/layout"
+  "../src/app/space/[workspaceId]/dashboard/(analytics)/layout"
 )
 const { default: MessengerLayout } = await import(
   "../src/app/space/[workspaceId]/messengers/[id]/layout"
@@ -238,6 +251,20 @@ const { default: CreateWebchatPage } = await import(
 const { default: WhatsappLayout } = await import(
   "../src/app/space/[workspaceId]/(integrations)/whatsapps/[id]/layout"
 )
+const { default: WhatsappAdminLayout } = await import(
+  "../src/app/space/[workspaceId]/(integrations)/whatsapps/[id]/(admin)/layout"
+)
+
+const whatsappRouteDir = join(
+  import.meta.dirname,
+  "../src/app/space/[workspaceId]/(integrations)/whatsapps/[id]",
+)
+const PAGE_OR_ROUTE_FILE = /^(page|route)\.[jt]sx?$/
+const routeSegments = (dir: string) =>
+  readdirSync(dir, { withFileTypes: true })
+    .filter((entry) => entry.isDirectory())
+    .map((entry) => entry.name)
+    .sort()
 
 const basePermissions = {
   superAdmin: false,
@@ -248,6 +275,9 @@ const basePermissions = {
   emailAndPhone: false,
   broadcast: false,
   ecommerce: false,
+  triggers: false,
+  webhooks: false,
+  conversions: false,
 }
 
 describe("channel route guards", () => {
@@ -261,13 +291,13 @@ describe("channel route guards", () => {
       CreateChannelPage({
         searchParams: Promise.resolve({
           channel: "whatsapp",
-          workspaceId: "ws-1",
+          workspaceId: "1",
         }),
       }),
     ).resolves.toBeDefined()
 
     expect(mockRequireWorkspacePermission).toHaveBeenCalledWith(
-      "ws-1",
+      "1",
       "superAdmin",
     )
   })
@@ -287,6 +317,7 @@ describe("channel route guards", () => {
 
   test("hides the dashboard add-channel card for non-superAdmins", async () => {
     mockGetCurrentUserAndTargetWorkspace.mockResolvedValue({
+      user: { mustChangePassword: false },
       targetWorkspace: { ownerId: "owner-1" },
       targetWorkspaceMember: {
         permissions: {
@@ -298,14 +329,14 @@ describe("channel route guards", () => {
 
     const dashboardTree = await DashboardLayout({
       children: null,
-      params: Promise.resolve({ workspaceId: "ws-1" }),
+      params: Promise.resolve({ workspaceId: "1" }),
     })
     renderToStaticMarkup(dashboardTree)
 
     expect(mockInboxCardList).toHaveBeenCalledWith(
       expect.objectContaining({
         allowAddNew: false,
-        workspaceId: "ws-1",
+        workspaceId: "1",
       }),
       undefined,
     )
@@ -313,6 +344,7 @@ describe("channel route guards", () => {
 
   test("shows the dashboard add-channel card for superAdmins", async () => {
     mockGetCurrentUserAndTargetWorkspace.mockResolvedValue({
+      user: { mustChangePassword: false },
       targetWorkspace: { ownerId: "owner-1" },
       targetWorkspaceMember: {
         permissions: {
@@ -325,14 +357,14 @@ describe("channel route guards", () => {
 
     const dashboardTree = await DashboardLayout({
       children: null,
-      params: Promise.resolve({ workspaceId: "ws-1" }),
+      params: Promise.resolve({ workspaceId: "1" }),
     })
     renderToStaticMarkup(dashboardTree)
 
     expect(mockInboxCardList).toHaveBeenCalledWith(
       expect.objectContaining({
         allowAddNew: true,
-        workspaceId: "ws-1",
+        workspaceId: "1",
       }),
       undefined,
     )
@@ -342,38 +374,101 @@ describe("channel route guards", () => {
     await expect(
       MessengerLayout({
         children: null,
-        params: Promise.resolve({ workspaceId: "ws-1", id: "msg-1" }),
+        params: Promise.resolve({ workspaceId: "1", id: "11" }),
       }),
     ).resolves.toBeDefined()
     await expect(
       UpdateInstagramPage({
-        params: Promise.resolve({ workspaceId: "ws-1", id: "ig-1" }),
+        params: Promise.resolve({ workspaceId: "1", id: "12" }),
       }),
     ).resolves.toBeDefined()
     await expect(
       WebchatEditPage({
-        params: Promise.resolve({ workspaceId: "ws-1", id: "wc-1" }),
+        params: Promise.resolve({ workspaceId: "1", id: "13" }),
       }),
     ).resolves.toBeDefined()
     await expect(
       CreateWebchatPage({
-        params: Promise.resolve({ workspaceId: "ws-1" }),
+        params: Promise.resolve({ workspaceId: "1" }),
       }),
     ).resolves.toBeDefined()
     await expect(
-      WhatsappLayout({
+      WhatsappAdminLayout({
         children: null,
-        params: Promise.resolve({ workspaceId: "ws-1", id: "wa-1" }),
+        params: Promise.resolve({ workspaceId: "1", id: "14" }),
       }),
-    ).resolves.toBeDefined()
+    ).resolves.toBeNull()
 
     expect(mockResolveGuardedWorkspaceId).toHaveBeenCalledWith(
       expect.any(Promise),
       "superAdmin",
     )
     expect(mockRequireWorkspacePermission).toHaveBeenCalledWith(
-      "ws-1",
+      "1",
       "superAdmin",
     )
+  })
+
+  test.each([
+    false,
+    true,
+  ])("the whatsapp layout only requires membership and hands canManage=%s to the tabs and breadcrumb", async (canManage) => {
+    mockResolveMemberGuardedWorkspace.mockResolvedValueOnce({
+      workspaceId: "1",
+      canManage,
+    })
+
+    const tree = (await WhatsappLayout({
+      children: null,
+      params: Promise.resolve({ workspaceId: "1", id: "14" }),
+    })) as ReactElement<{ children: ReactElement[] }>
+    const [breadcrumb, tabs] = tree.props.children
+
+    expect(mockResolveMemberGuardedWorkspace).toHaveBeenCalledWith(
+      expect.any(Promise),
+    )
+    expect(mockResolveGuardedWorkspaceId).not.toHaveBeenCalled()
+    expect((tabs.props as { canManage: boolean }).canManage).toBe(canManage)
+    expect(
+      (breadcrumb.props as { items: { href: string }[] }).items[0]?.href,
+    ).toBe(canManage ? "/space/1/settings/channels" : "")
+  })
+
+  test("the (admin) layout keeps its routes super-admin only", async () => {
+    await WhatsappAdminLayout({
+      children: null,
+      params: Promise.resolve({ workspaceId: "1", id: "14" }),
+    })
+
+    expect(mockResolveGuardedWorkspaceId).toHaveBeenCalledWith(
+      expect.any(Promise),
+      "superAdmin",
+    )
+  })
+
+  test("the 11 whatsapp admin routes live under (admin) and meta-business-agent does not", () => {
+    expect(routeSegments(join(whatsappRouteDir, "(admin)"))).toEqual([
+      "account-healths",
+      "ads",
+      "automation",
+      "calls",
+      "capi",
+      "ecommerce",
+      "flows",
+      "message-templates",
+      "profile",
+      "settings",
+      "useful-links",
+    ])
+    // Every other route is open to members; only the agent tab exists today.
+    expect(
+      routeSegments(whatsappRouteDir).filter((name) => name !== "(admin)"),
+    ).toEqual(["meta-business-agent"])
+    // A page or route handler directly in [id]/ would skip the (admin) guard.
+    expect(
+      readdirSync(whatsappRouteDir).filter((name) =>
+        PAGE_OR_ROUTE_FILE.test(name),
+      ),
+    ).toEqual([])
   })
 })

@@ -1,7 +1,9 @@
 import { contactCustomFieldValueService } from "@chatbotx.io/business/contact-custom-field-value"
 import { smartDelayTypes } from "@chatbotx.io/database/partials"
+import type { FlowVersionModel } from "@chatbotx.io/database/types"
 import { webhookChannelOrigin } from "@chatbotx.io/events/context"
 import {
+  type ButtonStepProps,
   computeTriggerAt,
   type EdgeSchema,
   type SplitTrafficStepSchema,
@@ -9,51 +11,69 @@ import {
   type StartExternalFlowStepSchema,
   type StartExternalNodeStepSchema,
   type StepType,
+  splitWaTemplateStepButtons,
   stepTypes,
+  WA_TEMPLATE_STATUS_BRANCHES,
+  WA_TEMPLATE_STATUS_BUTTON_LABELS,
   type WaitStepSchema,
+  type WaTemplateStatusBranch,
 } from "@chatbotx.io/flow-config"
 import {
   type ChatJobSendFlowStep,
+  flowContinuationJobOptions,
+  HeavyJobAction,
   IntegrationJobAction,
   integrationQueue,
 } from "@chatbotx.io/worker-config"
 import { logger } from "../../lib/logger"
+import { mintRandomFlowExecutionKey } from "../flow-execution-key"
 import { syncActiveCampaignContact } from "./active-campaign-handler"
 import { handleAIAnalyzeImage } from "./analyze-image"
 import { appointmentScheduling } from "./appointment-scheduling"
+import {
+  type CallPhoneNumberReplyProps,
+  resolveCallPhoneNumberReply,
+} from "./call-phone-number"
 import { handleCondition } from "./condition"
 import {
   addContactNotes,
   addContactSequence,
   addContactTag,
+  changeGamificationScore,
   clearContactCustomField,
   deleteContact,
   markEmailVerified,
   optInEmail,
+  optInSms,
   optOutEmail,
+  optOutSms,
   removeContactSequence,
   removeContactTag,
   setContactCustomField,
   subscribeBroadcast,
   unsubscribeBroadcast,
 } from "./contact"
+import { type CopyTextReplyProps, resolveCopyTextReply } from "./copy-text"
 import { markCouponUsed, setUpCoupon } from "./coupon"
 import { handleAIDeleteMessageHistory } from "./delete-message-history"
 import { subscribeDripSubscriber } from "./drip-handler"
-import { handleAIEditImage } from "./edit-image"
+import { evaluateDecision } from "./evaluate-decision"
 import { handleAIExtractData } from "./extract-data/index"
 import { handleFacebookCustomAudience } from "./facebook-custom-audience-handler"
+import { findPlacesNearMe } from "./find-places-near-me"
 import {
   type ExecuteStepProps,
   enqueueFlowStepMessage,
+  type HeavyStepProps,
   seekConnectedNode,
 } from "./flow-utils"
 import { handleFollowUp } from "./follow-up"
-import { handleAIGenerateImage } from "./generate-image"
 import { handleAIGenerateText } from "./generate-text"
 import { handleAIGenerateTextAgent } from "./generate-text-agent"
 import { addGetResponseContact } from "./get-response-handler"
 import { getUserData } from "./get-user-data"
+import { handleSendGoogleAdsConversionStep } from "./google-ads/send-google-ads-conversion-step-handler"
+import { runViaHeavyWorker } from "./heavy-step-runner"
 import { syncKlaviyoProfile } from "./klaviyo-handler"
 import { addMailchimpMember } from "./mailchimp-handler"
 import { addMailerLiteSubscriber } from "./mailer-lite-handler"
@@ -68,12 +88,12 @@ import {
 import { handleSendMetaCapiEventStep } from "./meta-conversions/send-meta-capi-event-step-handler"
 import { addOrUpdateMoosendContact } from "./moosend-handler"
 import { notifyAgent } from "./notify-agent"
+import { handlePipelineStep } from "./pipeline"
 import { questionnaires } from "./questionnaires"
 import { sendEmail } from "./send-email"
+import { buildSendFlowJob, pickSendFlowExtras } from "./send-flow-job"
 import { addSendGridContact } from "./sendgrid-handler"
 import { scheduleSmartDelayResume } from "./smart-delay"
-import { handleAISpeechToText } from "./speech-to-text"
-
 import {
   clearSpreadsheetRow,
   getSpreadsheetRandomRow,
@@ -81,7 +101,6 @@ import {
   sendSpreadsheetData,
   updateSpreadsheetRow,
 } from "./spreadsheet-handler"
-
 import {
   stepArchiveConversation,
   stepAssignConversation,
@@ -90,12 +109,17 @@ import {
   stepDisableBot,
   stepEnableBot,
   stepFollowConversation,
+  stepMarkConversationAsRead,
+  stepMarkConversationAsUnread,
   stepSendTyping,
+  stepThreadControl,
   stepUnarchiveConversation,
   stepUnassignConversation,
   stepUnfollowConversation,
+  stepVoiceHangUp,
+  stepVoiceTransferCall,
 } from "./step-handlers"
-import { handleAITextToSpeech } from "./text-to-speech"
+import { handleSendTiktokEventStep } from "./tiktok-events/send-tiktok-event-step-handler"
 import {
   countCharacters,
   externalRequest,
@@ -105,6 +129,36 @@ import {
   handleExecuteJavascript,
 } from "./tool-handler"
 import { handleTriggerN8nStep } from "./trigger-n8n-handler"
+import {
+  zaloPersonalFindUser,
+  zaloPersonalFriendRequest,
+} from "./zalo-personal-steps"
+
+/**
+ * The delivery statuses of a template step whose button does anything when the
+ * status arrives: it runs actions or its handle is wired to another node. A bare
+ * placeholder button does nothing, so its status is plain bookkeeping. Matched
+ * by label, as the message-status handler matches them.
+ */
+function connectedStatusBranches(
+  step: ChatJobSendFlowStep["data"]["step"],
+  flowVersion: FlowVersionModel,
+): WaTemplateStatusBranch[] {
+  if (step.stepType !== stepTypes.enum.sendWaTemplateMessage) {
+    return []
+  }
+  const { statusButtons } = splitWaTemplateStepButtons(step.buttons)
+  const isConnected = (button: ButtonStepProps): boolean =>
+    button.steps.length > 0 ||
+    seekConnectedNode(flowVersion, button.id) !== undefined
+  return WA_TEMPLATE_STATUS_BRANCHES.filter((status) =>
+    statusButtons.some(
+      (button) =>
+        button.label === WA_TEMPLATE_STATUS_BUTTON_LABELS[status] &&
+        isConnected(button),
+    ),
+  )
+}
 
 export async function sendFlowMessage(
   props: ExecuteStepProps<ChatJobSendFlowStep["data"]["step"]>,
@@ -116,11 +170,15 @@ export async function sendFlowMessage(
     step,
     trackingContext,
     metadata,
+    isBulkBroadcast,
     quickReplies,
     sendFrom,
+    sentByUserId,
     commentAnchor,
     appointmentId,
+    precedesStepQuestion,
   } = props
+  const statusBranches = connectedStatusBranches(step, flowVersion)
   await enqueueFlowStepMessage({
     conversationId: conversation.id,
     contactInboxId: props.contactInbox.id,
@@ -130,11 +188,30 @@ export async function sendFlowMessage(
     step,
     trackingContext,
     metadata,
+    isBulkBroadcast,
     quickReplies,
     sendFrom,
+    sentByUserId,
     commentAnchor,
     appointmentId,
+    ...(statusBranches.length > 0 && { statusBranches }),
+    ...(precedesStepQuestion ? { precedesStepQuestion: true } : {}),
+    ...(props.smsDirect ? { smsDirect: props.smsDirect } : {}),
   })
+}
+
+async function replyWithCallPhoneNumber(props: CallPhoneNumberReplyProps) {
+  const step = await resolveCallPhoneNumberReply(props)
+  if (step) {
+    await sendFlowMessage({ ...props, step, quickReplies: undefined })
+  }
+}
+
+async function replyWithCopyText(props: CopyTextReplyProps) {
+  const step = await resolveCopyTextReply(props)
+  if (step) {
+    await sendFlowMessage({ ...props, step, quickReplies: undefined })
+  }
 }
 
 async function splitTraffic({
@@ -144,10 +221,16 @@ async function splitTraffic({
   step,
   targetId,
   useLatestFlowVersion,
+  metadata,
+  isBulkBroadcast,
   sendFrom,
+  sentByUserId,
   nodeVisits,
   commentAnchor,
   appointmentId,
+  triggerMessageId,
+  triggerMessageCreatedAt,
+  startedByContactMessage,
 }: ExecuteStepProps<SplitTrafficStepSchema>) {
   if (!(targetId && step.cases.length)) {
     return
@@ -170,21 +253,35 @@ async function splitTraffic({
   const connectedEdge = edges.find((edge) => edge.sourceHandle === sourceHandle)
 
   if (connectedEdge?.target) {
-    await integrationQueue.add(IntegrationJobAction.sendFlow, {
-      type: IntegrationJobAction.sendFlow,
-      data: {
-        conversationId: conversation.id,
-        contactInboxId: contactInbox.id,
-        flowId: flowVersion.flowId,
-        flowVersionId: useLatestFlowVersion ? undefined : flowVersion.id,
-        nodeId: connectedEdge.target,
-        sendFrom,
-        nodeVisits,
-        commentAnchor,
-        appointmentId,
-        origin: webhookChannelOrigin(),
+    await integrationQueue.add(
+      IntegrationJobAction.sendFlow,
+      {
+        type: IntegrationJobAction.sendFlow,
+        data: {
+          conversationId: conversation.id,
+          contactInboxId: contactInbox.id,
+          flowId: flowVersion.flowId,
+          flowVersionId: useLatestFlowVersion ? undefined : flowVersion.id,
+          nodeId: connectedEdge.target,
+          // Forward the current job's metadata across the split — without
+          // this, a broadcast-dispatched flow crossing a Split Traffic step
+          // lost its `broadcastId` attribution and the stop/resume guard in
+          // `runFlowNode` never fired for the branch taken here (fix round 1).
+          metadata,
+          isBulkBroadcast,
+          sendFrom,
+          sentByUserId,
+          nodeVisits,
+          triggerMessageId,
+          triggerMessageCreatedAt,
+          startedByContactMessage,
+          commentAnchor,
+          appointmentId,
+          origin: webhookChannelOrigin(),
+        },
       },
-    })
+      flowContinuationJobOptions(metadata),
+    )
   }
 }
 
@@ -196,6 +293,25 @@ async function splitTraffic({
 // the anchor: private falls back to the normal (messaging-window-gated) DM
 // send, public falls back to a normal flow DM instead of a comment reply.
 // Fixing this needs a schema change; out of scope for now.
+//
+// Accepted residual (fix round 1, stop/resume guard): `metadata` itself DOES
+// survive a wait pause — `ContactOnSmartDelay.metadata` is a real column and
+// `buildSendFlowResumeJob` (smart-delay.ts) reads it back, so the broadcast
+// stop/resume guard in `runFlowNode` still fires correctly on the resumed
+// job. What is intentionally NOT carried is `initialBroadcastDispatch`:
+// `SmartDelayResumeJobExtras` has no such field, by design — a wait-resume
+// is a continuation, not the producer's first dispatch, so replaying it
+// would duplicate the flow head. The consequence: a broadcast recipient
+// parked on a Wait step whose broadcast gets stopped is skipped without a
+// `sent` reset when the wait timer eventually fires (correct — no
+// duplicate), but that also means a later broadcast Resume never re-targets
+// this recipient (nothing ever reset its row), so its delivery is
+// permanently truncated at the wait boundary unless the timer happens to
+// fire while the broadcast is independently sendable again. Do not "fix" this
+// by threading `initialBroadcastDispatch` through the resume path — that
+// would reintroduce the same duplicate-delivery bug this guard exists to
+// prevent.
+//
 async function handleWait({
   conversation,
   flowVersion,
@@ -254,7 +370,7 @@ async function handleWait({
     flowVersionId: useLatestFlowVersion ? null : flowVersion.id,
     conversationId: conversation.id,
     contactInboxId,
-    connectedNodeId,
+    nodeId: connectedNodeId,
     stepId: step.id,
     metadata,
     sendFrom,
@@ -267,75 +383,66 @@ async function handleWait({
 async function startAnotherNode(
   props: ExecuteStepProps<StartAnotherNodeStepSchema>,
 ) {
-  await integrationQueue.add(IntegrationJobAction.sendFlow, {
-    type: IntegrationJobAction.sendFlow,
-    data: {
-      conversationId: props.conversation.id,
-      contactInboxId: props.contactInbox.id,
-      flowId: props.flowVersion.flowId,
-      flowVersionId: props.flowVersion.id,
-      nodeId: props.step.nodeId,
-      metadata: props.metadata,
-      appointmentId: props.appointmentId,
-      sendFrom: props.sendFrom,
-      nodeVisits: props.nodeVisits,
-      commentAnchor: props.commentAnchor,
-      origin: webhookChannelOrigin(),
+  await integrationQueue.add(
+    IntegrationJobAction.sendFlow,
+    {
+      type: IntegrationJobAction.sendFlow,
+      data: {
+        conversationId: props.conversation.id,
+        contactInboxId: props.contactInbox.id,
+        flowId: props.flowVersion.flowId,
+        flowVersionId: props.flowVersion.id,
+        nodeId: props.step.nodeId,
+        metadata: props.metadata,
+        isBulkBroadcast: props.isBulkBroadcast,
+        appointmentId: props.appointmentId,
+        sendFrom: props.sendFrom,
+        sentByUserId: props.sentByUserId,
+        nodeVisits: props.nodeVisits,
+        triggerMessageId: props.triggerMessageId,
+        triggerMessageCreatedAt: props.triggerMessageCreatedAt,
+        startedByContactMessage: props.startedByContactMessage,
+        commentAnchor: props.commentAnchor,
+        origin: webhookChannelOrigin(),
+      },
     },
-  })
+    flowContinuationJobOptions(props.metadata),
+  )
 }
 
-async function startExternalFlow({
-  conversation,
-  contactInbox,
-  step,
-  metadata,
-  sendFrom,
-  nodeVisits,
-  commentAnchor,
-  appointmentId,
-}: ExecuteStepProps<StartExternalFlowStepSchema>) {
-  await integrationQueue.add(IntegrationJobAction.sendFlow, {
-    type: IntegrationJobAction.sendFlow,
-    data: {
-      conversationId: conversation.id,
-      contactInboxId: contactInbox.id,
-      flowId: step.flowId,
-      metadata,
-      appointmentId,
-      sendFrom,
-      nodeVisits,
-      commentAnchor,
-      origin: webhookChannelOrigin(),
-    },
-  })
+async function startExternalFlow(
+  props: ExecuteStepProps<StartExternalFlowStepSchema>,
+) {
+  await integrationQueue.add(
+    IntegrationJobAction.sendFlow,
+    buildSendFlowJob(
+      {
+        conversationId: props.conversation.id,
+        contactInboxId: props.contactInbox.id,
+        flowId: props.step.flowId,
+      },
+      pickSendFlowExtras(props),
+    ),
+    flowContinuationJobOptions(props.metadata),
+  )
 }
 
-async function startExternalNode({
-  conversation,
-  contactInbox,
-  step,
-  metadata,
-  sendFrom,
-  nodeVisits,
-  commentAnchor,
-  appointmentId,
-}: ExecuteStepProps<StartExternalNodeStepSchema>) {
-  await integrationQueue.add(IntegrationJobAction.sendFlow, {
-    type: IntegrationJobAction.sendFlow,
-    data: {
-      conversationId: conversation.id,
-      contactInboxId: contactInbox.id,
-      flowId: step.flowId,
-      nodeId: step.nodeId,
-      metadata,
-      appointmentId,
-      sendFrom,
-      nodeVisits,
-      commentAnchor,
-      origin: webhookChannelOrigin(),
-    },
-  })
+async function startExternalNode(
+  props: ExecuteStepProps<StartExternalNodeStepSchema>,
+) {
+  await integrationQueue.add(
+    IntegrationJobAction.sendFlow,
+    buildSendFlowJob(
+      {
+        conversationId: props.conversation.id,
+        contactInboxId: props.contactInbox.id,
+        flowId: props.step.flowId,
+        nodeId: props.step.nodeId,
+      },
+      pickSendFlowExtras(props),
+    ),
+    flowContinuationJobOptions(props.metadata),
+  )
 }
 
 /** Triggers `step.states` routing to a connected node */
@@ -354,6 +461,29 @@ export type ExecuteStepResult = {
   status: ExecuteStepStatus
   errorMessage?: string
   result: unknown
+  /** Hold the flow this long before the next step or node runs. */
+  delayNextMs?: number
+}
+
+function toHeavyStepProps<T extends { id: string }>(
+  props: ExecuteStepProps<T>,
+): HeavyStepProps<T> {
+  if (props.flowExecutionKey) {
+    return { ...props, flowExecutionKey: props.flowExecutionKey }
+  }
+
+  const flowExecutionKey = mintRandomFlowExecutionKey("flow-inline-")
+  logger.warn(
+    {
+      flowExecutionKey,
+      conversationId: props.conversation.id,
+      contactInboxId: props.contactInbox.id,
+      stepId: props.step.id,
+    },
+    "Flow step is missing flowExecutionKey; generated fallback key",
+  )
+
+  return { ...props, flowExecutionKey }
 }
 
 export const flowStepHandlers: Record<
@@ -369,6 +499,7 @@ export const flowStepHandlers: Record<
   [stepTypes.enum.archiveConversation]: stepArchiveConversation,
   [stepTypes.enum.assignConversation]: stepAssignConversation,
   [stepTypes.enum.autoAssignConversation]: stepAutoAssignConversation,
+  [stepTypes.enum.threadControl]: stepThreadControl,
   [stepTypes.enum.blockContact]: stepBlockContact,
   [stepTypes.enum.callApi]: externalRequest,
   [stepTypes.enum.make]: handleMakeStep,
@@ -389,6 +520,8 @@ export const flowStepHandlers: Record<
   [stepTypes.enum.activeCampaignSyncContact]: syncActiveCampaignContact,
   [stepTypes.enum.facebookCustomAudience]: handleFacebookCustomAudience,
   [stepTypes.enum.sendMetaCapiEvent]: handleSendMetaCapiEventStep,
+  [stepTypes.enum.sendGoogleAdsConversion]: handleSendGoogleAdsConversionStep,
+  [stepTypes.enum.sendTiktokEvent]: handleSendTiktokEventStep,
   [stepTypes.enum.getResponseAddContact]: addGetResponseContact,
   [stepTypes.enum.dripSubscribeSubscriber]: subscribeDripSubscriber,
   [stepTypes.enum.mailchimpAddMember]: addMailchimpMember,
@@ -398,17 +531,28 @@ export const flowStepHandlers: Record<
   [stepTypes.enum.sendGridAddContact]: addSendGridContact,
   [stepTypes.enum.notifyAgent]: notifyAgent,
   [stepTypes.enum.openWebsite]: undefined,
+  [stepTypes.enum.openMiniApp]: undefined,
+  [stepTypes.enum.callPhoneNumber]: replyWithCallPhoneNumber,
+  [stepTypes.enum.copyText]: replyWithCopyText,
   [stepTypes.enum.aiAnalyzeImage]: handleAIAnalyzeImage,
   [stepTypes.enum.aiDeleteMessageHistory]: handleAIDeleteMessageHistory,
-  [stepTypes.enum.aiEditImage]: handleAIEditImage,
-  [stepTypes.enum.aiGenerateImage]: handleAIGenerateImage,
+  [stepTypes.enum.aiEditImage]: (props) =>
+    runViaHeavyWorker(HeavyJobAction.aiEditImage, toHeavyStepProps(props)),
+  [stepTypes.enum.aiGenerateImage]: (props) =>
+    runViaHeavyWorker(HeavyJobAction.aiGenerateImage, toHeavyStepProps(props)),
+  [stepTypes.enum.aiSegmentImage]: (props) =>
+    runViaHeavyWorker(HeavyJobAction.aiSegmentImage, toHeavyStepProps(props)),
   [stepTypes.enum.aiGenerateTextAgent]: handleAIGenerateTextAgent,
   [stepTypes.enum.aiGenerateText]: handleAIGenerateText,
   [stepTypes.enum.aiExtractData]: handleAIExtractData,
-  [stepTypes.enum.aiSpeechToText]: handleAISpeechToText,
-  [stepTypes.enum.aiTextToSpeech]: handleAITextToSpeech,
+  [stepTypes.enum.aiSpeechToText]: (props) =>
+    runViaHeavyWorker(HeavyJobAction.aiSpeechToText, toHeavyStepProps(props)),
+  [stepTypes.enum.aiTextToSpeech]: (props) =>
+    runViaHeavyWorker(HeavyJobAction.aiTextToSpeech, toHeavyStepProps(props)),
   [stepTypes.enum.optInEmail]: optInEmail,
   [stepTypes.enum.optOutEmail]: optOutEmail,
+  [stepTypes.enum.optInSms]: optInSms,
+  [stepTypes.enum.optOutSms]: optOutSms,
   [stepTypes.enum.performAction]: undefined,
   [stepTypes.enum.removeContactTag]: removeContactTag,
   // Pure "send to the channel" steps, same dispatch as sendText and friends:
@@ -424,12 +568,15 @@ export const flowStepHandlers: Record<
   [stepTypes.enum.sendGif]: sendFlowMessage,
   [stepTypes.enum.sendImage]: sendFlowMessage,
   [stepTypes.enum.sendMessengerOtn]: undefined,
+  [stepTypes.enum.sendMultipleImages]: sendFlowMessage,
   [stepTypes.enum.sendText]: sendFlowMessage,
   [stepTypes.enum.sendVideo]: sendFlowMessage,
   [stepTypes.enum.setCustomField]: setContactCustomField,
   [stepTypes.enum.setDebounce]: undefined,
   [stepTypes.enum.unarchiveConversation]: stepUnarchiveConversation,
   [stepTypes.enum.unassignConversation]: stepUnassignConversation,
+  [stepTypes.enum.markConversationAsUnread]: stepMarkConversationAsUnread,
+  [stepTypes.enum.markConversationAsRead]: stepMarkConversationAsRead,
   [stepTypes.enum.unfollowConversation]: stepUnfollowConversation,
   [stepTypes.enum.getUserData]: getUserData,
   [stepTypes.enum.wait]: handleWait,
@@ -441,6 +588,7 @@ export const flowStepHandlers: Record<
   [stepTypes.enum.setUpCoupon]: setUpCoupon,
   [stepTypes.enum.markCouponUsed]: markCouponUsed,
   [stepTypes.enum.condition]: handleCondition,
+  [stepTypes.enum.evaluateDecision]: evaluateDecision,
   [stepTypes.enum.subscribeBroadcast]: subscribeBroadcast,
   [stepTypes.enum.unsubscribeBroadcast]: unsubscribeBroadcast,
   [stepTypes.enum.splitTraffic]: splitTraffic,
@@ -454,6 +602,8 @@ export const flowStepHandlers: Record<
   [stepTypes.enum.spreadsheetUpdateRow]: updateSpreadsheetRow,
   [stepTypes.enum.waitUserReply]: undefined,
   [stepTypes.enum.subscribeSequence]: addContactSequence,
+  [stepTypes.enum.changeGamificationScore]: changeGamificationScore,
+  [stepTypes.enum.pipeline]: handlePipelineStep,
   [stepTypes.enum.unsubscribeSequence]: removeContactSequence,
   [stepTypes.enum.sendQuickReply]: sendFlowMessage,
   [stepTypes.enum.email]: sendEmail,
@@ -461,11 +611,23 @@ export const flowStepHandlers: Record<
   [stepTypes.enum.sendWaTemplateMessage]: sendFlowMessage,
   [stepTypes.enum.sendMessengerTemplateMessage]: sendFlowMessage,
   [stepTypes.enum.whatsappOptionList]: sendFlowMessage,
+  [stepTypes.enum.whatsappCallButton]: sendFlowMessage,
+  [stepTypes.enum.sendViewCatalog]: sendFlowMessage,
   [stepTypes.enum.whatsappFlow]: sendFlowMessage,
+  [stepTypes.enum.sendProducts]: sendFlowMessage,
+  [stepTypes.enum.sendCollection]: sendFlowMessage,
+  [stepTypes.enum.sendChannelPost]: sendFlowMessage,
+  [stepTypes.enum.whatsappLocation]: sendFlowMessage,
   [stepTypes.enum.setMessengerUserPersistentMenu]:
     setMessengerUserPersistentMenu,
   [stepTypes.enum.enableMessengerComposer]: enableMessengerComposer,
   [stepTypes.enum.disableMessengerComposer]: disableMessengerComposer,
+  [stepTypes.enum.voiceHangUp]: stepVoiceHangUp,
+  [stepTypes.enum.voiceTransferCall]: stepVoiceTransferCall,
   [stepTypes.enum.setMessengerPersona]: setMessengerPersona,
   [stepTypes.enum.updateMessengerContactData]: updateMessengerContactData,
+  [stepTypes.enum.findPlacesNearMe]: (props) =>
+    findPlacesNearMe(props, sendFlowMessage),
+  [stepTypes.enum.zaloPersonalFindUser]: zaloPersonalFindUser,
+  [stepTypes.enum.zaloPersonalFriendRequest]: zaloPersonalFriendRequest,
 }

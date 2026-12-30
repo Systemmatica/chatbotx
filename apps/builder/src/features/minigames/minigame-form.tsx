@@ -10,6 +10,7 @@ import { ColorPickerField } from "@chatbotx.io/ui/components/form/color-picker-f
 import { InputField } from "@chatbotx.io/ui/components/form/input-field"
 import { InputNumberField } from "@chatbotx.io/ui/components/form/input-number-field"
 import { MultiSelectField } from "@chatbotx.io/ui/components/form/multi-select-field"
+import { SwitchField } from "@chatbotx.io/ui/components/form/switch-field"
 import { TextareaField } from "@chatbotx.io/ui/components/form/textarea-field"
 import { Button } from "@chatbotx.io/ui/components/ui/button"
 import {
@@ -19,7 +20,6 @@ import {
   CardTitle,
 } from "@chatbotx.io/ui/components/ui/card"
 import { Form } from "@chatbotx.io/ui/components/ui/form"
-import { Input } from "@chatbotx.io/ui/components/ui/input"
 import { Label } from "@chatbotx.io/ui/components/ui/label"
 import {
   RadioGroup,
@@ -27,21 +27,23 @@ import {
 } from "@chatbotx.io/ui/components/ui/radio-group"
 import { zodResolver } from "@hookform/resolvers/zod"
 import { useHookFormAction } from "@next-safe-action/adapter-react-hook-form/hooks"
-import { CopyIcon, Loader2Icon, PencilIcon } from "lucide-react"
+import { Loader2Icon, PencilIcon } from "lucide-react"
 import { useRouter } from "next/navigation"
 import { useTranslations } from "next-intl"
 import { useState } from "react"
 import { useWatch } from "react-hook-form"
 import { toast } from "sonner"
-import { useCopyToClipboard } from "usehooks-ts"
 import { DirectUploadOrInsertLink } from "@/components/direct-upload"
+import { PublicUrlSection } from "@/components/public-url-section"
 import { useTagSelectOptions } from "@/features/tags/provider/tag-hook"
+import { useIsEditorLocked } from "@/features/templates/components/locked-editor"
 import { createMinigameAction } from "./actions/create-minigame.action"
 import { updateMinigameAction } from "./actions/update-minigame.action"
 import { DateTimeRangeField } from "./components/date-time-range-field"
 import { NonWinningMessageEditDialog } from "./components/non-winning-message-edit-dialog"
 import { MinigamePreview } from "./components/preview/minigame-preview"
 import { PrizeListEditor } from "./components/prize-list-editor"
+import { SharingNodeField } from "./components/sharing-node-field"
 import { WinningMessageEditDialog } from "./components/winning-message-edit-dialog"
 import {
   getDefaultMinigameAppearance,
@@ -51,8 +53,9 @@ import {
   getDefaultMinigamePrizeSettings,
   getDefaultMinigameWinningMessageSettings,
 } from "./constants"
-import { createMinigameRequest, updateMinigameRequest } from "./schemas/action"
-import type { MinigameResource } from "./schemas/resource"
+import { buildPlayerSettingsForResetPolicy } from "./lib/player-settings"
+import { createMinigameRequest, updateMinigameRequest } from "./schema/action"
+import type { MinigameResource } from "./schema/resource"
 
 type MinigameFormProps =
   | { mode: "create"; type: MinigameType; workspaceId: string }
@@ -60,72 +63,16 @@ type MinigameFormProps =
       mode: "edit"
       minigame: MinigameResource
       workspaceId: string
+      /** Short public link (`/mg/<code>`). */
       publicUrl: string
+      /** Full public link with the token in the URL. */
+      fullPublicUrl: string
     }
-
-// `winMessage` was added to `MinigamePrizeItem` after some minigames were
-// already saved, so their persisted `prizeSettings` JSON may be missing it.
-// Passing `undefined` as a form default makes the bound Switch/RadioGroup
-// start uncontrolled, then flip to controlled the moment RHF resolves a
-// value — backfill so every prize always has one. `quantity` is left as-is:
-// `undefined` (unlimited) is a real, permanent value, not a missing one.
-function normalizeMinigamePrizeSettings(
-  prizeSettings: MinigamePrizeSettings,
-): MinigamePrizeSettings {
-  return {
-    ...prizeSettings,
-    prizes: prizeSettings.prizes.map((prize) => ({
-      ...prize,
-      winMessage: prize.winMessage ?? {
-        enabled: false,
-        mode: "text",
-        text: "",
-      },
-    })),
-  }
-}
-
-function PublicUrlSection({ publicUrl }: { publicUrl: string }) {
-  const t = useTranslations()
-  const [, copy] = useCopyToClipboard()
-
-  const handleCopy = () => {
-    copy(publicUrl)
-      .then(() => {
-        toast.success(t("messages.copiedToClipboard"))
-      })
-      .catch(() => {
-        toast.error(t("messages.copyFailed"))
-      })
-  }
-
-  return (
-    <div className="flex min-w-0 flex-col gap-1.5">
-      <div className="flex min-w-0 items-center gap-2">
-        <p className="flex-none font-medium text-sm">
-          {t("minigames.publicUrl.label")}
-        </p>
-        <Input className="min-w-0 max-w-md" readOnly value={publicUrl} />
-        <Button
-          aria-label={t("actions.copyUrl")}
-          onClick={handleCopy}
-          size="icon"
-          type="button"
-          variant="secondary"
-        >
-          <CopyIcon className="size-4" />
-        </Button>
-      </div>
-      <p className="text-muted-foreground text-xs">
-        {t("minigames.publicUrl.hint")}
-      </p>
-    </div>
-  )
-}
 
 export function MinigameForm(props: MinigameFormProps) {
   const t = useTranslations()
   const router = useRouter()
+  const isLocked = useIsEditorLocked()
   const tagOptions = useTagSelectOptions()
   const [winningMessageDialogOpen, setWinningMessageDialogOpen] =
     useState(false)
@@ -160,9 +107,7 @@ export function MinigameForm(props: MinigameFormProps) {
         generalSettings: props.minigame.generalSettings,
         appearance: props.minigame.appearance,
         playerSettings: props.minigame.playerSettings,
-        prizeSettings: normalizeMinigamePrizeSettings(
-          props.minigame.prizeSettings,
-        ),
+        prizeSettings: props.minigame.prizeSettings,
         winningMessageSettings: props.minigame.winningMessageSettings,
         nonWinningMessageSettings: props.minigame.nonWinningMessageSettings,
       }
@@ -233,10 +178,11 @@ export function MinigameForm(props: MinigameFormProps) {
     control: form.control,
     name: "prizeSettings",
   })
-  const resetPolicy = useWatch({
+  const playerSettings = useWatch({
     control: form.control,
-    name: "playerSettings.resetPolicy",
+    name: "playerSettings",
   })
+  const resetPolicy = playerSettings?.resetPolicy
   const winningMessageSettings = useWatch({
     control: form.control,
     name: "winningMessageSettings",
@@ -247,12 +193,16 @@ export function MinigameForm(props: MinigameFormProps) {
   })
 
   const handleResetPolicyChange = (value: "never" | "everyNDays") => {
-    const drawsPerPerson = form.getValues("playerSettings.drawsPerPerson") ?? 1
+    // Rebuilds the whole discriminated-union value, so every field shared by
+    // both branches has to be carried over explicitly — dropping one here
+    // silently loses the setting and does NOT fail typecheck, because the
+    // narrower object literal still satisfies the branch.
     form.setValue(
       "playerSettings",
-      value === "never"
-        ? { drawsPerPerson, resetPolicy: "never" }
-        : { drawsPerPerson, resetPolicy: "everyNDays", resetIntervalDays: 1 },
+      buildPlayerSettingsForResetPolicy(
+        form.getValues("playerSettings"),
+        value,
+      ),
       { shouldDirty: true, shouldValidate: true },
     )
   }
@@ -261,11 +211,10 @@ export function MinigameForm(props: MinigameFormProps) {
   // preview needs the fully-resolved DB shape, so fill in the same fallbacks
   // the Zod schema itself defaults to. Can't just call
   // `minigamePrizeSettingsSchema.parse(prizeSettings ?? {})` here instead —
-  // `minigamePrizeItemSchema`'s `name`/`winRate`/`id` and the win/lose
-  // message discriminated unions are required with no `.default()` (that's
-  // real validation for the persisted data, not something to weaken for
-  // preview's sake), so `.parse()` throws on the partial shape mid-edit
-  // (e.g. a newly appended prize row with no name yet).
+  // `minigamePrizeItemSchema`'s `name`/`winRate`/`id` are required with no
+  // `.default()` (that's real validation for the persisted data, not
+  // something to weaken for preview's sake), so `.parse()` throws on the
+  // partial shape mid-edit (e.g. a newly appended prize row with no name yet).
   const appearanceForPreview: MinigameAppearance = {
     backgroundColor: appearance?.backgroundColor ?? "#F5A623",
     machineColor: appearance?.machineColor ?? "#4A90D9",
@@ -294,18 +243,6 @@ export function MinigameForm(props: MinigameFormProps) {
       },
       winRate: prize.winRate ?? 0,
       quantity: prize.quantity,
-      winMessage:
-        prize.winMessage?.mode === "flow"
-          ? {
-              enabled: prize.winMessage.enabled ?? false,
-              mode: "flow" as const,
-              flowId: prize.winMessage.flowId ?? null,
-            }
-          : {
-              enabled: prize.winMessage?.enabled ?? false,
-              mode: "text" as const,
-              text: prize.winMessage?.text ?? "",
-            },
     })),
     nonWinning: {
       title: prizeSettings?.nonWinning?.title ?? "",
@@ -314,22 +251,18 @@ export function MinigameForm(props: MinigameFormProps) {
         mode: prizeSettings?.nonWinning?.loseImage?.mode ?? "file",
         url: prizeSettings?.nonWinning?.loseImage?.url ?? "",
       },
-      loseMessage:
-        prizeSettings?.nonWinning?.loseMessage?.mode === "flow"
-          ? {
-              enabled: prizeSettings.nonWinning.loseMessage.enabled ?? false,
-              mode: "flow" as const,
-              flowId: prizeSettings.nonWinning.loseMessage.flowId ?? null,
-            }
-          : {
-              enabled: prizeSettings?.nonWinning?.loseMessage?.enabled ?? false,
-              mode: "text" as const,
-              text: prizeSettings?.nonWinning?.loseMessage?.text ?? "",
-            },
     },
+    prizeNameCustomFieldId: prizeSettings?.prizeNameCustomFieldId ?? null,
   }
 
-  const onSubmit = form.handleSubmit((values) => action.execute(values))
+  // Several required fields (prize name, non-winning title, outcome messages)
+  // only render inside dialogs, so their `FormMessage` is unmounted when Save
+  // is pressed. Without this toast a failed validation is completely silent
+  // and the button reads as broken.
+  const onSubmit = form.handleSubmit(
+    (values) => action.execute(values),
+    () => toast.error(t("minigames.form.validationFailed")),
+  )
 
   return (
     <Form {...form}>
@@ -353,7 +286,7 @@ export function MinigameForm(props: MinigameFormProps) {
               {t("actions.cancel")}
             </Button>
             <Button
-              disabled={action.isPending}
+              disabled={action.isPending || isLocked}
               onClick={onSubmit}
               type="button"
             >
@@ -372,11 +305,20 @@ export function MinigameForm(props: MinigameFormProps) {
                 </CardTitle>
               </CardHeader>
               <CardContent className="space-y-4">
-                <InputField
-                  label={t("fields.name.label")}
-                  name="generalSettings.name"
-                  required
-                />
+                <div className="flex gap-3">
+                  <InputField
+                    formItemClassName="flex-1"
+                    label={t("fields.name.label")}
+                    name="generalSettings.name"
+                    required
+                  />
+                  <SwitchField
+                    formItemClassName="w-max"
+                    label={t("minigames.generalSettings.showName")}
+                    name="generalSettings.showName"
+                    required
+                  />
+                </div>
                 <DateTimeRangeField
                   fromName="generalSettings.playedAtFrom"
                   label={t("minigames.generalSettings.playedAt")}
@@ -399,15 +341,12 @@ export function MinigameForm(props: MinigameFormProps) {
                   options={tagOptions}
                   placeholder={t("actions.pleaseSelect")}
                 />
-                {/* Referral feature temporarily hidden — `newFriendTagIds`
-                    is not yet applied by any service (no referral link
-                    param, no referrerContactId population). Restore this
-                    MultiSelectField (generalSettings.newFriendTagIds) once
-                    the backend wiring exists, so admins don't configure tags
-                    that silently never get applied. */}
-                {/* Share feature temporarily hidden — restore SwitchField
-                    (generalSettings.shareEnabled) + TextareaField
-                    (generalSettings.shareMessage) here to re-enable. */}
+                <MultiSelectField
+                  label={t("minigames.generalSettings.newFriendTags")}
+                  name="generalSettings.newFriendTagIds"
+                  options={tagOptions}
+                  placeholder={t("actions.pleaseSelect")}
+                />
               </CardContent>
             </Card>
 
@@ -422,18 +361,22 @@ export function MinigameForm(props: MinigameFormProps) {
                   <ColorPickerField
                     label={t("minigames.appearance.backgroundColor")}
                     name="appearance.backgroundColor"
+                    required
                   />
                   <ColorPickerField
                     label={t("minigames.appearance.machineColor")}
                     name="appearance.machineColor"
+                    required
                   />
                   <ColorPickerField
                     label={t("minigames.appearance.decorativeColor")}
                     name="appearance.decorativeColor"
+                    required
                   />
                   <ColorPickerField
                     label={t("minigames.appearance.ruleTextColor")}
                     name="appearance.ruleTextColor"
+                    required
                   />
                 </div>
                 <div className="flex flex-col gap-1.5">
@@ -444,6 +387,7 @@ export function MinigameForm(props: MinigameFormProps) {
                         fileType={fileTypes.enum.image}
                         parentName="appearance.backgroundImage"
                         uploadPath={`public/space/${workspaceId}/minigames/appearance`}
+                        useMediaLibrary
                       />
                     </CardContent>
                   </Card>
@@ -461,6 +405,7 @@ export function MinigameForm(props: MinigameFormProps) {
                         fileType={fileTypes.enum.image}
                         parentName="appearance.prizeDescriptionImage"
                         uploadPath={`public/space/${workspaceId}/minigames/appearance`}
+                        useMediaLibrary
                       />
                     </CardContent>
                   </Card>
@@ -476,6 +421,7 @@ export function MinigameForm(props: MinigameFormProps) {
                         fileType={fileTypes.enum.image}
                         parentName="appearance.startButtonImage"
                         uploadPath={`public/space/${workspaceId}/minigames/appearance`}
+                        useMediaLibrary
                       />
                     </CardContent>
                   </Card>
@@ -499,7 +445,19 @@ export function MinigameForm(props: MinigameFormProps) {
                   label={t("minigames.playerSettings.drawsPerPerson")}
                   min={1}
                   name="playerSettings.drawsPerPerson"
+                  required
                 />
+
+                <InputNumberField
+                  description={t(
+                    "minigames.playerSettings.maxSharesPerPersonHint",
+                  )}
+                  label={t("minigames.playerSettings.maxSharesPerPerson")}
+                  min={0}
+                  name="playerSettings.maxSharesPerPerson"
+                />
+
+                <SharingNodeField />
 
                 <div className="flex flex-col gap-3">
                   <Label>
@@ -575,7 +533,9 @@ export function MinigameForm(props: MinigameFormProps) {
               appearance={appearanceForPreview}
               name={generalSettings?.name ?? ""}
               prizeSettings={prizeSettingsForPreview}
-              shareEnabled={false}
+              rulesDescription={generalSettings?.rulesDescription ?? ""}
+              shareEnabled={Boolean(playerSettings?.sharingNodeId)}
+              showName={generalSettings?.showName ?? true}
               type={type}
             />
           </div>
@@ -583,7 +543,12 @@ export function MinigameForm(props: MinigameFormProps) {
 
         {isEdit && (
           <div className="sticky bottom-0 z-10 mt-auto border-t bg-background px-6 py-3">
-            <PublicUrlSection publicUrl={props.publicUrl} />
+            <PublicUrlSection
+              fullUrl={props.fullPublicUrl}
+              hint={t("minigames.publicUrl.hint")}
+              label={t("minigames.publicUrl.label")}
+              publicUrl={props.publicUrl}
+            />
           </div>
         )}
       </div>

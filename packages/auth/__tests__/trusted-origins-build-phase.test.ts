@@ -32,6 +32,10 @@ vi.mock("better-auth/next-js", () => ({
 
 vi.mock("better-auth/plugins", () => ({
   anonymous: () => ({ id: "anonymous" }),
+  bearer: () => ({ id: "bearer" }),
+  genericOAuth: () => ({ id: "generic-oauth" }),
+  jwt: () => ({ id: "jwt" }),
+  mcp: () => ({ id: "mcp" }),
   magicLink: () => ({ id: "magic-link" }),
   oneTimeToken: () => ({ id: "one-time-token" }),
 }))
@@ -42,19 +46,41 @@ vi.mock("@chatbotx.io/database/client", () => ({
 
 vi.mock("@chatbotx.io/database/schema", () => ({
   accountModel: {},
+  jwkModel: {},
+  oauthAccessTokenModel: {},
+  oauthClientAssertionModel: {},
+  oauthClientModel: {},
+  oauthClientResourceModel: {},
+  oauthConsentModel: {},
+  oauthRefreshTokenModel: {},
+  oauthResourceModel: {},
   sessionModel: {},
   userModel: {},
   verificationModel: {},
 }))
 
-vi.mock("@chatbotx.io/business", () => ({
+vi.mock("@chatbotx.io/business/custom-domain", () => ({
   customDomainService: { listActiveDomains },
+}))
+vi.mock("@chatbotx.io/business/invitation", () => ({
+  invitationService: { findActiveByCode: vi.fn().mockResolvedValue(null) },
+}))
+vi.mock("@chatbotx.io/business/platform-credential", () => ({
   platformCredentialService: {
     findDecryptedPlatform: vi.fn(),
     findPlatform: vi.fn(),
   },
+}))
+vi.mock("@chatbotx.io/business/platform/settings", () => ({
   resolveTenantSettingsByDomain: vi.fn(),
 }))
+vi.mock("@chatbotx.io/business/mobile-auth", () => ({}))
+vi.mock("@chatbotx.io/business/platform/smtp", () => ({}))
+vi.mock("@chatbotx.io/business/user-quota", () => ({}))
+vi.mock("@chatbotx.io/business/quota-enforcement", () => ({}))
+vi.mock("@chatbotx.io/business/tenant", () => ({}))
+vi.mock("@chatbotx.io/business/user", () => ({}))
+vi.mock("@chatbotx.io/business/workspace", () => ({}))
 
 // @chatbotx.io/utils sets up a process-global Snowflake ID generator at
 // module scope; re-importing it after `vi.resetModules()` collides on the
@@ -62,6 +88,7 @@ vi.mock("@chatbotx.io/business", () => ({
 vi.mock("@chatbotx.io/utils", () => ({
   createId: () => "test-id",
   getPublicOriginFromRequest: vi.fn(),
+  parseEnvBool: (value: unknown) => value === true || value === "true",
 }))
 
 vi.mock("@chatbotx.io/mail", () => ({
@@ -102,8 +129,15 @@ describe("trustedOrigins during next build", () => {
     }
     const origins = await config.trustedOrigins()
 
-    expect(origins).toEqual(expect.arrayContaining([BROKER_URL, BUILDER_URL]))
-    expect(origins).toHaveLength(2)
+    expect(origins).toEqual(
+      expect.arrayContaining([
+        BROKER_URL,
+        BUILDER_URL,
+        "chatconnectxapp://",
+        "chatbotxmobileapp://",
+      ]),
+    )
+    expect(origins).toHaveLength(4)
     expect(listActiveDomains).not.toHaveBeenCalled()
   })
 

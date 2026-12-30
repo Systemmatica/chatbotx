@@ -37,11 +37,17 @@ import { useTranslations } from "next-intl"
 import React, { use, useMemo } from "react"
 import { toast } from "sonner"
 import { useCopyToClipboard } from "usehooks-ts"
-import { CustomFieldStoreProvider } from "../custom-fields/provider/custom-field-store-context"
+import { LockBadge } from "@/features/templates/components/lock-badge"
+import {
+  TemplateLockedList,
+  UndeletableGuard,
+} from "@/features/templates/components/lock-context"
+
 import { DeleteMagicLinksDialog } from "./delete-magic-links"
+import { buildMagicLinkUrl } from "./lib/magic-link-url"
 import { MagicLinkQrDialog } from "./magic-link-qr-dialog"
 import { MagicLinksTableToolbarActions } from "./magic-links-table-toolbar-actions"
-import type { ListMagicLinkItem, ListMagicLinksResponse } from "./schemas/query"
+import type { ListMagicLinkItem, ListMagicLinksResponse } from "./schema/query"
 import { UpdateMagicLinkDialog } from "./update-magic-link"
 
 type MagicLinksTableProps = {
@@ -58,10 +64,11 @@ const getMagicLinkUrl = (magicLink: {
   workspaceId: string
   name: string
 }): string =>
-  new URL(
-    `/r/${magicLink.workspaceId}/${magicLink.name}`,
-    window.location.origin,
-  ).toString()
+  buildMagicLinkUrl({
+    origin: window.location.origin,
+    workspaceId: magicLink.workspaceId,
+    name: magicLink.name,
+  })
 
 export const MagicLinksTable = ({
   workspaceId,
@@ -116,8 +123,9 @@ export const MagicLinksTable = ({
           <Tooltip>
             <TooltipTrigger
               render={
-                <div className="inline-block max-w-[200px] truncate">
-                  {row.original.name}
+                <div className="flex max-w-[200px] items-center">
+                  <span className="truncate">{row.original.name}</span>
+                  <LockBadge resourceId={row.original.id} />
                 </div>
               }
             />
@@ -211,13 +219,18 @@ export const MagicLinksTable = ({
                 {t("actions.edit")}
               </DropdownMenuItem>
 
-              <DropdownMenuItem
-                onClick={() => setRowAction({ row, variant: "delete" })}
-                variant="destructive"
-              >
-                <Trash2Icon />
-                {t("actions.delete")}
-              </DropdownMenuItem>
+              <UndeletableGuard resourceId={row.original.id}>
+                {(disabled) => (
+                  <DropdownMenuItem
+                    disabled={disabled}
+                    onClick={() => setRowAction({ row, variant: "delete" })}
+                    variant="destructive"
+                  >
+                    <Trash2Icon />
+                    {t("actions.delete")}
+                  </DropdownMenuItem>
+                )}
+              </UndeletableGuard>
             </DropdownMenuContent>
           </DropdownMenu>
         ),
@@ -242,14 +255,18 @@ export const MagicLinksTable = ({
   })
 
   return (
-    <CustomFieldStoreProvider workspaceId={workspaceId}>
-      <Card>
-        <CardHeader>
-          <CardTitle className="font-bold text-xl">
-            {t("magicLinks.title")}
-          </CardTitle>
-        </CardHeader>
-        <CardContent>
+    <Card>
+      <CardHeader>
+        <CardTitle className="font-bold text-xl">
+          {t("magicLinks.title")}
+        </CardTitle>
+      </CardHeader>
+      <CardContent>
+        <TemplateLockedList
+          resourceKind="magicLink"
+          rows={data}
+          workspaceId={workspaceId}
+        >
           <DataTable table={table}>
             <DataTableToolbar table={table}>
               <MagicLinksTableToolbarActions
@@ -288,8 +305,8 @@ export const MagicLinksTable = ({
             showTrigger={false}
             workspaceId={workspaceId}
           />
-        </CardContent>
-      </Card>
-    </CustomFieldStoreProvider>
+        </TemplateLockedList>
+      </CardContent>
+    </Card>
   )
 }

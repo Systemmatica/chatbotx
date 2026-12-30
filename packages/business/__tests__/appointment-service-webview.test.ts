@@ -5,12 +5,16 @@ const mocks = vi.hoisted(() => ({
   transaction: vi.fn(),
   findBy: vi.fn(),
   create: vi.fn(),
+  existsScheduledForContactAt: vi.fn().mockResolvedValue(false),
+  contactFindByIdOrFail: vi.fn(),
+  conversationFindByOrFail: vi.fn(),
   list: vi.fn(),
   listByContact: vi.fn(),
   listFutureScheduledForContact: vi.fn(),
   cancelScheduled: vi.fn(),
   softDelete: vi.fn(),
   markCancelledByAppointment: vi.fn(),
+  contactInboxFindByIdForContact: vi.fn(),
   contactInboxFindByUncached: vi.fn(),
   defaultQueueRemove: vi.fn(),
   defaultQueueAdd: vi.fn(),
@@ -39,6 +43,8 @@ vi.mock("@chatbotx.io/database/repositories", () => ({
   appointmentRepository: {
     findBy: (...args: unknown[]) => mocks.findBy(...args),
     create: (...args: unknown[]) => mocks.create(...args),
+    existsScheduledForContactAt: (...args: unknown[]) =>
+      mocks.existsScheduledForContactAt(...args),
     list: (...args: unknown[]) => mocks.list(...args),
     listByContact: (...args: unknown[]) => mocks.listByContact(...args),
     listFutureScheduledForContact: (...args: unknown[]) =>
@@ -50,6 +56,10 @@ vi.mock("@chatbotx.io/database/repositories", () => ({
     markCancelledByAppointment: (...args: unknown[]) =>
       mocks.markCancelledByAppointment(...args),
   },
+  contactInboxRepository: {
+    findByIdForContact: (...args: unknown[]) =>
+      mocks.contactInboxFindByIdForContact(...args),
+  },
 }))
 
 vi.mock("@chatbotx.io/encryption", () => ({
@@ -59,7 +69,8 @@ vi.mock("@chatbotx.io/encryption", () => ({
   signAppointmentScheduleToken: vi.fn(async () => "schedule-token"),
 }))
 
-vi.mock("@chatbotx.io/redis", () => ({
+vi.mock("@chatbotx.io/redis", async (importOriginal) => ({
+  ...(await importOriginal<Record<string, unknown>>()),
   invalidateCacheByTags: vi.fn(),
 }))
 
@@ -73,6 +84,7 @@ vi.mock("@chatbotx.io/worker-config", () => ({
   IntegrationJobAction: {
     sendFlow: "sendFlow",
   },
+  PURGE_WORKSPACES_INTERVAL_MINUTES: 30,
   defaultQueue: {
     add: (...args: unknown[]) => mocks.defaultQueueAdd(...args),
     remove: (...args: unknown[]) => mocks.defaultQueueRemove(...args),
@@ -109,6 +121,20 @@ vi.mock("../src/contact-inbox/service", () => ({
   },
 }))
 
+vi.mock("../src/contact", () => ({
+  contactService: {
+    findByIdOrFail: (...args: unknown[]) =>
+      mocks.contactFindByIdOrFail(...args),
+  },
+}))
+
+vi.mock("../src/conversation", () => ({
+  conversationService: {
+    findByOrFail: (...args: unknown[]) =>
+      mocks.conversationFindByOrFail(...args),
+  },
+}))
+
 vi.mock("../src/platform/settings", () => ({
   resolveTenantSettings: vi.fn(async () => ({
     appUrl: "https://app.example.test",
@@ -116,6 +142,16 @@ vi.mock("../src/platform/settings", () => ({
 }))
 
 const { appointmentService } = await import("../src/appointment/service")
+
+// Defaults survive `vi.clearAllMocks()` (implementations are only removed by
+// `vi.resetAllMocks()`, which this file never calls) — set once so every
+// `bookAppointment` path below stays scoped-and-found unless a test overrides
+// it to exercise the not-found guard explicitly.
+mocks.contactFindByIdOrFail.mockResolvedValue({ id: "contact-1" })
+mocks.conversationFindByOrFail.mockResolvedValue({
+  id: "conversation-1",
+  contactId: "contact-1",
+})
 
 const futureAppointment = {
   id: "appointment-1",
@@ -222,9 +258,13 @@ describe("appointmentService.list", () => {
         {
           ...createdAppointment,
           calendarName: "Demo Calendar",
-          contactFirstName: "Ada",
-          contactLastName: "Lovelace",
-          contactFullName: "Ada Lovelace",
+          contact: {
+            id: "contact-1",
+            avatar: null,
+            firstName: "Ada",
+            lastName: "Lovelace",
+            fullName: "Ada Lovelace",
+          },
         },
       ],
       total: 1,
@@ -588,6 +628,7 @@ describe("appointmentService.completeWebviewBooking", () => {
     mocks.listFutureScheduledForContact.mockResolvedValue([])
     mocks.create.mockResolvedValue(createdAppointment)
     mocks.findBy.mockResolvedValue(fullAppointment)
+    mocks.contactInboxFindByIdForContact.mockResolvedValue(contactInbox)
     mocks.contactInboxFindByUncached.mockResolvedValue(contactInbox)
     mocks.defaultQueueAdd.mockResolvedValue(undefined)
     mocks.chatQueueAdd.mockResolvedValue(undefined)
@@ -757,6 +798,57 @@ describe("appointmentService.completeWebviewBooking", () => {
     expect(mocks.create).not.toHaveBeenCalled()
   })
 
+  test("rejects a foreign-workspace contactId before touching availability or the transaction", async () => {
+    mocks.contactFindByIdOrFail.mockRejectedValueOnce(
+      new Error("Contact not found"),
+    )
+
+    await expect(
+      appointmentService.bookAppointment({
+        workspaceId: "workspace-1",
+        calendarId: "calendar-1",
+        contactId: "contact-from-workspace-2",
+        startAt: new Date("2099-01-01T10:00:00.000Z"),
+        inviteeTimezone: "UTC",
+      }),
+    ).rejects.toThrow("Contact not found")
+
+    expect(mocks.contactFindByIdOrFail).toHaveBeenCalledWith({
+      workspaceId: "workspace-1",
+      id: "contact-from-workspace-2",
+    })
+    expect(mocks.prepareAvailabilityContext).not.toHaveBeenCalled()
+    expect(mocks.transaction).not.toHaveBeenCalled()
+    expect(mocks.create).not.toHaveBeenCalled()
+  })
+
+  test("rejects a foreign-workspace conversationId before touching availability or the transaction", async () => {
+    mocks.conversationFindByOrFail.mockRejectedValueOnce(
+      new Error("Conversation not found"),
+    )
+
+    await expect(
+      appointmentService.bookAppointment({
+        workspaceId: "workspace-1",
+        calendarId: "calendar-1",
+        contactId: "contact-1",
+        conversationId: "conversation-from-workspace-2",
+        startAt: new Date("2099-01-01T10:00:00.000Z"),
+        inviteeTimezone: "UTC",
+      }),
+    ).rejects.toThrow("Conversation not found")
+
+    expect(mocks.conversationFindByOrFail).toHaveBeenCalledWith({
+      where: {
+        workspaceId: "workspace-1",
+        id: "conversation-from-workspace-2",
+      },
+    })
+    expect(mocks.prepareAvailabilityContext).not.toHaveBeenCalled()
+    expect(mocks.transaction).not.toHaveBeenCalled()
+    expect(mocks.create).not.toHaveBeenCalled()
+  })
+
   test("throws slot unavailable when a webview booking is outside the token range", async () => {
     await expect(
       appointmentService.completeWebviewBooking({
@@ -782,5 +874,169 @@ describe("appointmentService.completeWebviewBooking", () => {
 
     expect(mocks.create).not.toHaveBeenCalled()
     expect(mocks.chatQueueAdd).not.toHaveBeenCalled()
+  })
+
+  describe("bookAppointment", () => {
+    const bookInput = {
+      workspaceId: "workspace-1",
+      calendarId: "calendar-1",
+      contactId: "contact-1",
+      startAt: new Date("2099-01-01T10:00:00.000Z"),
+      inviteeTimezone: "UTC",
+    }
+    const groupCalendar = {
+      id: "calendar-1",
+      name: "Group Calendar",
+      active: true,
+      timezone: "UTC",
+      updatedAt: new Date("2099-01-01T00:00:00.000Z"),
+      durationMinutes: 30,
+      locationType: "onlineMeeting",
+      locationDetail: null,
+      externalConnectionId: null,
+      confirmationFlowId: "confirmation-flow-1",
+      allowGroupMeeting: true,
+      maxPerSlot: 5,
+      maxAppointmentsPerUser: null,
+    }
+
+    beforeEach(() => {
+      // An earlier test queues a `listFutureScheduledForContact` result it
+      // never consumes (unlimited cap skips the lookup); drop it here.
+      mocks.listFutureScheduledForContact.mockReset()
+      mocks.listFutureScheduledForContact.mockResolvedValue([])
+      mocks.existsScheduledForContactAt.mockReset()
+      mocks.existsScheduledForContactAt.mockResolvedValue(false)
+    })
+
+    test("rejects a conversation of another contact before booking", async () => {
+      mocks.conversationFindByOrFail.mockResolvedValueOnce({
+        id: "conversation-2",
+        contactId: "contact-2",
+      })
+
+      await expect(
+        appointmentService.bookAppointment({
+          ...bookInput,
+          conversationId: "conversation-2",
+        }),
+      ).rejects.toMatchObject({
+        code: "invalidAppointmentConversation",
+        httpStatusCode: 400,
+      })
+      expect(mocks.transaction).not.toHaveBeenCalled()
+      expect(mocks.create).not.toHaveBeenCalled()
+    })
+
+    test("rejects a conversation of another contact even with a contact inbox", async () => {
+      mocks.conversationFindByOrFail.mockResolvedValueOnce({
+        id: "conversation-2",
+        contactId: "contact-2",
+      })
+
+      await expect(
+        appointmentService.bookAppointment({
+          ...bookInput,
+          conversationId: "conversation-2",
+          contactInboxId: "contact-inbox-1",
+        }),
+      ).rejects.toMatchObject({ code: "invalidAppointmentConversation" })
+      expect(mocks.transaction).not.toHaveBeenCalled()
+    })
+
+    test("sends the confirmation flow when booked on a conversation and contact inbox", async () => {
+      await appointmentService.bookAppointment({
+        ...bookInput,
+        conversationId: "conversation-1",
+        contactInboxId: "contact-inbox-1",
+      })
+
+      expect(mocks.integrationQueueAdd).toHaveBeenCalledWith("sendFlow", {
+        type: "sendFlow",
+        data: expect.objectContaining({
+          conversationId: "conversation-1",
+          contactInboxId: "contact-inbox-1",
+          flowId: "confirmation-flow-1",
+        }),
+      })
+    })
+
+    test("falls back to the calendar timezone for an unrecognised invitee timezone", async () => {
+      mocks.findCalendarByOrFail.mockResolvedValue({
+        ...groupCalendar,
+        timezone: "Asia/Ho_Chi_Minh",
+      })
+
+      await appointmentService.bookAppointment({
+        ...bookInput,
+        inviteeTimezone: "GMT+7",
+      })
+
+      expect(mocks.create).toHaveBeenCalledWith(
+        expect.objectContaining({ inviteeTimezone: "Asia/Ho_Chi_Minh" }),
+        expect.anything(),
+      )
+    })
+
+    test("keeps a valid IANA invitee timezone", async () => {
+      mocks.findCalendarByOrFail.mockResolvedValue({
+        ...groupCalendar,
+        timezone: "Asia/Ho_Chi_Minh",
+      })
+
+      await appointmentService.bookAppointment({
+        ...bookInput,
+        inviteeTimezone: "Europe/Paris",
+      })
+
+      expect(mocks.create).toHaveBeenCalledWith(
+        expect.objectContaining({ inviteeTimezone: "Europe/Paris" }),
+        expect.anything(),
+      )
+    })
+
+    test("books silently without a contact inbox", async () => {
+      await appointmentService.bookAppointment({
+        ...bookInput,
+        conversationId: "conversation-1",
+      })
+
+      expect(mocks.create).toHaveBeenCalled()
+      expect(mocks.integrationQueueAdd).not.toHaveBeenCalled()
+    })
+
+    test("rejects the same contact booking the same start twice on a group calendar", async () => {
+      mocks.findCalendarByOrFail.mockResolvedValue(groupCalendar)
+      mocks.existsScheduledForContactAt.mockResolvedValueOnce(true)
+
+      await expect(
+        appointmentService.bookAppointment(bookInput),
+      ).rejects.toMatchObject({ code: "appointmentAlreadyScheduled" })
+      expect(mocks.existsScheduledForContactAt).toHaveBeenCalledWith(
+        {
+          workspaceId: "workspace-1",
+          calendarId: "calendar-1",
+          contactId: "contact-1",
+          startAt: new Date("2099-01-01T10:00:00.000Z"),
+        },
+        expect.objectContaining({ execute: mocks.txExecute }),
+      )
+      expect(mocks.create).not.toHaveBeenCalled()
+    })
+
+    test("lets the contact book another start, and others the same start, on a group calendar", async () => {
+      mocks.findCalendarByOrFail.mockResolvedValue(groupCalendar)
+      mocks.existsScheduledForContactAt.mockResolvedValue(false)
+
+      await appointmentService.bookAppointment({
+        ...bookInput,
+        contactId: "contact-2",
+      })
+      expect(mocks.existsScheduledForContactAt).toHaveBeenLastCalledWith(
+        expect.objectContaining({ contactId: "contact-2" }),
+        expect.anything(),
+      )
+      expect(mocks.create).toHaveBeenCalledTimes(1)
+    })
   })
 })

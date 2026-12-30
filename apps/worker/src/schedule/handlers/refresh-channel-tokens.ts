@@ -2,7 +2,9 @@ import type { ChannelType } from "@chatbotx.io/database/partials"
 import { logger } from "../../lib/logger"
 import { refreshInstagramFacebookTokens } from "./refresh-instagram-facebook-tokens"
 import { refreshInstagramTokens } from "./refresh-instagram-tokens"
+import { refreshLineTokens } from "./refresh-line-tokens"
 import { refreshMessengerTokens } from "./refresh-messenger-tokens"
+import { refreshThreadsTokens } from "./refresh-threads-tokens"
 import { refreshTiktokTokens } from "./refresh-tiktok-tokens"
 import { refreshWhatsappTokens } from "./refresh-whatsapp-tokens"
 import { refreshZaloTokens } from "./refresh-zalo-tokens"
@@ -19,7 +21,9 @@ const refreshTokenAdapter: Record<
   (() => Promise<void>) | undefined
 > = {
   zalo: refreshZaloTokens,
+  line: refreshLineTokens,
   tiktok: refreshTiktokTokens,
+  threads: refreshThreadsTokens,
   instagram: refreshInstagramAndFacebookTokens,
   messenger: refreshMessengerTokens,
   whatsapp: refreshWhatsappTokens,
@@ -27,7 +31,13 @@ const refreshTokenAdapter: Record<
   webchat: undefined,
   smtp: undefined,
   telegram: undefined,
+  // A Zalo Web session has no token to refresh; a dead one needs a QR scan.
+  zaloPersonal: undefined,
+  // Same for a TikTok Web session.
+  tiktokPersonal: undefined,
   api: undefined,
+  voice: undefined,
+  sms: undefined,
 }
 
 export async function refreshChannelTokens(

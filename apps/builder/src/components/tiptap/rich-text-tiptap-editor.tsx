@@ -38,8 +38,9 @@ import {
 import EmojiPicker, { type EmojiClickData } from "emoji-picker-react"
 import { CodeXml, Smile } from "lucide-react"
 import { useTranslations } from "next-intl"
-import { useEffect, useMemo, useRef, useState } from "react"
+import { type ReactNode, useEffect, useMemo, useRef, useState } from "react"
 import { usePromptVariableOptions } from "./use-prompt-variable-options"
+import { useReadOnlyWhenLocked } from "./use-read-only-when-locked"
 
 type RichTextTiptapEditorProps = {
   initValue?: string
@@ -49,6 +50,11 @@ type RichTextTiptapEditorProps = {
   placeholder?: string
   channels?: ChannelType[]
   includeCouponVariables?: boolean
+  includePipelineVariables?: boolean
+  includePostCommentVariables?: boolean
+  includeBotFieldVariables?: boolean
+  /** Rendered in the toolbar after the variable picker (character counter). */
+  toolbarEnd?: ReactNode
   onChange?: (content: { text: string; version: "v2" }) => void
 }
 
@@ -65,6 +71,10 @@ export const RichTextTiptapEditor = ({
   onChange,
   channels,
   includeCouponVariables = false,
+  includePipelineVariables = false,
+  includePostCommentVariables = false,
+  includeBotFieldVariables = false,
+  toolbarEnd,
   placeholder = "Type a message...",
 }: RichTextTiptapEditorProps) => {
   const [isOpenEmoji, setIsOpenEmoji] = useState(false)
@@ -75,6 +85,9 @@ export const RichTextTiptapEditor = ({
   const promptVariableOptions = usePromptVariableOptions({
     channels,
     includeCouponVariables,
+    includePipelineVariables,
+    includePostCommentVariables,
+    includeBotFieldVariables,
   })
   const promptVariableOptionsRef = useRef(promptVariableOptions)
 
@@ -189,6 +202,8 @@ export const RichTextTiptapEditor = ({
     },
   })
 
+  useReadOnlyWhenLocked(tiptapEditor)
+
   const onEmojiClick = (emojiObject: EmojiClickData) => {
     setEditorValue(emojiObject.emoji)
   }
@@ -299,6 +314,8 @@ export const RichTextTiptapEditor = ({
             )}
           </PopoverContent>
         </Popover>
+
+        {toolbarEnd ? <div className="ps-1 pe-2">{toolbarEnd}</div> : null}
       </div>
     </div>
   )

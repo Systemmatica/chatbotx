@@ -1,4 +1,5 @@
 import type { DatabaseClient } from "@chatbotx.io/database/client"
+import type { MetaCapiConnectionMethod } from "@chatbotx.io/database/partials"
 import type { EncryptedData } from "@chatbotx.io/encryption"
 import type {
   CapiConnectChannel,
@@ -7,6 +8,7 @@ import type {
   MetaConversionsChannel,
   MetaConversionsIntegrationByChannel,
 } from "../schema"
+import type { ResolvedCapiAccessToken } from "../token"
 
 type WorkspaceIntegrationRef = {
   id: string
@@ -24,21 +26,34 @@ type CapiScopeCacheClaim = WorkspaceIntegrationRef & {
   expectedCapiScopeCheckedAt: Date | null
 }
 
+type CapiScopeCacheRestore = CapiScopeCacheUpdate & {
+  /** Adapter-owned state captured before its successful claim. */
+  claimToken: unknown
+}
+
+type CapiScopeCacheClaimResult<TIntegration> = {
+  integration: TIntegration
+  restore: CapiScopeCacheRestore
+}
+
 type DatasetIdUpdate = WorkspaceIntegrationRef & {
   datasetId: string
+}
+
+type CapiTestEventCodeUpdate = WorkspaceIntegrationRef & {
+  capiTestEventCode: string | null
 }
 
 type CapiCustomConnect = WorkspaceIntegrationRef & {
   datasetId: string
   capiAccessToken: EncryptedData
+  /** The member who connected it; null for a token caller. */
+  capiSettingsUpdatedById: string | null
+  capiConnectionMethod: MetaCapiConnectionMethod
 }
 
 type CapiDisconnect = WorkspaceIntegrationRef & {
   capiDisconnectedAt: Date
-}
-
-type CapiAccessTokenUpdate = WorkspaceIntegrationRef & {
-  capiAccessToken: EncryptedData
 }
 
 /**
@@ -59,18 +74,38 @@ export interface CapiSendAdapter<
   ): Promise<DatasetProvisionInput>
   buildScopeCheckInput(
     integration: MetaConversionsIntegrationByChannel[TChannel],
-  ): CapiScopeCheckInput
+  ): CapiScopeCheckInput | Promise<CapiScopeCheckInput>
   claimCapiScopeCacheRefresh(
-    input: CapiScopeCacheClaim,
+    input: CapiScopeCacheClaim & {
+      integration: MetaConversionsIntegrationByChannel[TChannel]
+    },
     tx?: DatabaseClient,
-  ): Promise<MetaConversionsIntegrationByChannel[TChannel] | null>
+  ): Promise<CapiScopeCacheClaimResult<
+    MetaConversionsIntegrationByChannel[TChannel]
+  > | null>
   findWorkspaceIntegration(
     input: WorkspaceIntegrationRef,
+    tx?: DatabaseClient,
+  ): Promise<MetaConversionsIntegrationByChannel[TChannel] | null>
+  resolveCapiAccessToken(
+    integration: MetaConversionsIntegrationByChannel[TChannel],
+  ): Promise<ResolvedCapiAccessToken>
+  resolveCapiScopeState(
+    integration: MetaConversionsIntegrationByChannel[TChannel],
+  ): Promise<{ hasCapiScope: boolean; capiScopeCheckedAt: Date | null }>
+  /** Explicit rollback for a failed scope check, using the claim's own CAS state. */
+  restoreCapiScopeCache(
+    input: CapiScopeCacheRestore,
     tx?: DatabaseClient,
   ): Promise<MetaConversionsIntegrationByChannel[TChannel] | null>
   /** Compare-and-swap write, safe to call from the concurrent send path. */
   updateCapiScopeCache(
     input: CapiScopeCacheUpdate,
+    tx?: DatabaseClient,
+  ): Promise<MetaConversionsIntegrationByChannel[TChannel] | null>
+  /** Set or clear (null) the Events Manager test_event_code. */
+  updateCapiTestEventCode(
+    input: CapiTestEventCodeUpdate,
     tx?: DatabaseClient,
   ): Promise<MetaConversionsIntegrationByChannel[TChannel] | null>
   /**
@@ -95,13 +130,9 @@ export interface CapiSendAdapter<
  * A channel outside `CapiConnectChannel` cannot be passed to methods typed
  * against it (a compile error, not a runtime throw).
  */
-export interface CapiConnectAdapter<
+interface CapiConnectAdapter<
   TChannel extends CapiConnectChannel = CapiConnectChannel,
 > {
-  clearCapiAccessToken(
-    input: WorkspaceIntegrationRef,
-    tx?: DatabaseClient,
-  ): Promise<MetaConversionsIntegrationByChannel[TChannel] | null>
   clearCapiDisconnectedAt(
     input: WorkspaceIntegrationRef,
     tx?: DatabaseClient,
@@ -112,10 +143,6 @@ export interface CapiConnectAdapter<
   ): Promise<MetaConversionsIntegrationByChannel[TChannel] | null>
   setCapiDisconnectedAt(
     input: CapiDisconnect,
-    tx?: DatabaseClient,
-  ): Promise<MetaConversionsIntegrationByChannel[TChannel] | null>
-  updateCapiAccessToken(
-    input: CapiAccessTokenUpdate,
     tx?: DatabaseClient,
   ): Promise<MetaConversionsIntegrationByChannel[TChannel] | null>
 }

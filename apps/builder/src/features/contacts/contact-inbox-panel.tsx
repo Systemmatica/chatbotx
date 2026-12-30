@@ -6,203 +6,158 @@ import {
   AccordionItem,
   AccordionTrigger,
 } from "@chatbotx.io/ui/components/ui/accordion"
+import { Button } from "@chatbotx.io/ui/components/ui/button"
+import {
+  Tabs,
+  TabsContent,
+  TabsList,
+  TabsTrigger,
+} from "@chatbotx.io/ui/components/ui/tabs"
+import { useQuery, useQueryClient } from "@tanstack/react-query"
+import { PlusIcon } from "lucide-react"
 import { useTranslations } from "next-intl"
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
-import { useVisibleInterval } from "@/hooks/use-visible-interval"
-import { reconcileList, reuseUnchanged } from "@/lib/merge-fresh"
-import { client } from "@/lib/orpc/orpc"
-import type { ContactAppointmentResource } from "../appointments/schemas/resource"
+import { CreateContactAppointmentDialog } from "@/features/appointment-management/components/inbox/create-contact-appointment-dialog"
+import { ContactOrdersSection } from "@/features/orders/components/inbox/contact-orders-section"
+import { CreateInboxOrderForm } from "@/features/orders/components/inbox/create-inbox-order-form"
+import { ContactPipelinesSection } from "@/features/pipelines/components/inbox/contact-pipelines-section"
+import { LIVE_REFRESH_INTERVAL_MS } from "@/lib/live-refresh"
+import { orpc } from "@/lib/orpc/query"
 import { useChatStore } from "../chat/store/chat-store-provider"
-import { ContactActivityFeed } from "../contact-activity/components/contact-activity-feed"
-import type { ContactInboxResource } from "../contact-inboxes/schema/resource"
+import { ContactEventFeed } from "../contact-event/components/contact-event-feed"
 import { ContactNotesManage } from "../contact-notes/contact-notes-manage"
-import type { ContactOnSequenceWithRelations } from "../contact-sequences/schema"
-import UpdateContactSequenceField from "../contact-sequences/update-contact-sequence-field"
+import UpdateContactSequenceField, {
+  type ContactSequence,
+} from "../contact-sequences/update-contact-sequence-field"
+import { useThreadControl } from "../conversations/hooks/use-thread-control"
 import { CurrentStepBlock } from "../flow-steps/components/current-step-block"
 import { ContactLeadMagnets } from "../lead-magnets/components/contact-lead-magnets"
-import type { ReceivedLeadMagnetResource } from "../lead-magnets/schemas/resource"
-import { SequenceStoreProvider } from "../sequences/provider/sequence-store-context"
-import type { TagResource } from "../tags/schema/resource"
+import { ContactAdReferralsList } from "./components/contact-ad-referrals-list"
 import { ContactAppointmentsList } from "./components/contact-appointments-list"
+import { ContactBroadcastsList } from "./components/contact-broadcasts-list"
+import { ContactThreadControlSection } from "./components/contact-thread-control-section"
+import { ContactTouchpointsList } from "./components/contact-touchpoints-list"
+import { SectionQueryState } from "./components/section-query-state"
 import UpdateContactTagField from "./components/update-contact-tag-field"
 import { ContactDetail } from "./contact-detail"
-import type { GetContactResponse } from "./schemas/query"
-import type { ContactResource } from "./schemas/resource"
+import { useAutoRefreshContactProfile } from "./hooks/use-auto-refresh-contact-profile"
+import { contactDisplayName } from "./lib/contact-display-name"
+import { contactTagsQueryOptions } from "./lib/contact-tags-query"
+import type { GetContactResponse } from "./schema/query"
+
+type PanelTab = "info" | "createOrder"
+
+/** The active tab takes the brand's colour, so a white-label theme carries through. */
+const BRAND_TAB_CLASS =
+  "flex-1 justify-center py-2 data-active:border-primary data-active:text-primary dark:data-active:border-primary dark:data-active:text-primary"
 
 type AccordionModule = {
   readonly keyName: string
   readonly content: React.ReactNode
 }
 
-type ContactTagsChange = { seq: number; contactId: string }
-
 /**
- * The contact card: fields, tags, lead magnets, notes, sequences... Shown next
- * to a chat in the inbox and in the contacts/kanban side peek.
+ * The contact card: fields, tags, lead magnets, notes, history... Shown next to
+ * a chat in the inbox and in the contacts/kanban side peek. It reads the chat
+ * store, so it must sit inside a `ChatStoreProvider`.
  */
 export const ContactPanel = ({
   workspaceId,
   contactId,
-  baseContact,
-  contactInbox,
-  contactTagsChange,
+  activeConversationId = null,
+  canOpenBroadcasts = false,
+  canViewEmailAndPhone = true,
   onContactLoaded,
 }: {
   workspaceId: string
-  contactId: string | null
-  /** Live contact row (the inbox's chat store copy). */
-  baseContact?: ContactResource | null
-  /** Channel row shown first (the inbox's active chat). */
-  contactInbox?: ContactInboxResource | null
-  /** Signal that the bot changed the tags of `contactId`. */
-  contactTagsChange?: ContactTagsChange | null
+  contactId: string | null | undefined
+  /** The inbox's active chat; omitted outside the inbox. */
+  activeConversationId?: string | null
+  /** Without it the panel shows no email or phone row, so a hidden value cannot be overwritten. */
+  canViewEmailAndPhone?: boolean
+  /** Whether the member may open the Broadcasts section: a broadcast's name links there only then. */
+  canOpenBroadcasts?: boolean
   onContactLoaded?: (contact: GetContactResponse | null) => void
 }) => {
   const t = useTranslations()
 
-  const [contactData, setContactData] = useState<GetContactResponse | null>(
-    null,
+  const { conversations, seededContact, contactTagsChange } = useChatStore(
+    (state) => state,
   )
-  const [coupons, setCoupons] = useState<
-    Array<{ id: string; topicName: string; code: string; usedAt: Date | null }>
-  >([])
-  const [appointments, setAppointments] = useState<
-    ContactAppointmentResource[]
-  >([])
-  const [receivedLeadMagnets, setReceivedLeadMagnets] = useState<
-    ReceivedLeadMagnetResource[]
-  >([])
 
-  // A lead magnet is received through its tag, so this also runs after the
-  // contact's tags change. Responses for a contact no longer shown are dropped.
-  const leadMagnetsContactIdRef = useRef<string | null>(null)
-  const loadLeadMagnets = useCallback(
-    (contactId: string) => {
-      leadMagnetsContactIdRef.current = contactId
-      const apply = (data: ReceivedLeadMagnetResource[]) => {
-        if (leadMagnetsContactIdRef.current === contactId) {
-          setReceivedLeadMagnets(data)
-        }
-      }
-      client.leadMagnetsAPI
-        .listContactLeadMagnetsAPI({ workspaceId, contactId })
-        .then(({ data }) => apply(data))
-        .catch(() => apply([]))
-    },
-    [workspaceId],
+  const activeConversation = useMemo(
+    () => conversations.find((c) => c.id === activeConversationId) ?? null,
+    [conversations, activeConversationId],
   )
+
+  const contactQueryOptions =
+    orpc.contactsAPIs.getContactAuthenticatedAPI.queryOptions({
+      input: { workspaceId, contactId: contactId ?? "" },
+      enabled: Boolean(contactId),
+      initialData:
+        seededContact && seededContact.id === contactId
+          ? seededContact
+          : undefined,
+      // The seed carries stored profile facts only (first paint never waits
+      // on the channel). Epoch 0 marks it stale so the query refetches on
+      // mount and the live values replace them.
+      initialDataUpdatedAt: 0,
+      // What the bot, flows or teammates change while the card is open.
+      refetchInterval: LIVE_REFRESH_INTERVAL_MS,
+    })
+  const { data: contactData = null, isError: isContactError } =
+    useQuery(contactQueryOptions)
+  const queryClient = useQueryClient()
 
   const onContactLoadedRef = useRef(onContactLoaded)
   onContactLoadedRef.current = onContactLoaded
-
-  // Bumped by every local change to the card (tags, sequences, fields), so a
-  // background refresh that started before it cannot bring back stale data.
-  const localEditSeqRef = useRef(0)
-  const markLocalEdit = useCallback(() => {
-    localEditSeqRef.current += 1
-  }, [])
-  const contactDataRef = useRef(contactData)
-  contactDataRef.current = contactData
-
-  // Background refresh of what the bot, flows or teammates can change while
-  // the card is open: fields, tags, notes, current step and lead magnets. The
-  // history feed refreshes itself. Nothing shows a spinner, and a response
-  // for a contact no longer shown or older than a local edit is dropped.
-  const refreshContact = useCallback(async () => {
-    const shown = contactDataRef.current
-    if (!(contactId && shown?.id === contactId)) {
-      return
-    }
-    const editSeq = localEditSeqRef.current
-    const [contactResult, leadMagnetsResult] = await Promise.allSettled([
-      client.contactsAPIs.getContactAuthenticatedAPI({
-        workspaceId,
-        contactId,
-      }),
-      client.leadMagnetsAPI.listContactLeadMagnetsAPI({
-        workspaceId,
-        contactId,
-      }),
-    ])
-    const current = contactDataRef.current
-    if (current?.id !== contactId || localEditSeqRef.current !== editSeq) {
-      return
-    }
-    if (contactResult.status === "fulfilled") {
-      const next = reuseUnchanged(current, contactResult.value)
-      if (next !== current) {
-        contactDataRef.current = next
-        setContactData(next)
-        onContactLoadedRef.current?.(next)
-      }
-    }
-    if (
-      leadMagnetsResult.status === "fulfilled" &&
-      leadMagnetsContactIdRef.current === contactId
-    ) {
-      setReceivedLeadMagnets((previous) =>
-        reconcileList(
-          previous,
-          leadMagnetsResult.value.data,
-          (item) => item.id,
-        ),
-      )
-    }
-  }, [contactId, workspaceId])
-
-  useVisibleInterval(refreshContact, undefined, {
-    enabled: Boolean(contactId && contactData?.id === contactId),
-  })
-
   useEffect(() => {
-    if (!contactId) {
-      setContactData(null)
-      setCoupons([])
-      setAppointments([])
-      leadMagnetsContactIdRef.current = null
-      setReceivedLeadMagnets([])
-      return
+    if (contactData || isContactError) {
+      onContactLoadedRef.current?.(contactData)
     }
+  }, [contactData, isContactError])
 
-    // Responses for a contact no longer shown (fast peek navigation) are
-    // dropped.
-    let ignore = false
-    setContactData(null)
-    client.contactsAPIs
-      .getContactAuthenticatedAPI({ workspaceId, contactId })
-      .then((data) => {
-        if (!ignore) {
-          setContactData(data)
-          onContactLoadedRef.current?.(data)
-        }
-      })
-      .catch(() => {
-        if (!ignore) {
-          setContactData(null)
-          onContactLoadedRef.current?.(null)
-        }
-      })
+  const leadMagnetsQueryOptions =
+    orpc.leadMagnetsAPI.listContactLeadMagnetsAPI.queryOptions({
+      input: { workspaceId, contactId: contactId ?? "" },
+      enabled: Boolean(contactId),
+      refetchInterval: LIVE_REFRESH_INTERVAL_MS,
+    })
+  const { data: leadMagnets } = useQuery(leadMagnetsQueryOptions)
 
-    client.couponsAPI
-      .listContactCouponsAPI({ workspaceId, contactId })
-      .then((data) => !ignore && setCoupons(data))
-      .catch(() => !ignore && setCoupons([]))
-
-    client.appointmentsAPI
-      .listContactAppointmentsAPI({ workspaceId, contactId })
-      .then((data) => !ignore && setAppointments(data))
-      .catch(() => !ignore && setAppointments([]))
-
-    loadLeadMagnets(contactId)
-    return () => {
-      ignore = true
-    }
-  }, [contactId, workspaceId, loadLeadMagnets])
+  const setContactData = useCallback(
+    (
+      updater: (
+        previousContact: GetContactResponse | null,
+      ) => GetContactResponse | null,
+    ) => {
+      queryClient.setQueryData(
+        contactQueryOptions.queryKey,
+        (previousContact) => updater(previousContact ?? null) ?? undefined,
+      )
+    },
+    [contactQueryOptions.queryKey, queryClient],
+  )
+  const onProfileUpdated = useCallback(
+    () =>
+      queryClient.invalidateQueries({
+        queryKey: contactQueryOptions.queryKey,
+      }),
+    [contactQueryOptions.queryKey, queryClient],
+  )
+  // A lead magnet is received through its tag, so this list also refreshes
+  // after the contact's tags change.
+  const refreshLeadMagnets = useCallback(
+    () =>
+      queryClient.invalidateQueries({
+        queryKey: leadMagnetsQueryOptions.queryKey,
+      }),
+    [leadMagnetsQueryOptions.queryKey, queryClient],
+  )
 
   // The bot (flow step, trigger, API) changed this contact's tags: refresh
-  // the tag list and received lead magnets without reopening the chat.
-  // Only signals newer than the last handled one count, so switching chats
-  // does not replay an old signal.
+  // without reopening the chat. Only signals newer than the last handled one
+  // count, so switching chats does not replay an old signal.
   const handledTagsChangeSeqRef = useRef(contactTagsChange?.seq ?? 0)
   useEffect(() => {
     if (
@@ -212,74 +167,151 @@ export const ContactPanel = ({
       return
     }
     handledTagsChangeSeqRef.current = contactTagsChange.seq
-    if (!contactId || contactTagsChange.contactId !== contactId) {
+    if (contactTagsChange.contactId === contactId) {
+      onProfileUpdated()
+      refreshLeadMagnets()
+    }
+  }, [contactTagsChange, contactId, onProfileUpdated, refreshLeadMagnets])
+
+  useAutoRefreshContactProfile({
+    workspaceId,
+    conversation: activeConversation,
+    setContactData,
+    onProfileUpdated,
+  })
+  const [openAccordionItems, setOpenAccordionItems] = useState<string[]>([])
+  const [panelTab, setPanelTab] = useState<PanelTab>("info")
+
+  const threadControl = useThreadControl(activeConversation)
+  const routingSectionKey = t("conversationRouting.panel.title")
+  // A partner (Meta AI or another app) is handling the thread while we listen.
+  const isPartnerHandling = threadControl?.state === "standby"
+  const isPartnerHandlingRef = useRef(isPartnerHandling)
+  isPartnerHandlingRef.current = isPartnerHandling
+
+  // On conversation switch, collapse every module — but auto-open the routing
+  // section when a partner is already handling the thread, so the agent sees
+  // why the composer is locked without hunting for it.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: resets only on conversation switch; the current routing state is read via ref, not as a trigger
+  useEffect(() => {
+    setOpenAccordionItems(
+      isPartnerHandlingRef.current ? [routingSectionKey] : [],
+    )
+    setPanelTab("info")
+  }, [activeConversationId, routingSectionKey])
+
+  // A handover that lands while the panel is open expands the section too,
+  // without collapsing anything the agent opened themselves.
+  useEffect(() => {
+    if (!isPartnerHandling) {
       return
     }
-    markLocalEdit()
-    loadLeadMagnets(contactId)
-    client.contactsAPIs
-      .getContactAuthenticatedAPI({ workspaceId, contactId })
-      .then((data) => {
-        setContactData((current) =>
-          current?.id === contactId ? { ...current, tags: data.tags } : current,
-        )
-      })
-      .catch(() => {
-        // Keep the current tags; the next open refetches them.
-      })
-  }, [
-    contactTagsChange,
-    contactId,
-    workspaceId,
-    loadLeadMagnets,
-    markLocalEdit,
-  ])
+    setOpenAccordionItems((prev) =>
+      prev.includes(routingSectionKey) ? prev : [...prev, routingSectionKey],
+    )
+  }, [isPartnerHandling, routingSectionKey])
 
   const accordionModules: AccordionModule[] = useMemo(() => {
     if (!contactData) {
       return []
     }
 
-    return [
+    // Conversation routing follows the touchpoints, and only exists once
+    // routing was observed on the contact's routing-capable thread.
+    const routingModules: AccordionModule[] =
+      threadControl && activeConversationId
+        ? [
+            {
+              keyName: t("conversationRouting.panel.title"),
+              content: (
+                <ContactThreadControlSection
+                  conversationId={activeConversationId}
+                  threadControl={threadControl}
+                  workspaceId={workspaceId}
+                />
+              ),
+            },
+          ]
+        : []
+
+    // "Opted In through" leads the panel, above conversation routing.
+    const touchpointsModules: AccordionModule[] = [
       {
-        keyName: t("coupons.title"),
+        keyName: t("contactTouchpoints.title"),
         content: (
-          <div className="grid gap-2 px-2 text-sm">
-            {coupons.length > 0 ? (
-              coupons.map((coupon) => (
-                <div className="rounded-md border p-2" key={coupon.id}>
-                  <div className="font-medium">{coupon.topicName}</div>
-                  <div className="font-mono">{coupon.code}</div>
-                  <div className="text-muted-foreground">
-                    {coupon.usedAt
-                      ? t("coupons.usageStatuses.used")
-                      : t("coupons.usageStatuses.notUsed")}
-                  </div>
-                </div>
-              ))
-            ) : (
-              <div className="text-muted-foreground">
-                {t("coupons.messages.empty")}
-              </div>
-            )}
-          </div>
+          <ContactTouchpointsList
+            contactId={contactData.id}
+            key={contactData.id}
+            workspaceId={workspaceId}
+          />
+        ),
+      },
+    ]
+
+    return [
+      ...touchpointsModules,
+      ...routingModules,
+      {
+        keyName: t("contactAdReferrals.title"),
+        content: (
+          <ContactAdReferralsList
+            contactId={contactData.id}
+            workspaceId={workspaceId}
+          />
         ),
       },
       {
         keyName: t("appointments.title"),
-        content: <ContactAppointmentsList appointments={appointments} />,
+        content: (
+          <ContactAppointmentsSection
+            contactId={contactData.id}
+            conversationId={activeConversationId}
+            key={contactData.id}
+            workspaceId={workspaceId}
+          />
+        ),
+      },
+      {
+        keyName: t("coupons.title"),
+        content: (
+          <ContactCouponsSection
+            contactId={contactData.id}
+            workspaceId={workspaceId}
+          />
+        ),
       },
       {
         keyName: t("fields.tags.label"),
         content: (
-          <UpdateContactTagField
+          <ContactTagsSection
             contact={contactData}
-            onSuccess={(updatedTags: TagResource[]) => {
-              markLocalEdit()
-              setContactData({ ...contactData, tags: updatedTags })
-              loadLeadMagnets(contactData.id)
-            }}
-            tags={contactData.tags}
+            key={contactData.id}
+            onTagsChange={refreshLeadMagnets}
+            workspaceId={workspaceId}
+          />
+        ),
+      },
+      {
+        keyName: t("fields.pipelines.label"),
+        content: (
+          <ContactPipelinesSection
+            contactId={contactData.id}
+            contactName={
+              contactDisplayName(contactData) ??
+              t("pipelines.board.unknownContact")
+            }
+            key={contactData.id}
+            workspaceId={workspaceId}
+          />
+        ),
+      },
+      {
+        keyName: t("broadcasts.title"),
+        content: (
+          <ContactBroadcastsList
+            canOpenBroadcast={canOpenBroadcasts}
+            contactId={contactData.id}
+            key={contactData.id}
             workspaceId={workspaceId}
           />
         ),
@@ -287,25 +319,11 @@ export const ContactPanel = ({
       {
         keyName: t("sequences.title"),
         content: (
-          <SequenceStoreProvider
-            autoInitialize={true}
+          <ContactSequencesSection
+            contact={contactData}
+            contactId={contactData.id}
             workspaceId={workspaceId}
-          >
-            <UpdateContactSequenceField
-              contact={contactData}
-              onSuccess={(updatedSequences) => {
-                markLocalEdit()
-                setContactData({
-                  ...contactData,
-                  contactsOnSequences:
-                    updatedSequences as ContactOnSequenceWithRelations[],
-                })
-              }}
-              sequences={
-                contactData.contactsOnSequences as ContactOnSequenceWithRelations[]
-              }
-            />
-          </SequenceStoreProvider>
+          />
         ),
       },
     ]
@@ -313,23 +331,30 @@ export const ContactPanel = ({
     contactData,
     workspaceId,
     t,
-    coupons,
-    appointments,
-    loadLeadMagnets,
-    markLocalEdit,
+    threadControl,
+    activeConversationId,
+    canOpenBroadcasts,
+    refreshLeadMagnets,
   ])
 
   if (!contactId) {
     return null
   }
 
-  return (
-    <div className="flex w-full flex-col gap-2">
+  const card = (
+    <>
       <ContactDetail
-        baseContact={baseContact}
+        activeConversationId={activeConversationId}
+        canViewEmailAndPhone={canViewEmailAndPhone}
         contact={contactData}
-        contactInbox={contactInbox}
-        onEdited={markLocalEdit}
+        onCustomFieldsReset={() =>
+          setContactData((previousContact) =>
+            previousContact
+              ? { ...previousContact, customFields: [] }
+              : previousContact,
+          )
+        }
+        onEdited={onProfileUpdated}
       />
 
       {contactData ? (
@@ -339,16 +364,22 @@ export const ContactPanel = ({
         />
       ) : null}
 
-      <ContactLeadMagnets leadMagnets={receivedLeadMagnets} />
+      <ContactLeadMagnets leadMagnets={leadMagnets?.data ?? []} />
 
-      <ContactNotesManage
-        contactId={contactData?.id ?? null}
-        contactNotes={contactData?.contactNotes ?? []}
-      />
+      {contactData?.id ? (
+        <ContactNotesSection
+          contactId={contactData.id}
+          workspaceId={workspaceId}
+        />
+      ) : null}
 
-      <ContactActivityFeed contactId={contactId} workspaceId={workspaceId} />
+      <ContactEventFeed contactId={contactId} workspaceId={workspaceId} />
 
-      <Accordion className="w-full">
+      <Accordion
+        className="w-full"
+        onValueChange={(value) => setOpenAccordionItems(value as string[])}
+        value={openAccordionItems}
+      >
         {accordionModules.map((module, index) => (
           <AccordionItem
             className="transition-all hover:data-[state=open]:rounded-none"
@@ -360,10 +391,321 @@ export const ContactPanel = ({
             >
               <div className="flex items-center gap-2">{module.keyName}</div>
             </AccordionTrigger>
-            <AccordionContent>{module.content}</AccordionContent>
+            <AccordionContent>
+              {openAccordionItems.includes(module.keyName)
+                ? module.content
+                : null}
+            </AccordionContent>
           </AccordionItem>
         ))}
       </Accordion>
+
+      {contactData?.id ? (
+        <ContactOrdersSection
+          contactId={contactData.id}
+          key={contactData.id}
+          workspaceId={workspaceId}
+        />
+      ) : null}
+    </>
+  )
+
+  // Orders are created from a chat: outside the inbox there are no tabs.
+  if (!activeConversationId) {
+    return <div className="flex w-full flex-col gap-2">{card}</div>
+  }
+
+  return (
+    <Tabs
+      className="w-full gap-2"
+      onValueChange={(value) => setPanelTab(value as PanelTab)}
+      value={panelTab}
+    >
+      <TabsList className="w-full overflow-hidden px-0 [&>div]:w-full [&>div]:gap-0">
+        <TabsTrigger className={BRAND_TAB_CLASS} value="info">
+          {t("orders.inboxPanel.tabs.info")}
+        </TabsTrigger>
+        <TabsTrigger className={BRAND_TAB_CLASS} value="createOrder">
+          {t("orders.inboxPanel.tabs.createOrder")}
+        </TabsTrigger>
+      </TabsList>
+      <TabsContent className="flex flex-col gap-2" value="info">
+        {card}
+      </TabsContent>
+      <TabsContent value="createOrder">
+        {contactData?.id && activeConversationId ? (
+          <CreateInboxOrderForm
+            contactId={contactData.id}
+            conversationId={activeConversationId}
+            defaultName={contactDisplayName(contactData) ?? ""}
+            defaultPhone={contactData.phoneNumber ?? ""}
+            key={`${activeConversationId}:${contactData.id}`}
+            onCreated={() => setPanelTab("info")}
+            workspaceId={workspaceId}
+          />
+        ) : null}
+      </TabsContent>
+    </Tabs>
+  )
+}
+
+/**
+ * The Tags editor. It reads the contact's tags from a query of its own that
+ * exists only while this section is open: a `contactTagsChanged` event
+ * refetches it then. The editor sends only its own additions and removals,
+ * so a stale list can never drop another agent's tags.
+ */
+function ContactTagsSection({
+  workspaceId,
+  contact,
+  onTagsChange,
+}: {
+  workspaceId: string
+  contact: GetContactResponse
+  onTagsChange: () => void
+}) {
+  const queryOptions = contactTagsQueryOptions({
+    workspaceId,
+    contactId: contact.id,
+  })
+  const { data, isError, isFetching, isPending, refetch } = useQuery({
+    ...queryOptions,
+    refetchInterval: LIVE_REFRESH_INTERVAL_MS,
+  })
+
+  const tagIds = data?.data.map((tag) => tag.id).join(",")
+  const previousTagIdsRef = useRef(tagIds)
+  useEffect(() => {
+    const previous = previousTagIdsRef.current
+    previousTagIdsRef.current = tagIds
+    if (previous !== undefined && previous !== tagIds) {
+      onTagsChange()
+    }
+  }, [tagIds, onTagsChange])
+
+  // The error state only when there is nothing to show: a failed background
+  // refetch keeps the editor on the last known server state.
+  if (data === undefined) {
+    return (
+      <SectionQueryState
+        isError={isError}
+        isFetching={isFetching}
+        isPending={isPending}
+        onRetry={() => refetch()}
+      />
+    )
+  }
+
+  return (
+    <UpdateContactTagField
+      contact={contact}
+      tags={data.data}
+      workspaceId={workspaceId}
+    />
+  )
+}
+
+function ContactNotesSection({
+  workspaceId,
+  contactId,
+}: {
+  workspaceId: string
+  contactId: string
+}) {
+  const queryClient = useQueryClient()
+  const queryOptions =
+    orpc.contactNotesAPI.listContactNotesAuthenticatedAPI.queryOptions({
+      input: { workspaceId, contactId },
+    })
+  const { data, isError, isFetching, isPending, refetch } = useQuery({
+    ...queryOptions,
+    refetchInterval: LIVE_REFRESH_INTERVAL_MS,
+  })
+
+  // A failed background refresh keeps the notes (and an open form) on screen.
+  if (data === undefined) {
+    return (
+      <SectionQueryState
+        isError={isError}
+        isFetching={isFetching}
+        isPending={isPending}
+        onRetry={() => refetch()}
+      />
+    )
+  }
+
+  return (
+    <ContactNotesManage
+      contactId={contactId}
+      contactNotes={data.data}
+      onNotesChange={(notes) => {
+        queryClient.setQueryData(queryOptions.queryKey, { data: notes })
+      }}
+    />
+  )
+}
+
+function ContactSequencesSection({
+  workspaceId,
+  contactId,
+  contact,
+}: {
+  workspaceId: string
+  contactId: string
+  contact: GetContactResponse
+}) {
+  const queryClient = useQueryClient()
+  const queryOptions =
+    orpc.contactSequencesAPI.listContactSequencesAuthenticatedAPI.queryOptions({
+      input: { workspaceId, contactId },
+    })
+  const { data, isError, isFetching, isPending, refetch } =
+    useQuery(queryOptions)
+  const sequences: ContactSequence[] = useMemo(
+    () =>
+      (data?.data ?? []).map((sequence) => ({
+        sequence: {
+          id: sequence.sequenceId,
+          name: sequence.sequenceName,
+        },
+      })),
+    [data?.data],
+  )
+
+  if (isPending || isError) {
+    return (
+      <SectionQueryState
+        isError={isError}
+        isFetching={isFetching}
+        isPending={isPending}
+        onRetry={() => refetch()}
+      />
+    )
+  }
+
+  return (
+    <UpdateContactSequenceField
+      contact={contact}
+      onSuccess={(updatedSequences: ContactSequence[]) => {
+        queryClient.setQueryData(queryOptions.queryKey, {
+          data: updatedSequences.map((sequence) => ({
+            sequenceId: sequence.sequence.id,
+            sequenceName: sequence.sequence.name,
+          })),
+        })
+      }}
+      sequences={sequences}
+    />
+  )
+}
+
+function ContactCouponsSection({
+  workspaceId,
+  contactId,
+}: {
+  workspaceId: string
+  contactId: string
+}) {
+  const t = useTranslations()
+  const queryOptions = orpc.couponsAPI.listContactCouponsAPI.queryOptions({
+    input: { workspaceId, contactId },
+  })
+  const {
+    data: coupons = [],
+    isError,
+    isFetching,
+    isPending,
+    refetch,
+  } = useQuery(queryOptions)
+
+  if (isPending || isError) {
+    return (
+      <SectionQueryState
+        isError={isError}
+        isFetching={isFetching}
+        isPending={isPending}
+        onRetry={() => refetch()}
+      />
+    )
+  }
+
+  return (
+    <div className="grid gap-2 px-2 text-sm">
+      {coupons.length > 0 ? (
+        coupons.map((coupon) => (
+          <div className="rounded-md border p-2" key={coupon.id}>
+            <div className="font-medium">{coupon.topicName}</div>
+            <div className="font-mono">{coupon.code}</div>
+            <div className="text-muted-foreground">
+              {coupon.usedAt
+                ? t("coupons.usageStatuses.used")
+                : t("coupons.usageStatuses.notUsed")}
+            </div>
+          </div>
+        ))
+      ) : (
+        <div className="text-muted-foreground">
+          {t("coupons.messages.empty")}
+        </div>
+      )}
+    </div>
+  )
+}
+
+function ContactAppointmentsSection({
+  workspaceId,
+  contactId,
+  conversationId,
+}: {
+  workspaceId: string
+  contactId: string
+  conversationId: string | null
+}) {
+  const t = useTranslations()
+  const [isCreating, setIsCreating] = useState(false)
+  const queryOptions =
+    orpc.appointmentsAPI.listContactAppointmentsAPI.queryOptions({
+      input: { workspaceId, contactId },
+    })
+  const {
+    data: appointments = [],
+    isError,
+    isFetching,
+    isPending,
+    refetch,
+  } = useQuery(queryOptions)
+
+  if (isPending || isError) {
+    return (
+      <SectionQueryState
+        isError={isError}
+        isFetching={isFetching}
+        isPending={isPending}
+        onRetry={() => refetch()}
+      />
+    )
+  }
+
+  return (
+    <div className="grid gap-3 text-sm">
+      <ContactAppointmentsList appointments={appointments} />
+      <Button
+        className="justify-self-start"
+        onClick={() => setIsCreating(true)}
+        size="sm"
+        type="button"
+        variant="outline"
+      >
+        <PlusIcon className="size-4" />
+        {t("appointments.actions.create")}
+      </Button>
+      <CreateContactAppointmentDialog
+        contactId={contactId}
+        conversationId={conversationId}
+        onOpenChange={setIsCreating}
+        open={isCreating}
+        workspaceId={workspaceId}
+      />
     </div>
   )
 }
@@ -372,25 +714,26 @@ export const ContactPanel = ({
 export const ContactInboxPanel = ({
   workspaceId,
   activeConversationId,
+  canOpenBroadcasts = false,
+  canViewEmailAndPhone,
 }: {
   workspaceId: string
   activeConversationId: string | null
+  canViewEmailAndPhone: boolean
+  canOpenBroadcasts?: boolean
 }) => {
-  const { conversations, contactTagsChange } = useChatStore((state) => state)
-  const conversation = useMemo(
-    () =>
-      activeConversationId
-        ? (conversations.find((c) => c.id === activeConversationId) ?? null)
-        : null,
-    [conversations, activeConversationId],
+  const contactId = useChatStore(
+    (state) =>
+      state.conversations.find((c) => c.id === activeConversationId)?.contact
+        ?.id ?? null,
   )
 
   return (
     <ContactPanel
-      baseContact={conversation?.contact ?? null}
-      contactId={conversation?.contact?.id ?? null}
-      contactInbox={conversation?.contactInboxes[0] ?? null}
-      contactTagsChange={contactTagsChange}
+      activeConversationId={activeConversationId}
+      canOpenBroadcasts={canOpenBroadcasts}
+      canViewEmailAndPhone={canViewEmailAndPhone}
+      contactId={contactId}
       workspaceId={workspaceId}
     />
   )

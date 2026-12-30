@@ -25,7 +25,7 @@ const textsFrom = (messages: typeof en) =>
     return value
   })
 
-const texts = textsFrom(ru as typeof en)
+const texts = textsFrom(ru as unknown as typeof en)
 
 const parse = (built: FlowExport) => {
   const parsed = parseFlowExport(JSON.parse(JSON.stringify(built)))
@@ -91,7 +91,7 @@ const expectButtonRoutes = (flow: ReturnType<typeof parse>["flow"]) => {
 describe("funnel template texts", () => {
   test.each([
     ["en", en],
-    ["ru", ru as typeof en],
+    ["ru", ru as unknown as typeof en],
   ])("%s messages carry every template text", (_locale, messages) => {
     for (const key of FUNNEL_TEMPLATE_TEXT_KEYS) {
       expect(messages.flowTemplates.funnel[key]).toBeTruthy()

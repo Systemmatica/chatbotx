@@ -1,0 +1,965 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "0175a088-2db4-41f1-8c16-b85bd4c07a36",
+  "prevIds": [
+    "88e0b1bb-83d8-467c-a671-8887dfb4d150"
+  ],
+  "footprints": [
+    {
+      "statementType": "alter_enum",
+      "statementTarget": [
+        "enum",
+        "public",
+        "adsConversionEventSource"
+      ],
+      "writes": [
+        "s|enum|public.adsConversionEventSource"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "alter_enum",
+      "statementTarget": [
+        "enum",
+        "public",
+        "adsConversionChannel"
+      ],
+      "writes": [
+        "s|enum|public.adsConversionChannel"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "drop_table",
+      "statementTarget": [
+        "table",
+        "public",
+        "IntegrationApi"
+      ],
+      "writes": [
+        "s|tbl|public.IntegrationApi",
+        "n|tbl|public.IntegrationApi",
+        "e|tbl|public.IntegrationApi",
+        "n|rel|public.IntegrationApi",
+        "n|type|public.IntegrationApi"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "drop_table",
+      "statementTarget": [
+        "table",
+        "public",
+        "IntegrationThreads"
+      ],
+      "writes": [
+        "s|tbl|public.IntegrationThreads",
+        "n|tbl|public.IntegrationThreads",
+        "e|tbl|public.IntegrationThreads",
+        "n|rel|public.IntegrationThreads",
+        "n|type|public.IntegrationThreads"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "AdsConversionEvent",
+        "channel"
+      ],
+      "writes": [
+        "s|col|public.AdsConversionEvent.channel",
+        "n|col|public.AdsConversionEvent.channel",
+        "e|col|public.AdsConversionEvent.channel"
+      ],
+      "reads": [
+        "n|tbl|public.AdsConversionEvent",
+        "n|sch|public",
+        "n|enum|public.adsConversionChannel"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "AdsConversionEvent",
+        "integrationMessengerId"
+      ],
+      "writes": [
+        "s|col|public.AdsConversionEvent.integrationMessengerId",
+        "n|col|public.AdsConversionEvent.integrationMessengerId",
+        "e|col|public.AdsConversionEvent.integrationMessengerId"
+      ],
+      "reads": [
+        "n|tbl|public.AdsConversionEvent",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "AdsConversionEvent",
+        "integrationInstagramId"
+      ],
+      "writes": [
+        "s|col|public.AdsConversionEvent.integrationInstagramId",
+        "n|col|public.AdsConversionEvent.integrationInstagramId",
+        "e|col|public.AdsConversionEvent.integrationInstagramId"
+      ],
+      "reads": [
+        "n|tbl|public.AdsConversionEvent",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "AdsConversionRule",
+        "integrationMessengerId"
+      ],
+      "writes": [
+        "s|col|public.AdsConversionRule.integrationMessengerId",
+        "n|col|public.AdsConversionRule.integrationMessengerId",
+        "e|col|public.AdsConversionRule.integrationMessengerId"
+      ],
+      "reads": [
+        "n|tbl|public.AdsConversionRule",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "AdsConversionRule",
+        "integrationInstagramId"
+      ],
+      "writes": [
+        "s|col|public.AdsConversionRule.integrationInstagramId",
+        "n|col|public.AdsConversionRule.integrationInstagramId",
+        "e|col|public.AdsConversionRule.integrationInstagramId"
+      ],
+      "reads": [
+        "n|tbl|public.AdsConversionRule",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "recreate_enum",
+      "statementTarget": [
+        "enum",
+        "public",
+        "fbCommentAutomationType"
+      ],
+      "writes": [
+        "s|enum|public.fbCommentAutomationType",
+        "n|enum|public.fbCommentAutomationType",
+        "e|enum|public.fbCommentAutomationType",
+        "n|type|public.fbCommentAutomationType",
+        "s|colprop|public.FBCommentAutomation.type.type",
+        "s|colprop|public.FBCommentAutomation.type.default"
+      ],
+      "reads": [
+        "n|sch|public",
+        "n|tbl|public.FBCommentAutomation",
+        "n|sch|public",
+        "n|col|public.FBCommentAutomation.type"
+      ],
+      "sqlHash": "f386eb1db535f4b2"
+    },
+    {
+      "statementType": "alter_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "AdsConversionEvent",
+        "integrationWhatsappId"
+      ],
+      "writes": [
+        "s|colprop|public.AdsConversionEvent.integrationWhatsappId.notNull"
+      ],
+      "reads": [
+        "n|tbl|public.AdsConversionEvent",
+        "n|sch|public",
+        "n|col|public.AdsConversionEvent.integrationWhatsappId"
+      ],
+      "sqlHash": "437d606eee2498bf"
+    },
+    {
+      "statementType": "alter_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "AdsConversionEvent",
+        "wabaId"
+      ],
+      "writes": [
+        "s|colprop|public.AdsConversionEvent.wabaId.notNull"
+      ],
+      "reads": [
+        "n|tbl|public.AdsConversionEvent",
+        "n|sch|public",
+        "n|col|public.AdsConversionEvent.wabaId"
+      ],
+      "sqlHash": "b93458887911291c"
+    },
+    {
+      "statementType": "alter_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "AdsConversionEvent",
+        "ctwaClid"
+      ],
+      "writes": [
+        "s|colprop|public.AdsConversionEvent.ctwaClid.notNull"
+      ],
+      "reads": [
+        "n|tbl|public.AdsConversionEvent",
+        "n|sch|public",
+        "n|col|public.AdsConversionEvent.ctwaClid"
+      ],
+      "sqlHash": "9690bf50d73a7d83"
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "AdsConversionEvent",
+        "AdsConversionEvent_ws_whatsapp_source_sourceEventId_key"
+      ],
+      "writes": [
+        "s|idx|public.AdsConversionEvent_ws_whatsapp_source_sourceEventId_key",
+        "n|idx|public.AdsConversionEvent_ws_whatsapp_source_sourceEventId_key",
+        "e|idx|public.AdsConversionEvent_ws_whatsapp_source_sourceEventId_key",
+        "n|rel|public.AdsConversionEvent_ws_whatsapp_source_sourceEventId_key"
+      ],
+      "reads": [
+        "n|tbl|public.AdsConversionEvent",
+        "n|sch|public",
+        "n|col|public.AdsConversionEvent.workspaceId",
+        "n|col|public.AdsConversionEvent.integrationWhatsappId",
+        "n|col|public.AdsConversionEvent.source",
+        "n|col|public.AdsConversionEvent.sourceEventId"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "AdsConversionEvent",
+        "AdsConversionEvent_ws_messenger_source_sourceEventId_key"
+      ],
+      "writes": [
+        "s|idx|public.AdsConversionEvent_ws_messenger_source_sourceEventId_key",
+        "n|idx|public.AdsConversionEvent_ws_messenger_source_sourceEventId_key",
+        "e|idx|public.AdsConversionEvent_ws_messenger_source_sourceEventId_key",
+        "n|rel|public.AdsConversionEvent_ws_messenger_source_sourceEventId_key"
+      ],
+      "reads": [
+        "n|tbl|public.AdsConversionEvent",
+        "n|sch|public",
+        "n|col|public.AdsConversionEvent.workspaceId",
+        "n|col|public.AdsConversionEvent.integrationMessengerId",
+        "n|col|public.AdsConversionEvent.source",
+        "n|col|public.AdsConversionEvent.sourceEventId"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "AdsConversionEvent",
+        "AdsConversionEvent_ws_instagram_source_sourceEventId_key"
+      ],
+      "writes": [
+        "s|idx|public.AdsConversionEvent_ws_instagram_source_sourceEventId_key",
+        "n|idx|public.AdsConversionEvent_ws_instagram_source_sourceEventId_key",
+        "e|idx|public.AdsConversionEvent_ws_instagram_source_sourceEventId_key",
+        "n|rel|public.AdsConversionEvent_ws_instagram_source_sourceEventId_key"
+      ],
+      "reads": [
+        "n|tbl|public.AdsConversionEvent",
+        "n|sch|public",
+        "n|col|public.AdsConversionEvent.workspaceId",
+        "n|col|public.AdsConversionEvent.integrationInstagramId",
+        "n|col|public.AdsConversionEvent.source",
+        "n|col|public.AdsConversionEvent.sourceEventId"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "ContactInbox",
+        "ContactInbox_referral_adId_idx"
+      ],
+      "writes": [
+        "s|idx|public.ContactInbox_referral_adId_idx",
+        "n|idx|public.ContactInbox_referral_adId_idx",
+        "e|idx|public.ContactInbox_referral_adId_idx",
+        "n|rel|public.ContactInbox_referral_adId_idx"
+      ],
+      "reads": [
+        "n|tbl|public.ContactInbox",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "AdsConversionEvent"
+      ],
+      "writes": [
+        "s|fk|public.AdsConversionEvent.AdsConversionEvent_yeTDEtvJMs4H_fkey",
+        "n|fk|public.AdsConversionEvent.AdsConversionEvent_yeTDEtvJMs4H_fkey",
+        "e|fk|public.AdsConversionEvent.AdsConversionEvent_yeTDEtvJMs4H_fkey",
+        "n|con|public.AdsConversionEvent.AdsConversionEvent_yeTDEtvJMs4H_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.AdsConversionEvent",
+        "n|sch|public",
+        "n|tbl|public.IntegrationMessenger",
+        "n|sch|public",
+        "n|col|public.AdsConversionEvent.integrationMessengerId",
+        "n|col|public.IntegrationMessenger.id",
+        "e|uniqueness|public.IntegrationMessenger.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "AdsConversionEvent"
+      ],
+      "writes": [
+        "s|fk|public.AdsConversionEvent.AdsConversionEvent_1X1qUqZpm24x_fkey",
+        "n|fk|public.AdsConversionEvent.AdsConversionEvent_1X1qUqZpm24x_fkey",
+        "e|fk|public.AdsConversionEvent.AdsConversionEvent_1X1qUqZpm24x_fkey",
+        "n|con|public.AdsConversionEvent.AdsConversionEvent_1X1qUqZpm24x_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.AdsConversionEvent",
+        "n|sch|public",
+        "n|tbl|public.IntegrationInstagram",
+        "n|sch|public",
+        "n|col|public.AdsConversionEvent.integrationInstagramId",
+        "n|col|public.IntegrationInstagram.id",
+        "e|uniqueness|public.IntegrationInstagram.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "AdsConversionRule"
+      ],
+      "writes": [
+        "s|fk|public.AdsConversionRule.AdsConversionRule_3zzAptVRRuZD_fkey",
+        "n|fk|public.AdsConversionRule.AdsConversionRule_3zzAptVRRuZD_fkey",
+        "e|fk|public.AdsConversionRule.AdsConversionRule_3zzAptVRRuZD_fkey",
+        "n|con|public.AdsConversionRule.AdsConversionRule_3zzAptVRRuZD_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.AdsConversionRule",
+        "n|sch|public",
+        "n|tbl|public.IntegrationMessenger",
+        "n|sch|public",
+        "n|col|public.AdsConversionRule.integrationMessengerId",
+        "n|col|public.IntegrationMessenger.id",
+        "e|uniqueness|public.IntegrationMessenger.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "AdsConversionRule"
+      ],
+      "writes": [
+        "s|fk|public.AdsConversionRule.AdsConversionRule_HUibBtSUZbML_fkey",
+        "n|fk|public.AdsConversionRule.AdsConversionRule_HUibBtSUZbML_fkey",
+        "e|fk|public.AdsConversionRule.AdsConversionRule_HUibBtSUZbML_fkey",
+        "n|con|public.AdsConversionRule.AdsConversionRule_HUibBtSUZbML_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.AdsConversionRule",
+        "n|sch|public",
+        "n|tbl|public.IntegrationInstagram",
+        "n|sch|public",
+        "n|col|public.AdsConversionRule.integrationInstagramId",
+        "n|col|public.IntegrationInstagram.id",
+        "e|uniqueness|public.IntegrationInstagram.id"
+      ]
+    },
+    {
+      "statementType": "add_check",
+      "statementTarget": [
+        "table",
+        "public",
+        "AdsConversionEvent"
+      ],
+      "writes": [
+        "s|ck|public.AdsConversionEvent.AdsConversionEvent_channel_integration_check",
+        "n|ck|public.AdsConversionEvent.AdsConversionEvent_channel_integration_check",
+        "e|ck|public.AdsConversionEvent.AdsConversionEvent_channel_integration_check",
+        "n|con|public.AdsConversionEvent.AdsConversionEvent_channel_integration_check"
+      ],
+      "reads": [
+        "n|tbl|public.AdsConversionEvent",
+        "n|sch|public",
+        "n|col|public.AdsConversionEvent.channel",
+        "n|col|public.AdsConversionEvent.integrationWhatsappId",
+        "n|col|public.AdsConversionEvent.ctwaClid",
+        "n|col|public.AdsConversionEvent.wabaId",
+        "n|col|public.AdsConversionEvent.integrationMessengerId",
+        "n|col|public.AdsConversionEvent.integrationInstagramId"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "AdsConversionEvent",
+        "name": "channel",
+        "type": "adsConversionChannel",
+        "typeSchema": "public",
+        "notNull": true,
+        "dimensions": 0,
+        "default": "'whatsapp'",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "AdsConversionEvent",
+        "name": "integrationMessengerId",
+        "type": "bigint",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "AdsConversionEvent",
+        "name": "integrationInstagramId",
+        "type": "bigint",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "AdsConversionRule",
+        "name": "integrationMessengerId",
+        "type": "bigint",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "AdsConversionRule",
+        "name": "integrationInstagramId",
+        "type": "bigint",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "AdsConversionEvent",
+        "name": "AdsConversionEvent_ws_whatsapp_source_sourceEventId_key",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "workspaceId",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "integrationWhatsappId",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "source",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "sourceEventId",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": true,
+        "where": "\"channel\" = 'whatsapp'",
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "AdsConversionEvent",
+        "name": "AdsConversionEvent_ws_messenger_source_sourceEventId_key",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "workspaceId",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "integrationMessengerId",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "source",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "sourceEventId",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": true,
+        "where": "\"channel\" = 'messenger'",
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "AdsConversionEvent",
+        "name": "AdsConversionEvent_ws_instagram_source_sourceEventId_key",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "workspaceId",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "integrationInstagramId",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "source",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "sourceEventId",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": true,
+        "where": "\"channel\" = 'instagram'",
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "ContactInbox",
+        "name": "ContactInbox_referral_adId_idx",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "(\"referral\"->>'adId')",
+            "isExpression": true,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": "\"referral\"->>'adId' IS NOT NULL AND \"referral\"->>'source' = 'ADS'",
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "AdsConversionEvent",
+        "name": "AdsConversionEvent_yeTDEtvJMs4H_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "integrationMessengerId"
+        ],
+        "schemaTo": "public",
+        "tableTo": "IntegrationMessenger",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "CASCADE",
+        "onDelete": "CASCADE",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "AdsConversionEvent",
+        "name": "AdsConversionEvent_1X1qUqZpm24x_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "integrationInstagramId"
+        ],
+        "schemaTo": "public",
+        "tableTo": "IntegrationInstagram",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "CASCADE",
+        "onDelete": "CASCADE",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "AdsConversionRule",
+        "name": "AdsConversionRule_3zzAptVRRuZD_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "integrationMessengerId"
+        ],
+        "schemaTo": "public",
+        "tableTo": "IntegrationMessenger",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "CASCADE",
+        "onDelete": "CASCADE",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "AdsConversionRule",
+        "name": "AdsConversionRule_HUibBtSUZbML_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "integrationInstagramId"
+        ],
+        "schemaTo": "public",
+        "tableTo": "IntegrationInstagram",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "CASCADE",
+        "onDelete": "CASCADE",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "AdsConversionEvent",
+        "name": "AdsConversionEvent_channel_integration_check",
+        "value": "(\"channel\" = 'whatsapp' AND \"integrationWhatsappId\" IS NOT NULL AND \"ctwaClid\" IS NOT NULL AND \"wabaId\" IS NOT NULL) OR (\"channel\" = 'messenger' AND \"integrationMessengerId\" IS NOT NULL) OR (\"channel\" = 'instagram' AND \"integrationInstagramId\" IS NOT NULL)",
+        "entityType": "checks"
+      }
+    },
+    {
+      "op": "drop",
+      "key": "tables\u0000[\"public\",\"IntegrationApi\"]"
+    },
+    {
+      "op": "drop",
+      "key": "tables\u0000[\"public\",\"IntegrationThreads\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"IntegrationApi\",\"id\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"IntegrationApi\",\"createdAt\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"IntegrationApi\",\"updatedAt\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"IntegrationApi\",\"auth\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"IntegrationApi\",\"name\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"IntegrationApi\",\"tokenHash\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"IntegrationApi\",\"tokenPrefix\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"IntegrationApi\",\"callbackUrl\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"IntegrationApi\",\"enabled\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"IntegrationApi\",\"workspaceId\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"IntegrationApi\",\"inboxId\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"IntegrationThreads\",\"id\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"IntegrationThreads\",\"createdAt\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"IntegrationThreads\",\"updatedAt\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"IntegrationThreads\",\"auth\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"IntegrationThreads\",\"threadsUserId\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"IntegrationThreads\",\"username\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"IntegrationThreads\",\"name\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"IntegrationThreads\",\"workspaceId\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"IntegrationThreads\",\"inboxId\"]"
+    },
+    {
+      "op": "drop",
+      "key": "indexes\u0000[\"public\",\"IntegrationApi_workspaceId_idx\"]"
+    },
+    {
+      "op": "drop",
+      "key": "indexes\u0000[\"public\",\"IntegrationApi_inboxId_key\"]"
+    },
+    {
+      "op": "drop",
+      "key": "indexes\u0000[\"public\",\"IntegrationApi_tokenHash_key\"]"
+    },
+    {
+      "op": "drop",
+      "key": "indexes\u0000[\"public\",\"IntegrationThreads_workspaceId_idx\"]"
+    },
+    {
+      "op": "drop",
+      "key": "indexes\u0000[\"public\",\"IntegrationThreads_inboxId_key\"]"
+    },
+    {
+      "op": "drop",
+      "key": "indexes\u0000[\"public\",\"IntegrationThreads_threadsUserId_key\"]"
+    },
+    {
+      "op": "drop",
+      "key": "fks\u0000[\"public\",\"IntegrationApi\",\"IntegrationApi_workspaceId_Workspace_id_fkey\"]"
+    },
+    {
+      "op": "drop",
+      "key": "fks\u0000[\"public\",\"IntegrationApi\",\"IntegrationApi_inboxId_Inbox_id_fkey\"]"
+    },
+    {
+      "op": "drop",
+      "key": "fks\u0000[\"public\",\"IntegrationThreads\",\"IntegrationThreads_workspaceId_Workspace_id_fkey\"]"
+    },
+    {
+      "op": "drop",
+      "key": "fks\u0000[\"public\",\"IntegrationThreads\",\"IntegrationThreads_inboxId_Inbox_id_fkey\"]"
+    },
+    {
+      "op": "drop",
+      "key": "pks\u0000[\"public\",\"IntegrationApi\",\"IntegrationApi_pkey\"]"
+    },
+    {
+      "op": "drop",
+      "key": "pks\u0000[\"public\",\"IntegrationThreads\",\"IntegrationThreads_pkey\"]"
+    },
+    {
+      "op": "alter",
+      "key": "enums\u0000[\"public\",\"fbCommentAutomationType\"]",
+      "set": {
+        "values": [
+          "messenger",
+          "instagram",
+          "instagramFacebook"
+        ]
+      }
+    },
+    {
+      "op": "alter",
+      "key": "enums\u0000[\"public\",\"adsConversionEventSource\"]",
+      "set": {
+        "values": [
+          "automatic",
+          "rule",
+          "trigger"
+        ]
+      }
+    },
+    {
+      "op": "alter",
+      "key": "enums\u0000[\"public\",\"adsConversionChannel\"]",
+      "set": {
+        "values": [
+          "whatsapp",
+          "facebook",
+          "messenger",
+          "instagram"
+        ]
+      }
+    },
+    {
+      "op": "alter",
+      "key": "columns\u0000[\"public\",\"AdsConversionEvent\",\"integrationWhatsappId\"]",
+      "set": {
+        "notNull": false
+      }
+    },
+    {
+      "op": "alter",
+      "key": "columns\u0000[\"public\",\"AdsConversionEvent\",\"wabaId\"]",
+      "set": {
+        "notNull": false
+      }
+    },
+    {
+      "op": "alter",
+      "key": "columns\u0000[\"public\",\"AdsConversionEvent\",\"ctwaClid\"]",
+      "set": {
+        "notNull": false
+      }
+    }
+  ]
+}

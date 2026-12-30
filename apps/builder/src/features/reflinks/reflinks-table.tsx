@@ -28,6 +28,7 @@ import type { ColumnDef } from "@tanstack/react-table"
 import {
   ChartLineIcon,
   LinkIcon,
+  MessageCircleIcon,
   MoreHorizontalIcon,
   PencilIcon,
   Trash2Icon,
@@ -35,10 +36,16 @@ import {
 import { useRouter } from "next/navigation"
 import { useTranslations } from "next-intl"
 import React, { use, useMemo } from "react"
+import { LockBadge } from "@/features/templates/components/lock-badge"
+import {
+  TemplateLockedList,
+  UndeletableGuard,
+} from "@/features/templates/components/lock-context"
 import { GetInboxUrlDialog } from "../inboxes/components/get-inbox-url"
+import { ReflinkChatWidgetDialog } from "./components/reflink-chat-widget-dialog"
 import { DeleteReflinksDialog } from "./delete-reflinks"
 import { ReflinksTableToolbarActions } from "./reflinks-table-toolbar-actions"
-import type { ListReflinkItem, ListReflinksResponse } from "./schemas/query"
+import type { ListReflinkItem, ListReflinksResponse } from "./schema/query"
 import { UpdateReflinkDialog } from "./update-reflink"
 
 type ReflinksTableProps = {
@@ -94,8 +101,9 @@ export function ReflinksTable({ workspaceId, promises }: ReflinksTableProps) {
           <Tooltip>
             <TooltipTrigger
               render={
-                <div className="inline-block max-w-[200px] truncate">
-                  {row.original.name}
+                <div className="flex max-w-[200px] items-center">
+                  <span className="truncate">{row.original.name}</span>
+                  <LockBadge resourceId={row.original.id} />
                 </div>
               }
             />
@@ -164,6 +172,13 @@ export function ReflinksTable({ workspaceId, promises }: ReflinksTableProps) {
               </DropdownMenuItem>
 
               <DropdownMenuItem
+                onClick={() => setRowAction({ row, variant: "chatWidget" })}
+              >
+                <MessageCircleIcon />
+                {t("actions.chatWidget")}
+              </DropdownMenuItem>
+
+              <DropdownMenuItem
                 onClick={() => {
                   router.push(
                     `/space/${workspaceId}/reflinks/${row.original.id}/analytics`,
@@ -181,13 +196,18 @@ export function ReflinksTable({ workspaceId, promises }: ReflinksTableProps) {
                 {t("actions.edit")}
               </DropdownMenuItem>
 
-              <DropdownMenuItem
-                onClick={() => setRowAction({ row, variant: "delete" })}
-                variant="destructive"
-              >
-                <Trash2Icon />
-                {t("actions.delete")}
-              </DropdownMenuItem>
+              <UndeletableGuard resourceId={row.original.id}>
+                {(disabled) => (
+                  <DropdownMenuItem
+                    disabled={disabled}
+                    onClick={() => setRowAction({ row, variant: "delete" })}
+                    variant="destructive"
+                  >
+                    <Trash2Icon />
+                    {t("actions.delete")}
+                  </DropdownMenuItem>
+                )}
+              </UndeletableGuard>
             </DropdownMenuContent>
           </DropdownMenu>
         ),
@@ -219,41 +239,54 @@ export function ReflinksTable({ workspaceId, promises }: ReflinksTableProps) {
         </CardTitle>
       </CardHeader>
       <CardContent>
-        <DataTable table={table}>
-          <DataTableToolbar table={table}>
-            <ReflinksTableToolbarActions
-              table={table}
-              workspaceId={workspaceId}
-            />
-          </DataTableToolbar>
-        </DataTable>
-
-        <GetInboxUrlDialog
-          onOpenChange={() => setRowAction(null)}
-          open={rowAction?.variant === "copyUrl"}
-          refConfig={{
-            type: "reflink",
-            name: rowAction?.row.original?.name ?? "",
-          }}
-        />
-
-        <UpdateReflinkDialog
-          onOpenChange={() => setRowAction(null)}
-          open={rowAction?.variant === "update"}
-          reflink={rowAction?.row.original ?? null}
+        <TemplateLockedList
+          resourceKind="reflink"
+          rows={data}
           workspaceId={workspaceId}
-        />
+        >
+          <DataTable table={table}>
+            <DataTableToolbar table={table}>
+              <ReflinksTableToolbarActions
+                table={table}
+                workspaceId={workspaceId}
+              />
+            </DataTableToolbar>
+          </DataTable>
 
-        <DeleteReflinksDialog
-          onOpenChange={() => setRowAction(null)}
-          onSuccess={() => {
-            router.refresh()
-          }}
-          open={rowAction?.variant === "delete"}
-          reflinks={rowAction?.row.original ? [rowAction?.row.original] : []}
-          showTrigger={false}
-          workspaceId={workspaceId}
-        />
+          <GetInboxUrlDialog
+            onOpenChange={() => setRowAction(null)}
+            open={rowAction?.variant === "copyUrl"}
+            refConfig={{
+              type: "reflink",
+              name: rowAction?.row.original?.name ?? "",
+            }}
+          />
+
+          <ReflinkChatWidgetDialog
+            onOpenChange={() => setRowAction(null)}
+            open={rowAction?.variant === "chatWidget"}
+            reflink={rowAction?.row.original ?? null}
+            workspaceId={workspaceId}
+          />
+
+          <UpdateReflinkDialog
+            onOpenChange={() => setRowAction(null)}
+            open={rowAction?.variant === "update"}
+            reflink={rowAction?.row.original ?? null}
+            workspaceId={workspaceId}
+          />
+
+          <DeleteReflinksDialog
+            onOpenChange={() => setRowAction(null)}
+            onSuccess={() => {
+              router.refresh()
+            }}
+            open={rowAction?.variant === "delete"}
+            reflinks={rowAction?.row.original ? [rowAction?.row.original] : []}
+            showTrigger={false}
+            workspaceId={workspaceId}
+          />
+        </TemplateLockedList>
       </CardContent>
     </Card>
   )

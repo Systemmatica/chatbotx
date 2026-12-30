@@ -12,6 +12,26 @@ export const router = {
   adsAPI: lazy(() =>
     import("@/features/ads/api").then((m) => ({ default: m.adsAPI })),
   ),
+  adsCampaignAPI: lazy(() =>
+    import("@/features/ads-campaign/api").then((m) => ({
+      default: m.adsCampaignAPI,
+    })),
+  ),
+  googleAdsAPI: lazy(() =>
+    import("@/features/integration-google-ads/api").then((m) => ({
+      default: m.googleAdsAPI,
+    })),
+  ),
+  tiktokPersonalAPI: lazy(() =>
+    import("@/features/integration-tiktok-personal/api").then((m) => ({
+      default: m.tiktokPersonalAPI,
+    })),
+  ),
+  zaloPersonalAPI: lazy(() =>
+    import("@/features/integration-zalo-personal/api").then((m) => ({
+      default: m.zaloPersonalAPI,
+    })),
+  ),
   appointmentCalendarsAPI: lazy(() =>
     import("@/features/appointment-calendars/api").then((m) => ({
       default: m.appointmentCalendarsAPI,
@@ -32,9 +52,14 @@ export const router = {
       default: m.aiAgentsAPI,
     })),
   ),
-  publicAnalyticsAPI: lazy(() =>
-    import("@/features/analytics/api").then((m) => ({
-      default: m.publicAnalyticsAPI,
+  decisionConnectionsAPI: lazy(() =>
+    import("@/features/decision-connections/api").then((m) => ({
+      default: m.decisionConnectionsAPI,
+    })),
+  ),
+  decisionProfilesAPI: lazy(() =>
+    import("@/features/decision-profiles/api").then((m) => ({
+      default: m.decisionProfilesAPI,
     })),
   ),
   broadcastAPIs: lazy(() =>
@@ -42,14 +67,19 @@ export const router = {
       default: m.broadcastAPIs,
     })),
   ),
-  channelApiAPIs: lazy(() =>
-    import("@/features/integration-api/api").then((m) => ({
-      default: m.channelApiAPIs,
+  conversionsAPI: lazy(() =>
+    import("@/features/conversions/api").then((m) => ({
+      default: m.conversionsAPI,
     })),
   ),
   conversationsAPI: lazy(() =>
     import("@/features/conversations/api").then((m) => ({
       default: m.conversationsAPI,
+    })),
+  ),
+  miniAppsAPI: lazy(() =>
+    import("@/features/mini-apps/api").then((m) => ({
+      default: m.miniAppsAPI,
     })),
   ),
   couponsAPI: lazy(() =>
@@ -78,9 +108,47 @@ export const router = {
       default: m.staffNotificationsAPI,
     })),
   ),
+  pipelinesAPI: lazy(() =>
+    import("@/features/pipelines/api").then((m) => ({
+      default: m.pipelinesAPI,
+    })),
+  ),
+  metaConversionsAPI: lazy(() =>
+    import("@/features/meta-conversions/api").then((m) => ({
+      default: m.metaConversionsAPI,
+    })),
+  ),
+  pollsAPI: lazy(() =>
+    import("@/features/polls/api").then((m) => ({ default: m.pollsAPI })),
+  ),
+  placesNearMeAPI: lazy(() =>
+    import("@/features/places-near-me/api").then((m) => ({
+      default: m.placesNearMeAPI,
+    })),
+  ),
+  leaderboardsAPI: lazy(() =>
+    import("@/features/leaderboards/api").then((m) => ({
+      default: m.leaderboardsAPI,
+    })),
+  ),
+  deviceTokensAPI: lazy(() =>
+    import("@/features/device-tokens/api").then((m) => ({
+      default: m.deviceTokensAPI,
+    })),
+  ),
   dynamicImagesAPI: lazy(() =>
     import("@/features/dynamic-images/api").then((m) => ({
       default: m.dynamicImagesAPI,
+    })),
+  ),
+  connectionsAPI: lazy(() =>
+    import("@/features/connections/api").then((m) => ({
+      default: m.connectionsAPI,
+    })),
+  ),
+  connectSessionsAPI: lazy(() =>
+    import("@/features/connections/api").then((m) => ({
+      default: m.connectSessionsAPI,
     })),
   ),
   emailTopicsAPI: lazy(() =>
@@ -91,6 +159,11 @@ export const router = {
   tagsAPI: lazy(() =>
     import("@/features/tags/api").then((m) => ({ default: m.tagsAPI })),
   ),
+  contactFilterAPI: lazy(() =>
+    import("@/features/contact-filter/api").then((m) => ({
+      default: m.contactFilterAPI,
+    })),
+  ),
   customFieldsAPI: lazy(() =>
     import("@/features/custom-fields/api").then((m) => ({
       default: m.customFieldsAPI,
@@ -99,9 +172,9 @@ export const router = {
   flowsAPI: lazy(() =>
     import("@/features/flows/api").then((m) => ({ default: m.flowsAPI })),
   ),
-  contactActivityAPI: lazy(() =>
-    import("@/features/contact-activity/api").then((m) => ({
-      default: m.contactActivityAPI,
+  contactEventAPI: lazy(() =>
+    import("@/features/contact-event/api").then((m) => ({
+      default: m.contactEventAPI,
     })),
   ),
   contactViewsAPI: lazy(() =>
@@ -112,6 +185,101 @@ export const router = {
   contactsAPIs: lazy(() =>
     import("@/features/contacts/api").then((m) => ({
       default: m.contactsAPIs,
+    })),
+  ),
+  contactNotesAPI: lazy(() =>
+    import("@/features/contact-notes/api/private").then((m) => ({
+      default: m.contactNotesAuthenticatedAPI,
+    })),
+  ),
+  contactSequencesAPI: lazy(() =>
+    import("@/features/contact-sequences/api/private").then((m) => ({
+      default: m.contactSequencesAuthenticatedAPI,
+    })),
+  ),
+  contactScanAPIs: lazy(() =>
+    import("@/features/contact-scan/api").then((m) => ({
+      default: m.contactScanAPIs,
+    })),
+  ),
+  translationAPI: lazy(() =>
+    import("@/features/translation/api").then((m) => ({
+      default: m.translationAPI,
+    })),
+  ),
+  contactSyncAPIs: lazy(() =>
+    import("@/features/contact-sync/api").then((m) => ({
+      default: m.contactSyncAPIs,
+    })),
+  ),
+  aiHandoverAPIs: lazy(() =>
+    import("@/features/integration-ai-handover/api").then((m) => ({
+      default: m.aiHandoverAPIs,
+    })),
+  ),
+  metaBusinessAgentAPIs: lazy(() =>
+    import("@/features/meta-business-agent/api").then((m) => ({
+      default: m.metaBusinessAgentAPIs,
+    })),
+  ),
+  channelPostAPIs: lazy(() =>
+    import("@/features/channel-posts/api").then((m) => ({
+      default: m.channelPostAPIs,
+    })),
+  ),
+  socialPostsAPIs: lazy(() =>
+    import("@/features/social-posts/api/private").then((m) => ({
+      default: m.socialPostsAPIs,
+    })),
+  ),
+  socialPostsApprovalAPIs: lazy(() =>
+    import("@/features/social-posts/api/approval-private").then((m) => ({
+      default: m.socialPostsApprovalAPIs,
+    })),
+  ),
+  socialPostsAiSeriesAPIs: lazy(() =>
+    import("@/features/social-posts/api/ai-series-private").then((m) => ({
+      default: m.socialPostsAiSeriesAPIs,
+    })),
+  ),
+  elevenlabsAPIs: lazy(() =>
+    import("@/features/integration-elevenlabs/api/private").then((m) => ({
+      default: m.elevenlabsAPIs,
+    })),
+  ),
+  socialPostsAiAPIs: lazy(() =>
+    import("@/features/social-posts-ai/api/private").then((m) => ({
+      default: m.socialPostsAiAPIs,
+    })),
+  ),
+  postSnippetsAPIs: lazy(() =>
+    import("@/features/social-post-snippets/api/private").then((m) => ({
+      default: m.postSnippetsAPIs,
+    })),
+  ),
+  postFeedsAPIs: lazy(() =>
+    import("@/features/social-post-feeds/api/private").then((m) => ({
+      default: m.postFeedsAPIs,
+    })),
+  ),
+  publishDestinationsAPIs: lazy(() =>
+    import("@/features/publish-destinations/api/private").then((m) => ({
+      default: m.publishDestinationsAPIs,
+    })),
+  ),
+  socialAccountsAPIs: lazy(() =>
+    import("@/features/social-accounts/api/private").then((m) => ({
+      default: m.socialAccountsAPIs,
+    })),
+  ),
+  channelPostManagementAPIs: lazy(() =>
+    import("@/features/channel-posts/api/management-private").then((m) => ({
+      default: m.channelPostManagementAPIs,
+    })),
+  ),
+  postAnalyticsAPIs: lazy(() =>
+    import("@/features/post-analytics/api/private").then((m) => ({
+      default: m.postAnalyticsAPIs,
     })),
   ),
   botFieldAPIs: lazy(() =>
@@ -127,6 +295,16 @@ export const router = {
   integrationFacebookAdsAPI: lazy(() =>
     import("@/features/integration-facebook-ads/api").then((m) => ({
       default: m.integrationFacebookAdsAPI,
+    })),
+  ),
+  aiCreditUsageAPI: lazy(() =>
+    import("@/features/ai-credit-usage/api").then((m) => ({
+      default: m.aiCreditUsageAPI,
+    })),
+  ),
+  aiPlatformAPI: lazy(() =>
+    import("@/features/ai-platform/api").then((m) => ({
+      default: m.aiPlatformAPI,
     })),
   ),
   integrationDripAPI: lazy(() =>
@@ -184,6 +362,16 @@ export const router = {
       default: m.integrationWhatsappAPIs,
     })),
   ),
+  sms: lazy(() =>
+    import("@/features/integration-sms/api").then((m) => ({
+      default: m.smsAPIs,
+    })),
+  ),
+  voice: lazy(() =>
+    import("@/features/integration-voice/api").then((m) => ({
+      default: m.voiceAPIs,
+    })),
+  ),
   whatsappMessageTemplateAPIs: lazy(() =>
     import("@/features/integration-whatsapp/message-templates/api").then(
       (m) => ({ default: m.whatsappMessageTemplateAPIs }),
@@ -204,6 +392,11 @@ export const router = {
       default: m.savedRepliesAPI,
     })),
   ),
+  commentAutomationsAPI: lazy(() =>
+    import("@/features/shared/comment-automation/api").then((m) => ({
+      default: m.commentAutomationsAPI,
+    })),
+  ),
   fbCommentsAPI: lazy(() =>
     import("@/features/fb-comments/api").then((m) => ({
       default: m.fbCommentsAPI,
@@ -214,6 +407,11 @@ export const router = {
       default: m.igCommentsAPI,
     })),
   ),
+  threadsCommentsAPI: lazy(() =>
+    import("@/features/threads-comments/api").then((m) => ({
+      default: m.threadsCommentsAPI,
+    })),
+  ),
   igStoriesAPI: lazy(() =>
     import("@/features/ig-stories/api").then((m) => ({
       default: m.igStoriesAPI,
@@ -222,6 +420,21 @@ export const router = {
   facebookLeadAdsAPI: lazy(() =>
     import("@/features/facebook-lead-ad-automation/api").then((m) => ({
       default: m.facebookLeadAdsAPI,
+    })),
+  ),
+  facebookMarketingMessagesAPI: lazy(() =>
+    import("@/features/facebook-marketing-messages/api").then((m) => ({
+      default: m.facebookMarketingMessagesAPI,
+    })),
+  ),
+  responseSlaAPI: lazy(() =>
+    import("@/features/response-sla/api/private").then((m) => ({
+      default: m.responseSlaAPI,
+    })),
+  ),
+  workingHoursAPI: lazy(() =>
+    import("@/features/working-hours/api/private").then((m) => ({
+      default: m.workingHoursAPI,
     })),
   ),
   sequencesAPI: lazy(() =>
@@ -261,16 +474,6 @@ export const router = {
       default: m.personasAPIs,
     })),
   ),
-  errorLogsAPI: lazy(() =>
-    import("@/features/error-logs/api").then((m) => ({
-      default: m.errorLogsAPI,
-    })),
-  ),
-  externalWebhooksAPI: lazy(() =>
-    import("@/features/external-webhooks/api").then((m) => ({
-      default: m.externalWebhooksAPI,
-    })),
-  ),
   workspacesAPI: lazy(() =>
     import("@/features/workspaces/api").then((m) => ({
       default: m.workspacesAPI,
@@ -285,6 +488,9 @@ export const router = {
     import("@/features/platform-credentials/api").then((m) => ({
       default: m.platformCredentialsAPI,
     })),
+  ),
+  ordersAPI: lazy(() =>
+    import("@/features/orders/api").then((m) => ({ default: m.ordersAPI })),
   ),
   productsAPI: lazy(() =>
     import("@/features/products/api").then((m) => ({ default: m.productsAPI })),
@@ -302,26 +508,25 @@ export const router = {
   refLinksAPI: lazy(() =>
     import("@/features/reflinks/api").then((m) => ({ default: m.refLinksAPI })),
   ),
-  keywordsAPI: lazy(() =>
-    import("@/features/automated-response/api").then((m) => ({
-      default: m.keywordsAPI,
+  realtimeAPI: lazy(() =>
+    import("@/features/realtime/api").then((m) => ({
+      default: m.realtimeAPI,
     })),
-  ),
-  integrationsAPI: lazy(() =>
-    import("@/features/integrations/api").then((m) => ({
-      default: m.integrationsAPI,
-    })),
-  ),
-  triggersAPI: lazy(() =>
-    import("@/features/triggers/api").then((m) => ({ default: m.triggersAPI })),
   ),
   userPersistentMenusAPI: lazy(() =>
     import("@/features/user-persistent-menus/api").then((m) => ({
       default: m.userPersistentMenusAPI,
     })),
   ),
+  templatesAPI: lazy(() =>
+    import("@/features/templates/api").then((m) => ({
+      default: m.templatesAPI,
+    })),
+  ),
   webhooksAPI: lazy(() =>
-    import("@/features/webhooks/api").then((m) => ({ default: m.webhooksAPI })),
+    import("@/features/webhooks/api/private").then((m) => ({
+      default: m.webhooksAuthenticatedAPI,
+    })),
   ),
   workspaceSearchAPI: lazy(() =>
     import("@/features/workspace-search/api").then((m) => ({
@@ -329,7 +534,24 @@ export const router = {
     })),
   ),
   analyticsRoutes: authorizedAPI
+    // `workspaceAuthorizedMidddleware` (middlewares/auth.ts) takes an
+    // `(input) => input.workspaceId` mapper. Every other call site applies it
+    // to a single procedure whose `.input()` is already declared, so the
+    // mapper typechecks against a known input type. Here it's applied to the
+    // whole `analyticsRoutes` router before `.router()`, where oRPC has no
+    // single input type to infer from — `input` is `unknown`. The mapper is
+    // correct at runtime because every internal analytics route declares
+    // `workspaceId` in its own `.input()`. Real fix: per-procedure `.use()`
+    // across all 30 internal routes (orthogonal refactor, doubles this PR's
+    // blast radius) — deferred. The new public analytics router
+    // (features/analytics/api/public.ts) is independently typed and needs no
+    // such suppression.
     // @ts-expect-error
     .use(workspaceAuthorizedMidddleware, (input) => input.workspaceId)
     .router(analyticsRoutes),
+  mediaLibraryAPI: lazy(() =>
+    import("@/features/media-library/api").then((m) => ({
+      default: m.mediaLibraryAPI,
+    })),
+  ),
 }

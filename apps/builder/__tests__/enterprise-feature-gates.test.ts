@@ -4,22 +4,26 @@ import { beforeEach, describe, expect, test, vi } from "vitest"
 
 const {
   mockAssertEnterpriseFeatures,
+  mockAssertLicenseFeature,
   mockUpsertByOwner,
   mockUpsertById,
   mockIsSuperAdmin,
   mockIsPlatformAdmin,
   mockCompileEmailPreview,
   mockAssertCanAccess,
+  mockAssertWorkspaceSuperAdmin,
   mockDbFindMany,
   mockDbCount,
 } = vi.hoisted(() => ({
   mockAssertEnterpriseFeatures: vi.fn(),
+  mockAssertLicenseFeature: vi.fn(),
   mockUpsertByOwner: vi.fn(),
   mockUpsertById: vi.fn(),
   mockIsSuperAdmin: vi.fn(() => true),
   mockIsPlatformAdmin: vi.fn(async () => true),
   mockCompileEmailPreview: vi.fn(() => "<html>preview</html>"),
   mockAssertCanAccess: vi.fn(async () => undefined),
+  mockAssertWorkspaceSuperAdmin: vi.fn(async () => undefined),
   mockDbFindMany: vi.fn(async () => []),
   mockDbCount: vi.fn(async () => 0),
 }))
@@ -32,6 +36,7 @@ const enterpriseFeatureRequired = () =>
 
 vi.mock("@chatbotx.io/business", () => ({
   assertEnterpriseFeatures: mockAssertEnterpriseFeatures,
+  assertLicenseFeature: mockAssertLicenseFeature,
   isPlatformAdmin: mockIsPlatformAdmin,
   isSuperAdmin: mockIsSuperAdmin,
   tenantService: {
@@ -65,6 +70,10 @@ vi.mock("@chatbotx.io/mail/preview", () => ({
 
 vi.mock("@/lib/auth/utils", () => ({
   assertCurrentUserCanAccessChatbot: mockAssertCanAccess,
+}))
+
+vi.mock("@/lib/auth/assert-workspace-super-admin", () => ({
+  assertWorkspaceSuperAdmin: mockAssertWorkspaceSuperAdmin,
 }))
 
 vi.mock("@/lib/safe-action", () => {
@@ -117,6 +126,7 @@ const templateInput = {
 beforeEach(() => {
   vi.clearAllMocks()
   mockAssertEnterpriseFeatures.mockRejectedValue(enterpriseFeatureRequired())
+  mockAssertLicenseFeature.mockRejectedValue(enterpriseFeatureRequired())
   mockIsSuperAdmin.mockReturnValue(true)
   mockIsPlatformAdmin.mockResolvedValue(true)
 })
@@ -159,6 +169,7 @@ describe("enterprise mutations reject without a valid license", () => {
       listAuditLogs({ workspaceId: "ws-1" } as never),
     ).rejects.toMatchObject({ code: "enterpriseFeatureRequired" })
     expect(mockAssertCanAccess).not.toHaveBeenCalled()
+    expect(mockAssertWorkspaceSuperAdmin).not.toHaveBeenCalled()
     expect(mockDbFindMany).not.toHaveBeenCalled()
   })
 })
@@ -166,6 +177,7 @@ describe("enterprise mutations reject without a valid license", () => {
 describe("enterprise mutations proceed with a valid license", () => {
   beforeEach(() => {
     mockAssertEnterpriseFeatures.mockResolvedValue(undefined)
+    mockAssertLicenseFeature.mockResolvedValue(undefined)
   })
 
   test("updatePlatformBrandingAction writes the tenant branding", async () => {
@@ -192,6 +204,6 @@ describe("enterprise mutations proceed with a valid license", () => {
     await expect(
       listAuditLogs({ workspaceId: "ws-1" } as never),
     ).resolves.toEqual({ data: [], pageCount: 0 })
-    expect(mockAssertCanAccess).toHaveBeenCalled()
+    expect(mockAssertWorkspaceSuperAdmin).toHaveBeenCalledWith("ws-1")
   })
 })

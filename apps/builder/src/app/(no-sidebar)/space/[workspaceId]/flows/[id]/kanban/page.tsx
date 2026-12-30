@@ -1,10 +1,8 @@
 import { flowService } from "@chatbotx.io/business"
 import { notFound } from "next/navigation"
 import { requireContactPermissionScope } from "@/features/contacts/permissions"
-import { CustomFieldStoreProvider } from "@/features/custom-fields/provider/custom-field-store-context"
 import { FlowHubHeader } from "@/features/flows/components/flow-hub-header"
 import { KanbanView } from "@/features/kanban/components/kanban-view"
-import { TagStoreProvider } from "@/features/tags/provider/tag-store-context"
 import { withWorkspaceIdAndIdSchema } from "@/features/workspaces/schema/resource"
 import { requireContactsAccess } from "@/lib/auth/require-workspace-permission"
 
@@ -41,18 +39,15 @@ export default async function FlowKanbanPage({ params }: FlowKanbanPageProps) {
         workspaceId={flow.workspaceId}
       />
       <div className="min-h-0 flex-1 p-4">
-        <TagStoreProvider workspaceId={flow.workspaceId}>
-          <CustomFieldStoreProvider workspaceId={flow.workspaceId}>
-            <KanbanView
-              canManageBoards={!contactPermissionScope.restrictToAssignedUserId}
-              className="h-full"
-              defaultTemplate="recruiting"
-              flowId={flow.id}
-              hideTitle
-              workspaceId={flow.workspaceId}
-            />
-          </CustomFieldStoreProvider>
-        </TagStoreProvider>
+        <KanbanView
+          canManageBoards={!contactPermissionScope.restrictToAssignedUserId}
+          canViewEmailAndPhone={contactPermissionScope.canViewEmailAndPhone}
+          className="h-full"
+          defaultTemplate="recruiting"
+          flowId={flow.id}
+          hideTitle
+          workspaceId={flow.workspaceId}
+        />
       </div>
     </div>
   )

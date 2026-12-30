@@ -4,12 +4,18 @@ import { HonoAdapter } from "@bull-board/hono"
 import { isSuperAdmin } from "@chatbotx.io/business"
 import {
   aiAgentQueue,
+  channelPostExportQueue,
   chatQueue,
   defaultQueue,
   getSequenceSchedulerQueue,
+  heavyQueue,
   integrationQueue,
+  lowQueue,
+  mediaNormalizeQueue,
+  postStudioQueue,
   quotaQueue,
   scheduleQueue,
+  templateQueue,
   triggerQueue,
   webhookQueue,
 } from "@chatbotx.io/worker-config"
@@ -48,12 +54,18 @@ async function buildApp() {
   const queues = [
     chatQueue,
     aiAgentQueue,
+    heavyQueue,
     triggerQueue,
     webhookQueue,
     defaultQueue,
     integrationQueue,
+    lowQueue,
+    mediaNormalizeQueue,
+    postStudioQueue,
     quotaQueue,
     scheduleQueue,
+    templateQueue,
+    channelPostExportQueue,
     ...(sequenceSchedulerQueue ? [sequenceSchedulerQueue] : []),
   ].filter(isBullBoardQueue)
 
@@ -73,7 +85,7 @@ async function buildApp() {
 
 async function handler(request: Request) {
   const user = await getCurrentUser()
-  if (!(user && isSuperAdmin(user))) {
+  if (!(user && (await isSuperAdmin(user)))) {
     return new Response("Not found", { status: 404 })
   }
 

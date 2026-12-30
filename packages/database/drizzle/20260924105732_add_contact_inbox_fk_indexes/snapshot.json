@@ -1,0 +1,142 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "6a2c7502-f3f4-4599-81ad-750c62e77e77",
+  "prevIds": [
+    "b9366974-bd35-488c-9c5f-11b5e9f7757c"
+  ],
+  "footprints": [
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "AutomationThrottle",
+        "AutomationThrottle_contactInboxId_idx"
+      ],
+      "writes": [
+        "s|idx|public.AutomationThrottle_contactInboxId_idx",
+        "n|idx|public.AutomationThrottle_contactInboxId_idx",
+        "e|idx|public.AutomationThrottle_contactInboxId_idx",
+        "n|rel|public.AutomationThrottle_contactInboxId_idx"
+      ],
+      "reads": [
+        "n|tbl|public.AutomationThrottle",
+        "n|sch|public",
+        "n|col|public.AutomationThrottle.contactInboxId"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "ContactOnBroadcast",
+        "ContactOnBroadcast_contactInboxId_idx"
+      ],
+      "writes": [
+        "s|idx|public.ContactOnBroadcast_contactInboxId_idx",
+        "n|idx|public.ContactOnBroadcast_contactInboxId_idx",
+        "e|idx|public.ContactOnBroadcast_contactInboxId_idx",
+        "n|rel|public.ContactOnBroadcast_contactInboxId_idx"
+      ],
+      "reads": [
+        "n|tbl|public.ContactOnBroadcast",
+        "n|sch|public",
+        "n|col|public.ContactOnBroadcast.contactInboxId"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "SequenceDispatch",
+        "SequenceDispatch_contactInboxId_idx"
+      ],
+      "writes": [
+        "s|idx|public.SequenceDispatch_contactInboxId_idx",
+        "n|idx|public.SequenceDispatch_contactInboxId_idx",
+        "e|idx|public.SequenceDispatch_contactInboxId_idx",
+        "n|rel|public.SequenceDispatch_contactInboxId_idx"
+      ],
+      "reads": [
+        "n|tbl|public.SequenceDispatch",
+        "n|sch|public",
+        "n|col|public.SequenceDispatch.contactInboxId"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "AutomationThrottle",
+        "name": "AutomationThrottle_contactInboxId_idx",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "contactInboxId",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "ContactOnBroadcast",
+        "name": "ContactOnBroadcast_contactInboxId_idx",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "contactInboxId",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "SequenceDispatch",
+        "name": "SequenceDispatch_contactInboxId_idx",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "contactInboxId",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    }
+  ]
+}

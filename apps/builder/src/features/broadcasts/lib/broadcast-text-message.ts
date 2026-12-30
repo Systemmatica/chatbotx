@@ -5,7 +5,7 @@ import {
   channelTypes,
 } from "@chatbotx.io/database/partials"
 import {
-  BUTTON_LABEL_MAX,
+  CHANNEL_FLOW_POLICIES,
   getVisibleTextLength,
   refineSendTextRichText,
   type SendTextStepVersionSchema,
@@ -17,20 +17,31 @@ import { z } from "zod"
 
 export const BROADCAST_TEXT_MAX_BUTTONS = 3
 
-const strictBroadcastTextMessageSchema = z
-  .object({
-    text: z.string().trim().min(1, "Text is required"),
-    version: sendTextStepVersions.optional(),
-    buttons: z
-      .array(
-        z.object({
-          label: z.string().trim().min(1).max(BUTTON_LABEL_MAX),
-          url: zodUrlWithVariables(),
-        }),
-      )
-      .max(BROADCAST_TEXT_MAX_BUTTONS),
-  })
-  .superRefine(refineSendTextRichText)
+const strictBroadcastTextMessageSchema = (limits: {
+  buttonLabel: number
+  text: number
+}) =>
+  z
+    .object({
+      text: z.string().trim().min(1, "Text is required"),
+      version: sendTextStepVersions.optional(),
+      buttons: z
+        .array(
+          z.object({
+            label: z.string().trim().min(1).max(limits.buttonLabel),
+            url: zodUrlWithVariables(),
+          }),
+        )
+        .max(BROADCAST_TEXT_MAX_BUTTONS),
+    })
+    .superRefine(refineSendTextRichText)
+    .refine(
+      ({ text, version }) => getVisibleTextLength(text, version) <= limits.text,
+      {
+        message: `Text must be at most ${limits.text} characters`,
+        path: ["text"],
+      },
+    )
 
 type BroadcastTextMessageDraft = {
   text: string
@@ -54,10 +65,9 @@ export function supportsBroadcastTextMessage(
 }
 
 /**
- * Strict "Text" broadcast rules — the same limits the flow builder enforces
- * on a `sendText` step (non-empty, valid rich text, ≤ `SEND_TEXT_MAX`
- * visible chars, button label ≤ `BUTTON_LABEL_MAX`, URL or `{{variable}}`
- * link, TikTok card-title limit once buttons are attached).
+ * Strict "Text" broadcast rules — the limits the flow builder enforces on a
+ * `sendText` step at publish: non-empty valid rich text, visible length and
+ * button label within the channel's own policy, URL or `{{variable}}` link, TikTok card-title limit once buttons are attached).
  */
 export function validateBroadcastTextMessage(
   message: BroadcastTextMessageDraft | undefined,
@@ -78,7 +88,9 @@ export function validateBroadcastTextMessage(
     return
   }
 
-  const parsed = strictBroadcastTextMessageSchema.safeParse({
+  const parsed = strictBroadcastTextMessageSchema(
+    CHANNEL_FLOW_POLICIES[channel].limits,
+  ).safeParse({
     text,
     version,
     buttons,

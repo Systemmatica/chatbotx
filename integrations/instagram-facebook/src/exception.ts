@@ -1,4 +1,6 @@
+import { scrubSecretsInString } from "@chatbotx.io/logger"
 import { SdkException } from "@chatbotx.io/sdk"
+import { formatGraphError } from "@chatbotx.io/utils/graph-error"
 import { isHTTPError } from "ky"
 import { logger } from "./lib/logger"
 
@@ -13,6 +15,8 @@ type ErrorBody = {
     code?: number
     type?: string
     message?: string
+    error_user_title?: string
+    error_user_msg?: string
     error_subcode?: number | string
     subcode?: number | string
   }
@@ -37,7 +41,7 @@ export function parseOriginError(originError: unknown): ChannelErrorSource {
       code: err?.code,
       subCode: err?.error_subcode ?? err?.subcode,
       type: err?.type,
-      message: err?.message,
+      message: formatGraphError(err),
     }
   }
 
@@ -49,7 +53,7 @@ export function parseOriginError(originError: unknown): ChannelErrorSource {
       code: err?.code,
       subCode: err?.error_subcode ?? err?.subcode,
       type: err?.type,
-      message: err?.message,
+      message: formatGraphError(err),
     }
   }
 
@@ -61,13 +65,16 @@ export function parseOriginError(originError: unknown): ChannelErrorSource {
       code: err.code,
       subCode: err.error_subcode ?? err.subcode,
       type: err.type,
-      message: err.message,
+      message: formatGraphError(err),
     }
   }
 
   return {
     httpStatusCode: FALLBACK_HTTP_STATUS,
-    message: originError instanceof Error ? originError.message : undefined,
+    message:
+      originError instanceof Error
+        ? scrubSecretsInString(originError.message)
+        : undefined,
   }
 }
 

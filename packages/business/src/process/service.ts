@@ -293,25 +293,23 @@ export type ProcessDetail = ProcessModel & { stages: ProcessStageGroup[] }
 /** Business processes: the core screen of the builder. */
 class ProcessService {
   private async findOrFail(workspaceId: string, processId: string) {
-    const process = await db.query.processModel.findFirst({
+    const row = await db.query.processModel.findFirst({
       where: { id: processId, workspaceId },
     })
-    if (!process) {
+    if (!row) {
       throw notFoundException("Process not found")
     }
-    return process
+    return row
   }
 
-  private async buildStages(
-    process: ProcessModel,
-  ): Promise<ProcessStageGroup[]> {
+  private async buildStages(row: ProcessModel): Promise<ProcessStageGroup[]> {
     const items = await db
       .select({
         kind: processItemModel.kind,
         entityId: processItemModel.entityId,
       })
       .from(processItemModel)
-      .where(eq(processItemModel.processId, process.id))
+      .where(eq(processItemModel.processId, row.id))
 
     const idsByKind = new Map<ProcessItemKind, string[]>()
     for (const item of items) {
@@ -322,7 +320,7 @@ class ProcessService {
     const attachedKinds = [...idsByKind.keys()]
     const attachedRows = await Promise.all(
       attachedKinds.map((kind) =>
-        loadRows(kind, process.workspaceId, idsByKind.get(kind)),
+        loadRows(kind, row.workspaceId, idsByKind.get(kind)),
       ),
     )
     const attached = attachedKinds.flatMap((kind, i) =>
@@ -332,11 +330,11 @@ class ProcessService {
     const flowIds = attached
       .filter((e) => e.kind === "flow")
       .map((e) => e.entityId)
-    const linkedIds = await loadLinkedIds(process.workspaceId, flowIds)
+    const linkedIds = await loadLinkedIds(row.workspaceId, flowIds)
     const linkedKinds = Object.keys(linkedIds) as ProcessItemKind[]
     const linkedRows = await Promise.all(
       linkedKinds.map((kind) =>
-        loadRows(kind, process.workspaceId, linkedIds[kind] ?? []),
+        loadRows(kind, row.workspaceId, linkedIds[kind] ?? []),
       ),
     )
     const linked = linkedKinds.flatMap((kind, i) =>
@@ -354,10 +352,10 @@ class ProcessService {
       .orderBy(asc(processModel.position), asc(processModel.createdAt))
 
     return await Promise.all(
-      processes.map(async (process) => {
-        const stages = await this.buildStages(process)
+      processes.map(async (row) => {
+        const stages = await this.buildStages(row)
         return {
-          ...process,
+          ...row,
           stages: stages.map((group) => ({
             stage: group.stage,
             count: group.entries.length,
@@ -369,8 +367,8 @@ class ProcessService {
   }
 
   async get(workspaceId: string, processId: string): Promise<ProcessDetail> {
-    const process = await this.findOrFail(workspaceId, processId)
-    return { ...process, stages: await this.buildStages(process) }
+    const row = await this.findOrFail(workspaceId, processId)
+    return { ...row, stages: await this.buildStages(row) }
   }
 
   async create(input: {

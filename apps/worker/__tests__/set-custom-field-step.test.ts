@@ -29,6 +29,10 @@ vi.mock("@chatbotx.io/variables", () => ({
   contactVariableService: { getAll: getAllVariables, replaceAll },
 }))
 
+vi.mock("@chatbotx.io/business/leaderboard", () => ({
+  leaderboardScoringService: { changeFromFlow: vi.fn() },
+}))
+
 vi.mock("@chatbotx.io/business/contact-sequence", () => ({
   contactSequenceService: { removeContactSequencesForContact: vi.fn() },
 }))
@@ -66,6 +70,13 @@ vi.mock("@chatbotx.io/utils", async (importOriginal) => {
   return { ...actual, createId: vi.fn(() => "generated-id") }
 })
 
+const loggerError = vi.fn()
+const loggerWarn = vi.fn()
+
+vi.mock("../src/lib/logger", () => ({
+  logger: { error: loggerError, warn: loggerWarn },
+}))
+
 // ---------------------------------------------------------------------------
 // Import handler under test (after all vi.mock calls)
 // ---------------------------------------------------------------------------
@@ -77,6 +88,7 @@ type Step = {
   inputFieldId: string
   value: string
   timezone?: string
+  operation?: string
 }
 
 function props(step: Step, workspaceId = "ws-1", contactId = "c-1") {
@@ -110,7 +122,35 @@ describe("setContactCustomField", () => {
       sourceTimezoneOverride: "Asia/Ho_Chi_Minh",
       temporalInputParsing: "lenient",
       fillEmptyTemporalWithNow: true,
+      contactInboxId: "ci-1",
+      allowBotFields: true,
+      operation: undefined,
     })
+  })
+
+  test("resolves {{variables}} with the inbox sender of the running flow", async () => {
+    await setContactCustomField({
+      ...props({ inputFieldId: "42", value: "{{admin_name}}" }),
+      sentByUserId: "user-1",
+    } as Parameters<typeof setContactCustomField>[0])
+
+    expect(getAllVariables).toHaveBeenCalledWith(
+      expect.objectContaining({ contactId: "c-1", sentByUserId: "user-1" }),
+    )
+  })
+
+  test("forwards the step's operation so bot-field appends/increments route correctly", async () => {
+    await setContactCustomField(
+      props({ inputFieldId: "bot_field:9", value: "1", operation: "O04" }),
+    )
+
+    expect(setValueByKey).toHaveBeenCalledWith(
+      expect.objectContaining({
+        keyword: "bot_field:9",
+        allowBotFields: true,
+        operation: "O04",
+      }),
+    )
   })
 
   test("forwards a blank value so the service stamps 'now'", async () => {
@@ -144,6 +184,24 @@ describe("setContactCustomField", () => {
     )
   })
 
+  // A bad value (e.g. "13a1" into a number field) makes the service throw a
+  // typed exception. Steps run one-per-BullMQ-job, and a thrown error kills
+  // the job BEFORE the next step is enqueued — so the handler must log and
+  // swallow the failure, letting the remaining steps in the node keep running.
+  test("logs and swallows a service rejection instead of throwing", async () => {
+    setValueByKey.mockRejectedValueOnce(
+      new Error("Invalid number value for bot field"),
+    )
+
+    await expect(
+      setContactCustomField(
+        props({ inputFieldId: "bot_field:2", value: "13a1", operation: "O01" }),
+      ),
+    ).resolves.toBeUndefined()
+
+    expect(loggerError).toHaveBeenCalledTimes(1)
+  })
+
   test("passes an undefined timezone through for legacy steps (no regression)", async () => {
     // Steps saved before this feature carry no `timezone`; the override must
     // arrive undefined so the service falls back to the contact/workspace zone.
@@ -152,5 +210,35 @@ describe("setContactCustomField", () => {
     expect(setValueByKey).toHaveBeenCalledWith(
       expect.objectContaining({ sourceTimezoneOverride: undefined }),
     )
+  })
+
+  test("a plain value skips the variable lookup entirely", async () => {
+    await setContactCustomField(props({ inputFieldId: "42", value: "hello" }))
+
+    expect(getAllVariables).not.toHaveBeenCalled()
+    expect(replaceAll).not.toHaveBeenCalled()
+  })
+
+  test("a calculator rejection is logged as a warning and the flow keeps going", async () => {
+    const { ChatbotXException } = await import("@chatbotx.io/business/errors")
+    const rejection = new ChatbotXException(
+      "rejected",
+      "invalidFieldOperation",
+      400,
+    )
+    rejection.data = { reason: "operandNotNumber" }
+    setValueByKey.mockRejectedValueOnce(rejection)
+
+    await expect(
+      setContactCustomField(
+        props({ inputFieldId: "42", value: "abc", operation: "O04" }),
+      ),
+    ).resolves.toBeUndefined()
+
+    expect(loggerWarn).toHaveBeenCalledWith(
+      expect.objectContaining({ reason: "operandNotNumber" }),
+      expect.any(String),
+    )
+    expect(loggerError).not.toHaveBeenCalled()
   })
 })

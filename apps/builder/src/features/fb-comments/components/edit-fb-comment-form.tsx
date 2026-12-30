@@ -1,5 +1,7 @@
 "use client"
 
+import { normalizeReplyTexts } from "@chatbotx.io/database/partials"
+
 import { Form } from "@chatbotx.io/ui/components/ui/form"
 import { zodResolver } from "@hookform/resolvers/zod"
 import { useRouter } from "next/navigation"
@@ -7,6 +9,8 @@ import { useTranslations } from "next-intl"
 import { useAction } from "next-safe-action/hooks"
 import { type Resolver, type UseFormReturn, useForm } from "react-hook-form"
 import { toast } from "sonner"
+import { withAIModerationDefaults } from "@/features/shared/comment-automation/lib/ai-moderation-defaults"
+import { refinePostHashtags } from "@/features/shared/comment-automation/lib/post-hashtags-validation"
 import { updateFbCommentAction } from "../actions/update-fb-comment.action"
 import {
   type CreateFbCommentRequest,
@@ -27,21 +31,40 @@ export function EditFbCommentForm({
 
   const form = useForm<CreateFbCommentRequest>({
     resolver: zodResolver(
-      createFbCommentRequest,
+      createFbCommentRequest.superRefine(
+        refinePostHashtags(t("commentAutomation.postHashtags.required")),
+      ),
     ) as Resolver<CreateFbCommentRequest>,
     mode: "onChange",
     defaultValues: {
       name: initialData.name,
+      inboxId: initialData.inboxId,
       type: initialData.type as CreateFbCommentRequest["type"],
       folderId: initialData.folderId ?? undefined,
       post: initialData.post,
       privateReply: initialData.privateReply,
-      publicReply: initialData.publicReply,
+      // Normalized on read, not passed through: an automation saved before
+      // multi-text carries only `value`, and the field array would render an
+      // empty list — the text that is live right now would vanish from the
+      // screen.
+      publicReply: normalizeReplyTexts(initialData.publicReply),
       includeKeywords: initialData.includeKeywords,
       excludeKeywords: initialData.excludeKeywords,
+      excludeKeywordsType: initialData.excludeKeywordsType,
       options: initialData.options,
-      hideComments: initialData.hideComments,
+      hideComments: {
+        ...initialData.hideComments,
+        aiModeration: withAIModerationDefaults(
+          initialData.hideComments.aiModeration,
+        ),
+      },
       replyAfter: initialData.replyAfter,
+      replyRules: initialData.replyRules.map((rule) => ({
+        ...rule,
+        publicReply: normalizeReplyTexts(rule.publicReply),
+      })),
+      startTime: initialData.startTime,
+      endTime: initialData.endTime,
     },
   })
 
@@ -54,6 +77,10 @@ export function EditFbCommentForm({
             feature: t("facebookCommentAutomation.title"),
           }),
         )
+        // The saved values become the new baseline, so the form reads clean
+        // again and actions that need a saved automation (Test on Messenger)
+        // unlock without a page reload.
+        form.reset(form.getValues())
         router.refresh()
       },
       onError: ({ error }) => {
@@ -74,6 +101,7 @@ export function EditFbCommentForm({
   return (
     <Form {...form}>
       <FbCommentForm
+        automationId={initialData.id}
         form={typedForm}
         isSubmitting={isPending}
         onCancel={() => router.push(`/space/${workspaceId}/fb-comments`)}

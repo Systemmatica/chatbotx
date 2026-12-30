@@ -1,10 +1,10 @@
 import { SdkException } from "@chatbotx.io/sdk"
-import type { Common as GoogleApisCommon } from "googleapis"
+import type { GaxiosError } from "googleapis-common"
 import { googleSheetsLogger } from "./logger"
 
 export const handleError = (error: unknown) => {
   if (!(error instanceof Error)) {
-    throw new SdkException(`Unknown error: ${error}`)
+    throw new SdkException(`Unknown error: ${error}`).setOriginError(error)
   }
 
   const googleError = _extractGoogleApiError(error)
@@ -16,7 +16,9 @@ export const handleError = (error: unknown) => {
     finalMessage,
   )
 
-  throw new SdkException(`Google Sheets API error: ${finalMessage}`)
+  throw new SdkException(
+    `Google Sheets API error: ${finalMessage}`,
+  ).setOriginError(error)
 }
 
 const _extractGoogleApiError = (error: Error) =>
@@ -27,7 +29,7 @@ const _extractGoogleApiError = (error: Error) =>
         .replaceAll(/Invalid requests\[0\].[a-zA-Z]+:/g, "")
     : null
 
-type AggregateGAxiosError = GoogleApisCommon.GaxiosError & { errors: Error[] }
+type AggregateGAxiosError = GaxiosError & { errors: Error[] }
 
 const _isGaxiosError = (error: Error): error is AggregateGAxiosError =>
   "errors" in error && Array.isArray(error.errors)

@@ -1,0 +1,40 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "0a68be0c-0c59-44f9-92b9-13c15d0d8a01",
+  "prevIds": [
+    "84ad5502-22b8-4f36-83dc-bb3272425023"
+  ],
+  "footprints": [
+    {
+      "statementType": "alter_enum",
+      "statementTarget": [
+        "enum",
+        "public",
+        "fbCommentAutomationType"
+      ],
+      "writes": [
+        "s|enum|public.fbCommentAutomationType"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "alter",
+      "key": "enums\u0000[\"public\",\"fbCommentAutomationType\"]",
+      "set": {
+        "values": [
+          "messenger",
+          "instagram",
+          "instagramFacebook",
+          "threads",
+          "tiktok"
+        ]
+      }
+    }
+  ]
+}

@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest"
-import { createBroadcastRequest } from "@/features/broadcasts/schemas/action"
+import { createBroadcastRequest } from "@/features/broadcasts/schema/action"
 
 const baseRequest = {
   channel: "telegram",
@@ -38,11 +38,11 @@ describe("createBroadcastRequest — text broadcast", () => {
     expect(issuePaths(result)).toContain("textMessage.text")
   })
 
-  test("rejects text over the sendText visible-length limit", () => {
+  test("rejects text over the channel visible-length limit", () => {
     const result = createBroadcastRequest.safeParse({
       ...baseRequest,
       textMessage: {
-        text: `<b>${"a".repeat(1001)}</b>`,
+        text: `<b>${"a".repeat(4097)}</b>`,
         version: "v2",
         buttons: [],
       },
@@ -51,11 +51,31 @@ describe("createBroadcastRequest — text broadcast", () => {
     expect(issuePaths(result)).toContain("textMessage.text")
   })
 
+  test("applies the limits of the broadcast's own channel", () => {
+    const result = createBroadcastRequest.safeParse({
+      ...baseRequest,
+      channel: "instagram",
+      subaction: "instagramActiveContacts",
+      textMessage: {
+        text: "a".repeat(1001),
+        version: "v2",
+        buttons: [{ label: "x".repeat(21), url: "https://example.com" }],
+      },
+    })
+
+    expect(issuePaths(result)).toEqual(
+      expect.arrayContaining([
+        "textMessage.text",
+        "textMessage.buttons.0.label",
+      ]),
+    )
+  })
+
   test("counts visible characters, not markup", () => {
     const result = createBroadcastRequest.safeParse({
       ...baseRequest,
       textMessage: {
-        text: `<b>${"a".repeat(1000)}</b>`,
+        text: `<b>${"a".repeat(4096)}</b>`,
         version: "v2",
         buttons: [],
       },
@@ -64,13 +84,13 @@ describe("createBroadcastRequest — text broadcast", () => {
     expect(result.success).toBe(true)
   })
 
-  test("rejects a button label over 20 characters and an invalid url", () => {
+  test("rejects a button label over the channel limit and an invalid url", () => {
     const result = createBroadcastRequest.safeParse({
       ...baseRequest,
       textMessage: {
         text: "Hi",
         version: "v2",
-        buttons: [{ label: "x".repeat(21), url: "not a url" }],
+        buttons: [{ label: "x".repeat(65), url: "not a url" }],
       },
     })
 

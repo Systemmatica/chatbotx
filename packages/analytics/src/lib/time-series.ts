@@ -15,6 +15,8 @@ import {
   type ContactCountsSchema,
   type ContactEventType,
   type ContactStats,
+  type FilteredTimeRangeQuery,
+  hasAnalyticsFilter,
   type TimeRangeQuery,
   trackingResponseTypes,
 } from "../schemas"
@@ -46,8 +48,26 @@ export function generateDaySeries(from: Date, to: Date) {
   return eachDayOfInterval({ start: fromDay, end: toDay })
 }
 
+export type RangeGranularity = "day" | "month"
+
+/**
+ * Bucket width a picked range should be drawn at: months past 60 days, days
+ * otherwise. Shared so a dashboard's query and its zero-fill cannot disagree —
+ * a series bucketed by month and filled by day comes back as one real point
+ * followed by a run of zeroes.
+ *
+ * The 60-day threshold is the same one `formatTimeRangeDate` switches its axis
+ * labels on in `@chatbotx.io/analytics-nextjs`.
+ */
+export function resolveRangeGranularity(
+  from: Date,
+  to: Date,
+): RangeGranularity {
+  return differenceInDays(to, from) > 60 ? "month" : "day"
+}
+
 export function shouldUseMonthlyGranularity(props: TimeRangeQuery): boolean {
-  return differenceInDays(props.to, props.from) > 60
+  return resolveRangeGranularity(props.from, props.to) === "month"
 }
 
 // cagg (_hourly) materializes only the last 7 days.
@@ -58,8 +78,11 @@ export function shouldUseMonthlyGranularity(props: TimeRangeQuery): boolean {
 // We use 6 days (not 7) as the threshold to give a 1-day buffer against the
 // cagg refresh lag and the 120-second Redis cache TTL. A query that uses the
 // cagg now will still be within the materialized window when the cache expires.
-export function shouldUseCagg(props: TimeRangeQuery): boolean {
-  return props.from >= subDays(new Date(), 6)
+//
+// Filtered reads (channel / inbox) always take the raw-table path: the caggs
+// carry no `inboxId`, and conversation/bot-message caggs carry no `channel`.
+export function shouldUseCagg(props: FilteredTimeRangeQuery): boolean {
+  return !hasAnalyticsFilter(props) && props.from >= subDays(new Date(), 6)
 }
 
 export function getUtcDayKey(date: Date | string | number): string {

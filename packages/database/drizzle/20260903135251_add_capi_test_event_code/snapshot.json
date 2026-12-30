@@ -1,0 +1,115 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "98af0348-8a2e-4edd-9a89-5af9ab84fc10",
+  "prevIds": [
+    "da447af0-0dfe-46fe-9d54-ba3095bd9ee1"
+  ],
+  "footprints": [
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "IntegrationInstagram",
+        "capiTestEventCode"
+      ],
+      "writes": [
+        "s|col|public.IntegrationInstagram.capiTestEventCode",
+        "n|col|public.IntegrationInstagram.capiTestEventCode",
+        "e|col|public.IntegrationInstagram.capiTestEventCode"
+      ],
+      "reads": [
+        "n|tbl|public.IntegrationInstagram",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "IntegrationMessenger",
+        "capiTestEventCode"
+      ],
+      "writes": [
+        "s|col|public.IntegrationMessenger.capiTestEventCode",
+        "n|col|public.IntegrationMessenger.capiTestEventCode",
+        "e|col|public.IntegrationMessenger.capiTestEventCode"
+      ],
+      "reads": [
+        "n|tbl|public.IntegrationMessenger",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "IntegrationWhatsapp",
+        "capiTestEventCode"
+      ],
+      "writes": [
+        "s|col|public.IntegrationWhatsapp.capiTestEventCode",
+        "n|col|public.IntegrationWhatsapp.capiTestEventCode",
+        "e|col|public.IntegrationWhatsapp.capiTestEventCode"
+      ],
+      "reads": [
+        "n|tbl|public.IntegrationWhatsapp",
+        "n|sch|public"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "IntegrationInstagram",
+        "name": "capiTestEventCode",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "IntegrationMessenger",
+        "name": "capiTestEventCode",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "IntegrationWhatsapp",
+        "name": "capiTestEventCode",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    }
+  ]
+}

@@ -1,8 +1,10 @@
 import {
   ChannelError,
   ChannelErrorCategory,
+  ChannelErrorReason,
   UNKNOWN_ERROR,
 } from "@chatbotx.io/sdk"
+import { isGraphNothingToUnsubscribe } from "@chatbotx.io/utils/graph-error"
 import {
   type ChannelErrorSource,
   InstagramException,
@@ -28,16 +30,29 @@ const AUTH_FAILED_CODES = new Set([
 ])
 
 const PERMISSION_DENIED_CODES = new Set([
+  // "Application does not have the capability to make this API call" — the app
+  // lacks a permission/feature, or the edge does not exist on the node being
+  // addressed. Never retryable. Mirrors messenger's mapper.
+  3,
   10, // Permission denied (FB Graph)
   24, // Permission error (IG Content Publishing)
   25, // IG account restricted/checkpointed
   368, // Temporarily blocked for policy violations
 ])
 
-const RATE_LIMITED_CODES = new Set([
-  4, // App-level rate limit (FB Graph + IG spam)
-  17, // User-level rate limit
-  613, // Custom rate (FB Graph)
+// developers.facebook.com/docs/graph-api/overview/rate-limiting: every code here
+// means "stop calling and wait". A `category` makes message sends auto-retry;
+// an entry without one only carries the `rate_limited` reason, so send behaviour
+// is unchanged and just the contact scan (which reads the reason) backs off.
+type RateLimitEntry = { category?: ChannelErrorCategory }
+
+const RATE_LIMIT_CODES: ReadonlyMap<number, RateLimitEntry> = new Map([
+  [4, { category: ChannelErrorCategory.RATE_LIMITED }], // App-level rate limit (FB Graph + IG spam)
+  [17, { category: ChannelErrorCategory.RATE_LIMITED }], // User-level rate limit
+  [613, { category: ChannelErrorCategory.RATE_LIMITED }], // Custom rate (FB Graph)
+  [32, {}], // Page-level rate limit (user token)
+  [80_001, {}], // Business Use Case limit: Pages
+  [80_002, {}], // Business Use Case limit: Instagram
 ])
 
 const QUOTA_EXCEEDED_CODES = new Set([
@@ -101,8 +116,9 @@ function categorize(
     return ChannelErrorCategory.AUTH_FAILED
   }
 
-  if (RATE_LIMITED_CODES.has(code)) {
-    return ChannelErrorCategory.RATE_LIMITED
+  const rateLimitCategory = RATE_LIMIT_CODES.get(code)?.category
+  if (rateLimitCategory) {
+    return rateLimitCategory
   }
 
   if (QUOTA_EXCEEDED_CODES.has(code)) {
@@ -133,6 +149,28 @@ function categorize(
   return ChannelErrorCategory.UNKNOWN
 }
 
+// Account-level send blocks keyed by subcode (code 100). Source:
+// developers.facebook.com/docs/instagram-platform/instagram-api-with-instagram-login/messaging-api
+const ACCOUNT_SEND_BLOCK_REASONS: ReadonlyMap<number, ChannelErrorReason> =
+  new Map([
+    // The business was blocked from sending messages via the IG Messaging API
+    [2_534_029, ChannelErrorReason.ACCOUNT_POLICY_BLOCKED],
+  ])
+
+function resolveReason(
+  code: number | undefined,
+  subCode: number | undefined,
+): ChannelErrorReason | undefined {
+  if (code !== undefined && RATE_LIMIT_CODES.has(code)) {
+    return ChannelErrorReason.RATE_LIMITED
+  }
+  if (code !== 100 || subCode === undefined) {
+    return
+  }
+
+  return ACCOUNT_SEND_BLOCK_REASONS.get(subCode)
+}
+
 function defaultHttpStatus(category: ChannelErrorCategory): number {
   switch (category) {
     case ChannelErrorCategory.RATE_LIMITED:
@@ -159,17 +197,90 @@ function mapApiFields(fields: ChannelErrorSource): ChannelError {
     httpStatusCode: fields.httpStatusCode ?? defaultHttpStatus(category),
     subCode: fields.subCode,
     type: fields.type,
+    reason: resolveReason(numCode, numSubCode),
   })
 }
 
 // === Revoked / invalidated access token detection ===
-// Facebook returns error code 190 (OAuthException) when a page access token is
-// expired or revoked. Returning true triggers the upstream re-auth flow.
+// Facebook signals revoked/expired page tokens via OAuthException + code 190.
+// Sub-codes: 458 = app not installed, 460 = password changed,
+//   463 = access token expired, 467 = invalid access token.
+// Code 190 with no subcode is ambiguous and is NOT treated as revoked, to
+// avoid false-positive channel disconnects. Mirrors the Instagram Login
+// variant (`integrations/instagram`), which already gates this way.
+//
+// Matching on `type === "OAuthException"` alone (as this did before) was wrong:
+// Meta uses that type for unrelated failures such as code 3 ("Application does
+// not have the capability to make this API call"), so a plain endpoint or
+// capability error was reported as a revoked token and made the disconnect flow
+// skip its remote teardown.
+const REVOKED_TOKEN_SUBCODES = new Set([458, 460, 463, 467])
+
 export function isRevokedTokenError(error: unknown): boolean {
-  if (error instanceof InstagramException) {
-    return error.code === 190 || error.type === "OAuthException"
+  if (!(error instanceof InstagramException)) {
+    return false
   }
-  return false
+
+  const mappedError = mapToChannelError(error)
+  if (mappedError.subCode === null || mappedError.subCode === undefined) {
+    return false
+  }
+
+  return (
+    mappedError.category === ChannelErrorCategory.AUTH_FAILED &&
+    mappedError.code === 190 &&
+    REVOKED_TOKEN_SUBCODES.has(Number(mappedError.subCode))
+  )
+}
+
+// === Temporary Graph failure detection ===
+/**
+ * A failure that says "try again later" (a rate limit, Meta's own outage),
+ * not "you may not read this". A plain `Error` is not one: it carries no Graph
+ * code to judge by.
+ */
+export function isTemporaryGraphError(error: unknown): boolean {
+  if (!(error instanceof InstagramException)) {
+    return false
+  }
+  const mapped = mapToChannelError(error)
+  return (
+    mapped.category === ChannelErrorCategory.RATE_LIMITED ||
+    mapped.category === ChannelErrorCategory.NETWORK_ERROR ||
+    mapped.reason === ChannelErrorReason.RATE_LIMITED ||
+    Number(mapped.httpStatusCode) >= 500
+  )
+}
+
+// === Disconnect-safe error detection ===
+/** True when retrying the unsubscribe is pointless: the local disconnect proceeds. */
+export function isDisconnectSafeError(error: unknown): boolean {
+  if (!(error instanceof InstagramException)) {
+    return false
+  }
+  return (
+    isRevokedTokenError(error) ||
+    isGraphNothingToUnsubscribe(mapToChannelError(error))
+  )
+}
+
+// === Handover Protocol: "not the thread owner" detection ===
+// Meta refuses a Send API call with code 200 + error_subcode 2534037 when the
+// conversation is owned by another app (the Instagram inbox takes the thread
+// as soon as a human replies from the app). The send is recoverable: take the
+// thread back with POST /<page>/take_thread_control and retry once (s171).
+const NOT_THREAD_OWNER_CODE = 200
+const NOT_THREAD_OWNER_SUBCODE = 2_534_037
+
+export function isNotThreadOwnerError(error: unknown): boolean {
+  if (!(error instanceof InstagramException)) {
+    return false
+  }
+  const mappedError = mapToChannelError(error)
+  return (
+    Number(mappedError.code) === NOT_THREAD_OWNER_CODE &&
+    Number(mappedError.subCode) === NOT_THREAD_OWNER_SUBCODE
+  )
 }
 
 export function mapToChannelError(rawError: unknown): ChannelError {

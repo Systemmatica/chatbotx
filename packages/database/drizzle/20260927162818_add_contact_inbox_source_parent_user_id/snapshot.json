@@ -1,0 +1,98 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "2930d13e-c48c-4d31-815c-40dcdb173464",
+  "prevIds": [
+    "8fcb173e-992a-48fe-8764-e2f39636f38b"
+  ],
+  "footprints": [
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "ContactInbox",
+        "sourceParentUserId"
+      ],
+      "writes": [
+        "s|col|public.ContactInbox.sourceParentUserId",
+        "n|col|public.ContactInbox.sourceParentUserId",
+        "e|col|public.ContactInbox.sourceParentUserId"
+      ],
+      "reads": [
+        "n|tbl|public.ContactInbox",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "ContactInbox",
+        "ContactInbox_inboxId_sourceParentUserId_key"
+      ],
+      "writes": [
+        "s|idx|public.ContactInbox_inboxId_sourceParentUserId_key",
+        "n|idx|public.ContactInbox_inboxId_sourceParentUserId_key",
+        "e|idx|public.ContactInbox_inboxId_sourceParentUserId_key",
+        "n|rel|public.ContactInbox_inboxId_sourceParentUserId_key"
+      ],
+      "reads": [
+        "n|tbl|public.ContactInbox",
+        "n|sch|public",
+        "n|col|public.ContactInbox.inboxId",
+        "n|col|public.ContactInbox.sourceParentUserId"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "ContactInbox",
+        "name": "sourceParentUserId",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "ContactInbox",
+        "name": "ContactInbox_inboxId_sourceParentUserId_key",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "inboxId",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "sourceParentUserId",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": true,
+        "where": "\"sourceParentUserId\" IS NOT NULL",
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    }
+  ]
+}

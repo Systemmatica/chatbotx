@@ -14,6 +14,7 @@ import {
   isNull,
   lt,
   or,
+  type SQL,
   sql,
 } from "drizzle-orm"
 import {
@@ -21,52 +22,141 @@ import {
   MessageShardUnavailableError,
 } from "../../../errors"
 import { logger } from "../../../logger"
-import { getSafeSinceTime } from "../../../repositories"
 import type {
   AttachmentLookupRow,
+  AttachmentParent,
   BulkCreateAttachmentInput,
   BulkPatchContentAttributesParams,
+  CommentListFilter,
   CreateAttachmentInput,
   CreateMessageInput,
   CreateMessageResult,
   DistributedLock,
+  EarliestContactMessage,
+  EligibleDirectMessage,
+  EmailParentRow,
   FindAIContextMessagesOptions,
   FindAttachmentByIdParams,
+  FindEarliestContactMessagesParams,
+  FindEmailParentParams,
   FindLastByConversationOptions,
+  FindLastByConversationsOptions,
   FindManyByConversationOptions,
+  FindManyByRefsParams,
   FindManyBySourceIdsParams,
   FindMessageByIdParams,
+  FindOutgoingBeforeParams,
   FindRichResponseByButtonParams,
+  FindThreadAnchorsBySourceIdsParams,
   FindTriggerMessageOptions,
   HardDeleteAllByContactInboxParams,
   HardDeleteAllByContactInboxResult,
+  HasIncomingBeforeParams,
   IMessageRepository,
+  LastMessageLookup,
+  ListCommentsQuery,
+  ListContactInboxMessagesQuery,
+  ListConversationMessagesQuery,
+  ListEligibleDirectMessagesParams,
   ListIncomingTextsByContactInboxParams,
-  ListMessagesQuery,
+  MessageForTranslation,
+  MessageQuotaMarkerKey,
+  MessageRef,
   MessageSourceRow,
+  MessageTextWithFileTypes,
   MessageWithAttachments,
+  OutgoingBotMessage,
+  PaginatedComments,
   PaginatedMessages,
+  Pagination,
   PaginationCursor,
+  StoredMessageSourceRow,
+  TranslationContextMessage,
   UpdateAttachmentParams,
 } from "../../../repositories/message/message-repository"
+import { compareEligibleDirectMessages } from "../../../repositories/message/message-repository"
+import { getSafeSinceTime } from "../../../repositories/message/safe-since-time"
 import type { RichResponseContentAttributes } from "../../../schema"
+import { runWithStatementTimeout } from "../../../statement-timeout"
 import type { AttachmentModel, MessageModel } from "../../../types"
 import {
   endOfHour,
   rehydrateTimeRangeDates,
+  type ShardConfig,
   startOfHour,
   withShardRetry,
 } from "../../shared"
 import type { MessageShardDatabaseClient } from "../client"
-import type { MessageShardConnectionManager } from "../connection-manager"
+import type {
+  MessageShardConnectionManager,
+  ReadableShard,
+  UnavailableShard,
+} from "../connection-manager"
 import type { MessageShardTimeRangeInfo } from "../registry"
 import { attachmentModel, messageModel } from "../shard-schema"
+import {
+  ATTACHMENT_CREATED_AT_MARGIN_MS,
+  attachmentsOfMessagesWhere,
+  matchesCreatedAt,
+} from "./attachment-scope"
+import { compareBigintIds, compareIdDesc } from "./bigint-id-order"
+import { eraseContactInboxFromShard } from "./contact-inbox-erase"
+import {
+  exactBoundFloor,
+  queryEligibleDirectMessages,
+} from "./eligible-direct-messages"
+import { readLastMessagesFromShard } from "./last-messages"
+import {
+  withCreatedAt,
+  withPrimaryKeyCollisionRecovery,
+} from "./primary-key-collision"
+import {
+  planBatchConversationFloors,
+  planConversationFloors,
+  type TimelinePlan,
+} from "./timeline-reader/conversation-floor-plan"
+import {
+  type ReadTimelineParams,
+  readTimeline,
+  type TimelineEntry,
+  type TimelinePage,
+  type TimelineRow,
+} from "./timeline-reader/read-timeline"
+import {
+  buildCommentWindowQuery,
+  buildContactInboxWindowQuery,
+  buildConversationWindowQuery,
+  buildEarlierIncomingWindowQuery,
+  buildIncomingTextWindowQuery,
+  commentFilterConditions,
+  createdAtExactSql,
+  earliestContactGroups,
+  earliestContactMessagesSql,
+  type ListedIncomingText,
+  type ListedMessageRow,
+  planWindows,
+  type WindowRequest,
+  windowBounds,
+} from "./timeline-reader/window-queries"
 
-export { getSafeSinceTime } from "../../../repositories"
+export { getSafeSinceTime } from "../../../repositories/message/safe-since-time"
+
+/**
+ * (workspaceId, conversationId, createdAt, id): the order the floor trigger
+ * locks conversation rows in, which also keeps `createdAt` ascending inside one
+ * conversation so its first row sets the floor and the rest only read it.
+ */
+const compareFloorLockOrder = (
+  a: CreateMessageInput & { createdAt: Date },
+  b: CreateMessageInput & { createdAt: Date },
+): number =>
+  compareBigintIds(a.workspaceId, b.workspaceId) ||
+  compareBigintIds(a.conversationId, b.conversationId) ||
+  a.createdAt.getTime() - b.createdAt.getTime() ||
+  compareBigintIds(a.id ?? "0", b.id ?? "0")
 
 const SHARD_RANGE_CACHE_TAG = "message-shard-range"
 const SHARD_RANGE_CACHE_TTL_S = 30
-const ATTACHMENT_FALLBACK_LOOKBACK_MS = 7 * 24 * 60 * 60 * 1000
 const RICH_RESPONSE_FALLBACK_LOOKBACK_MS = 7 * 24 * 60 * 60 * 1000
 // Echo dedup lookback. An outbound message we save is echoed back by the channel
 // (Instagram/Messenger) seconds later carrying the same sourceId (mid). The dedup
@@ -88,6 +178,16 @@ function dedupeShardsByPhysicalId<T extends { shard: { id: string } }>(
   })
 }
 
+function compareOutgoingDesc(
+  a: OutgoingBotMessage,
+  b: OutgoingBotMessage,
+): number {
+  if (a.createdAtExact !== b.createdAtExact) {
+    return a.createdAtExact < b.createdAtExact ? 1 : -1
+  }
+  return compareIdDesc(a.id, b.id)
+}
+
 function compareMessageDesc(
   a: { id: string; createdAt: Date },
   b: { id: string; createdAt: Date },
@@ -96,18 +196,118 @@ function compareMessageDesc(
   if (timeDiff !== 0) {
     return timeDiff
   }
-  try {
-    const diff = BigInt(b.id) - BigInt(a.id)
-    if (diff > 0n) {
-      return 1
-    }
-    if (diff < 0n) {
-      return -1
-    }
-    return 0
-  } catch {
-    return b.id.localeCompare(a.id)
+  return compareIdDesc(a.id, b.id)
+}
+
+const messageRefKey = (ref: MessageRef): string =>
+  `${ref.id}|${ref.createdAt.getTime()}`
+
+/**
+ * The identity of a message an attachment is written to. `(id, createdAt)`
+ * alone can name two messages (a duplicate pair written before the history
+ * importer checked for it), so the conversation is part of the key.
+ */
+const attachmentParentKey = (parent: AttachmentParent): string =>
+  `${messageRefKey(parent)}|${parent.conversationId}`
+
+const parentOf = (input: BulkCreateAttachmentInput): AttachmentParent => ({
+  id: input.messageId,
+  createdAt: input.messageCreatedAt,
+  workspaceId: input.workspaceId,
+  conversationId: input.conversationId,
+})
+
+/**
+ * How far a queued ref's `createdAt` may differ from the stored row's (clock
+ * skew, a millisecond-truncated copy of a microsecond value). It only widens the
+ * time bound; a row is matched by id.
+ */
+const MESSAGE_REF_MARGIN_MS = 60_000
+
+const messageRefBounds = (refs: MessageRef[]): { from: Date; until: Date } => {
+  const times = refs.map((ref) => ref.createdAt.getTime())
+  return {
+    from: new Date(Math.min(...times) - MESSAGE_REF_MARGIN_MS),
+    until: new Date(Math.max(...times) + MESSAGE_REF_MARGIN_MS),
   }
+}
+
+const attachmentKey = (attachment: {
+  messageId: string
+  messageCreatedAt: Date
+}): string =>
+  messageRefKey({
+    id: attachment.messageId,
+    createdAt: attachment.messageCreatedAt,
+  })
+
+/** An attachment is never older than its message, which is what the read bound relies on. */
+const attachmentCreatedAt = (
+  requested: Date | undefined,
+  insertedAt: Date,
+  messageCreatedAt: Date,
+): Date =>
+  new Date(
+    Math.max((requested ?? insertedAt).getTime(), messageCreatedAt.getTime()),
+  )
+
+/** The row written for an attachment: scope and timestamp come from its parent message. */
+const toAttachmentRow = (
+  input: BulkCreateAttachmentInput,
+  parent: AttachmentParent,
+  insertedAt: Date,
+): typeof attachmentModel.$inferInsert => ({
+  id: input.id,
+  // Stamped here, never by `defaultNow()`: the database's microseconds cannot
+  // round-trip through a JS Date, and every later update matches on (id, createdAt).
+  createdAt: attachmentCreatedAt(input.createdAt, insertedAt, parent.createdAt),
+  workspaceId: parent.workspaceId,
+  conversationId: parent.conversationId,
+  fileType: input.fileType as (typeof attachmentModel.$inferInsert)["fileType"],
+  messageId: input.messageId,
+  messageCreatedAt: input.messageCreatedAt,
+  sourceId: input.sourceId,
+  mimeType: input.mimeType,
+  width: input.width,
+  height: input.height,
+  size: input.size,
+  thumbnailPath: input.thumbnailPath,
+  originPath: input.originPath,
+  name: input.name,
+  keepOriginal: input.keepOriginal,
+})
+
+/**
+ * The query `findManyByRefs` runs on one shard, built in one place so a test can
+ * EXPLAIN exactly this SQL. A row is matched by id within the conversation and
+ * contact inbox, never by an exact `createdAt`; the bounds [oldest ref - 60 s,
+ * newest ref + 60 s) are only what lets the planner exclude every other chunk.
+ * The id list is ONE array parameter, not one bind per id.
+ */
+export const buildMessagesByRefsQuery = (
+  client: MessageShardDatabaseClient,
+  params: FindManyByRefsParams,
+) => {
+  const { from, until } = messageRefBounds(params.refs)
+  return client
+    .select({
+      id: messageModel.id,
+      text: messageModel.text,
+      createdAt: messageModel.createdAt,
+      workspaceId: messageModel.workspaceId,
+      conversationId: messageModel.conversationId,
+    })
+    .from(messageModel)
+    .where(
+      and(
+        eq(messageModel.workspaceId, params.workspaceId),
+        eq(messageModel.conversationId, params.conversationId),
+        eq(messageModel.contactInboxId, params.contactInboxId),
+        sql`${messageModel.id} = ANY(${sql.param(params.refs.map((ref) => ref.id))}::bigint[])`,
+        gte(messageModel.createdAt, from),
+        lt(messageModel.createdAt, until),
+      ),
+    )
 }
 
 export class ShardedMessageRepository implements IMessageRepository {
@@ -132,7 +332,11 @@ export class ShardedMessageRepository implements IMessageRepository {
     await invalidateCacheByTags([SHARD_RANGE_CACHE_TAG])
   }
 
-  private async getShardsForRange(
+  /**
+   * Every registered time range overlapping the window, one entry per range: a
+   * physical shard registered for several ranges appears several times.
+   */
+  private async getRangesForWindow(
     start: Date,
     end: Date,
   ): Promise<MessageShardTimeRangeInfo[]> {
@@ -149,7 +353,14 @@ export class ShardedMessageRepository implements IMessageRepository {
       },
     )
 
-    return dedupeShardsByPhysicalId(rehydrateTimeRangeDates(cached))
+    return rehydrateTimeRangeDates(cached)
+  }
+
+  private async getShardsForRange(
+    start: Date,
+    end: Date,
+  ): Promise<MessageShardTimeRangeInfo[]> {
+    return dedupeShardsByPhysicalId(await this.getRangesForWindow(start, end))
   }
 
   /**
@@ -190,6 +401,48 @@ export class ShardedMessageRepository implements IMessageRepository {
     return this.mergeWriteShard(timeRangeShards, writeShard)
   }
 
+  /**
+   * The shards a batched last-message read touches, each with the lookups it
+   * serves. The shard set is read once for the oldest `sinceTime`; a lookup
+   * then keeps exactly the shards `getConversationReadShards` would have chosen
+   * for its own `sinceTime`: the workspace's write shard, and every physical
+   * shard with a range that did not end before the hour its window starts in.
+   */
+  private async planLastMessageReads(
+    lookups: LastMessageLookup[],
+    workspaceId: string,
+  ): Promise<
+    { lookups: LastMessageLookup[]; shard: MessageShardTimeRangeInfo }[]
+  > {
+    const oldest = new Date(
+      Math.min(...lookups.map((lookup) => lookup.sinceTime.getTime())),
+    )
+    // Membership is decided per physical shard over ALL its ranges (a shard may
+    // be registered for several), as the single read does before it dedupes.
+    const ranges = await this.getRangesForWindow(oldest, new Date())
+    const rangesByShard = Map.groupBy(ranges, (range) => range.shard.id)
+    const writeShard = await this.shardManager.getWriteShardInfo(workspaceId)
+    const writePhysicalId = writeShard?.shard.id
+    return this.mergeWriteShard(dedupeShardsByPhysicalId(ranges), writeShard)
+      .map((shard) => {
+        const shardRanges = rangesByShard.get(shard.shard.id) ?? []
+        return {
+          shard,
+          lookups: lookups.filter(
+            (lookup) =>
+              shard.shard.id === writePhysicalId ||
+              shardRanges.some(
+                (range) =>
+                  range.endTime === null ||
+                  range.endTime.getTime() >=
+                    startOfHour(lookup.sinceTime).getTime(),
+              ),
+          ),
+        }
+      })
+      .filter((read) => read.lookups.length > 0)
+  }
+
   private executeWithLock<T>(
     lockKey: string,
     fn: () => Promise<T>,
@@ -207,15 +460,39 @@ export class ShardedMessageRepository implements IMessageRepository {
     }
     return new MessageShardUnavailableError(
       `Message shard operation failed: ${action}`,
+      { cause: error },
     )
   }
 
-  private groupAttachmentsByMessageId(
+  /**
+   * Runs `run` on every readable shard (primary, in parallel, each with its own
+   * retry). A shard that cannot be reached or queried fails the whole call as a
+   * storage error: callers need "not found" to mean "on no shard".
+   */
+  private async onReadableShards<T>(
+    action: string,
+    workspaceId: string,
+    run: (client: MessageShardDatabaseClient) => Promise<T>,
+  ): Promise<T[]> {
+    try {
+      const readable = this.readableOrThrow(
+        action,
+        await this.discoverWorkspaceShards(workspaceId),
+      )
+      return await Promise.all(
+        readable.map(({ client }) => withShardRetry(() => run(client))),
+      )
+    } catch (error) {
+      throw this.toStorageError(action, error)
+    }
+  }
+
+  private groupAttachmentsByMessage(
     attachments: AttachmentModel[],
   ): Record<string, AttachmentModel[]> {
     return attachments.reduce(
       (acc, attachment) => {
-        const key = attachment.messageId
+        const key = attachmentKey(attachment)
         if (!acc[key]) {
           acc[key] = []
         }
@@ -226,42 +503,56 @@ export class ShardedMessageRepository implements IMessageRepository {
     )
   }
 
+  /** Attachments of the given messages, keyed by `messageRefKey` of the message. */
   private async fetchAndGroupAttachments(
     shardClient: MessageShardDatabaseClient,
-    messages: { id: string; createdAt: Date }[],
+    messages: AttachmentParent[],
   ): Promise<Record<string, AttachmentModel[]>> {
-    const messageIds = messages.map((m) => m.id)
-    const messageCreatedAts = messages.map((m) => m.createdAt)
     const attachments = await this.queryAttachmentsForMessages(
       shardClient,
-      messageIds,
-      messageCreatedAts,
+      messages,
     )
-    return this.groupAttachmentsByMessageId(attachments)
+    return this.groupAttachmentsByMessage(attachments)
   }
 
-  private mapMessagesToWithAttachments(
-    messages: MessageModel[],
-    attachmentsByMessageId: Record<string, AttachmentModel[]>,
-  ): MessageWithAttachments[] {
-    return messages.map(
-      (message) =>
-        ({
-          ...message,
-          attachments: attachmentsByMessageId[message.id] ?? [],
-        }) as MessageWithAttachments,
+  private async withAttachmentFileTypes(
+    shardClient: MessageShardDatabaseClient,
+    messages: (AttachmentParent & Pick<MessageModel, "text">)[],
+  ): Promise<MessageTextWithFileTypes[]> {
+    const attachmentsByMessage = await this.fetchAndGroupAttachments(
+      shardClient,
+      messages,
     )
+    return messages.map((message) => ({
+      id: message.id,
+      text: message.text,
+      createdAt: message.createdAt,
+      attachmentFileTypes: (
+        attachmentsByMessage[messageRefKey(message)] ?? []
+      ).map((attachment) => attachment.fileType),
+    }))
+  }
+
+  private mapMessagesToWithAttachments<M extends MessageModel>(
+    messages: M[],
+    attachmentsByMessage: Record<string, AttachmentModel[]>,
+  ): Array<M & { attachments: AttachmentModel[] }> {
+    return messages.map((message) => ({
+      ...message,
+      attachments: attachmentsByMessage[messageRefKey(message)] ?? [],
+    }))
   }
 
   private mapMessagesToWithAttachmentCounts(
     messages: MessageModel[],
-    attachmentCountByMessageId: Record<string, number>,
+    attachmentCountByMessage: Record<string, number>,
   ): MessageWithAttachments[] {
     return messages.map(
       (message) =>
         ({
           ...message,
-          attachmentCount: attachmentCountByMessageId[message.id] ?? 0,
+          attachmentCount:
+            attachmentCountByMessage[messageRefKey(message)] ?? 0,
           attachments: [],
         }) as MessageWithAttachments,
     )
@@ -269,99 +560,60 @@ export class ShardedMessageRepository implements IMessageRepository {
 
   private async queryAttachmentsForMessages(
     db: MessageShardDatabaseClient,
-    messageIds: string[],
-    messageCreatedAts?: Date[],
+    messages: AttachmentParent[],
   ): Promise<AttachmentModel[]> {
-    if (messageIds.length === 0) {
+    if (messages.length === 0) {
       return []
     }
-
-    if (messageCreatedAts && messageCreatedAts.length === messageIds.length) {
-      const perMessageConditions = messageIds.map((id, i) =>
-        and(
-          eq(attachmentModel.messageId, id),
-          eq(attachmentModel.messageCreatedAt, messageCreatedAts[i]),
-        ),
-      )
-      const attachments = await db
-        .select()
-        .from(attachmentModel)
-        .where(or(...perMessageConditions))
-      return attachments as AttachmentModel[]
-    }
-
     const attachments = await db
       .select()
       .from(attachmentModel)
-      .where(inArray(attachmentModel.messageId, messageIds))
-
+      .where(attachmentsOfMessagesWhere(messages))
     return attachments as AttachmentModel[]
   }
 
-  private groupAttachmentCountsByMessageId(
-    rows: { messageId: string; count: number }[],
-  ): Record<string, number> {
-    return rows.reduce(
-      (acc, row) => {
-        acc[row.messageId] = Number(row.count)
-        return acc
-      },
-      {} as Record<string, number>,
-    )
-  }
-
+  /** Attachment counts keyed by `messageRefKey` of the message. */
   private async fetchAttachmentCounts(
     shardClient: MessageShardDatabaseClient,
-    messages: { id: string; createdAt: Date }[],
+    messages: AttachmentParent[],
   ): Promise<Record<string, number>> {
-    const messageIds = messages.map((m) => m.id)
-    const messageCreatedAts = messages.map((m) => m.createdAt)
     const rows = await this.queryAttachmentCountsForMessages(
       shardClient,
-      messageIds,
-      messageCreatedAts,
+      messages,
     )
-    return this.groupAttachmentCountsByMessageId(rows)
+    // Two stored microsecond values of one millisecond are one key: sum them.
+    const counts: Record<string, number> = {}
+    for (const row of rows) {
+      const key = attachmentKey(row)
+      counts[key] = (counts[key] ?? 0) + Number(row.count)
+    }
+    return counts
   }
 
   private async queryAttachmentCountsForMessages(
     db: MessageShardDatabaseClient,
-    messageIds: string[],
-    messageCreatedAts?: Date[],
-  ): Promise<{ messageId: string; count: number }[]> {
-    if (messageIds.length === 0) {
+    messages: AttachmentParent[],
+  ): Promise<{ messageId: string; messageCreatedAt: Date; count: number }[]> {
+    if (messages.length === 0) {
       return []
     }
-
-    const countColumn = sql<number>`count(*)`.as("count")
-
-    if (messageCreatedAts && messageCreatedAts.length === messageIds.length) {
-      const perMessageConditions = messageIds.map((id, i) =>
-        and(
-          eq(attachmentModel.messageId, id),
-          eq(attachmentModel.messageCreatedAt, messageCreatedAts[i]),
-        ),
-      )
-      return await db
-        .select({ messageId: attachmentModel.messageId, count: countColumn })
-        .from(attachmentModel)
-        .where(or(...perMessageConditions))
-        .groupBy(attachmentModel.messageId)
-    }
-
     return await db
-      .select({ messageId: attachmentModel.messageId, count: countColumn })
+      .select({
+        messageId: attachmentModel.messageId,
+        messageCreatedAt: attachmentModel.messageCreatedAt,
+        count: sql<number>`count(*)`.as("count"),
+      })
       .from(attachmentModel)
-      .where(inArray(attachmentModel.messageId, messageIds))
-      .groupBy(attachmentModel.messageId)
+      .where(attachmentsOfMessagesWhere(messages))
+      .groupBy(attachmentModel.messageId, attachmentModel.messageCreatedAt)
   }
 
   create(message: CreateMessageInput): Promise<MessageModel> {
-    return withShardRetry(async () => {
-      const db = await this.shardManager.getShardForWrite(message.workspaceId)
+    return withPrimaryKeyCollisionRecovery(message, async (input) => {
+      const db = await this.shardManager.getShardForWrite(input.workspaceId)
       const [result] = await db
         .insert(messageModel)
-        .values(message as typeof messageModel.$inferInsert)
+        .values(input as typeof messageModel.$inferInsert)
         .returning()
       return result as MessageModel
     })
@@ -378,11 +630,11 @@ export class ShardedMessageRepository implements IMessageRepository {
   private insertIgnoringConflict(
     message: CreateMessageInput,
   ): Promise<MessageModel | null> {
-    return withShardRetry(async () => {
-      const db = await this.shardManager.getShardForWrite(message.workspaceId)
+    return withPrimaryKeyCollisionRecovery(message, async (input) => {
+      const db = await this.shardManager.getShardForWrite(input.workspaceId)
       const [result] = await db
         .insert(messageModel)
-        .values(message as typeof messageModel.$inferInsert)
+        .values(input as typeof messageModel.$inferInsert)
         .onConflictDoNothing({
           target: [
             messageModel.contactInboxId,
@@ -459,7 +711,7 @@ export class ShardedMessageRepository implements IMessageRepository {
         and(
           eq(messageModel.contactInboxId, message.contactInboxId),
           eq(messageModel.sourceId, message.sourceId),
-          eq(messageModel.createdAt, message.createdAt),
+          matchesCreatedAt(messageModel.createdAt, message.createdAt),
         ),
       )
       .limit(1)
@@ -480,15 +732,21 @@ export class ShardedMessageRepository implements IMessageRepository {
       )
     }
 
-    return await withShardRetry(async () => {
-      const shardDb = await this.shardManager.getShardForWrite(workspaceId)
+    // The ConversationMessageFloor trigger takes a row lock per conversation in
+    // row order, so every writer sends its rows in the same order or two
+    // overlapping bulks deadlock.
+    const ordered = messages.map(withCreatedAt).sort(compareFloorLockOrder)
 
-      const CHUNK_SIZE = 1000
-      const inserted: { id: string; sourceId: string | null }[] = []
+    const CHUNK_SIZE = 1000
+    const inserted: { id: string; sourceId: string | null }[] = []
 
-      for (let i = 0; i < messages.length; i += CHUNK_SIZE) {
-        const chunk = messages.slice(i, i + CHUNK_SIZE)
-        const rows = await shardDb
+    for (let i = 0; i < ordered.length; i += CHUNK_SIZE) {
+      const chunk = ordered.slice(i, i + CHUNK_SIZE)
+      // Each chunk is its own statement and commits on its own, so it is retried
+      // on its own: a chunk that already committed must never run again.
+      const rows = await withShardRetry(async () => {
+        const shardDb = await this.shardManager.getShardForWrite(workspaceId)
+        return await shardDb
           .insert(messageModel)
           .values(chunk as (typeof messageModel.$inferInsert)[])
           .onConflictDoNothing({
@@ -502,19 +760,201 @@ export class ShardedMessageRepository implements IMessageRepository {
             id: messageModel.id,
             sourceId: messageModel.sourceId,
           })
-        for (const row of rows) {
-          inserted.push({ id: row.id, sourceId: row.sourceId })
-        }
+      })
+      for (const row of rows) {
+        inserted.push({ id: row.id, sourceId: row.sourceId })
       }
+    }
 
-      return inserted
+    return inserted
+  }
+
+  updateContentAttributes(
+    messageId: string,
+    workspaceId: string,
+    contentAttributes: Record<string, unknown>,
+    createdAt: Date,
+  ): Promise<{ id: string } | null> {
+    return this.updateAcrossShards(
+      messageId,
+      workspaceId,
+      { contentAttributes },
+      "updateContentAttributes",
+      createdAt,
+    )
+  }
+
+  markPhoneCounted(
+    messageId: string,
+    workspaceId: string,
+    createdAt: Date,
+  ): Promise<boolean> {
+    return this.setCountedMark({
+      createdAt,
+      key: "phoneCounted",
+      messageId,
+      workspaceId,
     })
+  }
+
+  markCommentCounted(
+    messageId: string,
+    workspaceId: string,
+    createdAt: Date,
+  ): Promise<boolean> {
+    return this.setCountedMark({
+      createdAt,
+      key: "commentCounted",
+      messageId,
+      workspaceId,
+    })
+  }
+
+  /**
+   * Sets a "counted" mark (`phoneCounted`, `commentCounted`) where it is not
+   * set yet, on every shard that may hold the message. Unlike
+   * `updateAcrossShards` it lets a shard failure propagate, so the caller can
+   * tell "already counted" from "could not write".
+   */
+  private async setCountedMark(input: {
+    createdAt: Date
+    key: "commentCounted" | "phoneCounted"
+    messageId: string
+    workspaceId: string
+  }): Promise<boolean> {
+    const { createdAt, key, messageId, workspaceId } = input
+    const patch = sql`COALESCE(${messageModel.attributes}, '{}'::jsonb) || ${JSON.stringify({ [key]: true })}::jsonb`
+    let shards: MessageShardTimeRangeInfo[]
+    try {
+      const timeRangeShards = await this.getShardsForRange(createdAt, createdAt)
+      const writeShard = await this.shardManager.getWriteShardInfo(workspaceId)
+      shards = this.mergeWriteShard(timeRangeShards, writeShard)
+    } catch (error) {
+      throw this.toStorageError(`select shards for the ${key} mark`, error)
+    }
+    if (shards.length === 0) {
+      throw new MessageShardUnavailableError(
+        `No message shards are available for the ${key} mark`,
+      )
+    }
+
+    const markIsSet = sql`COALESCE(${messageModel.attributes}->>${key}, 'false') = 'true'`
+    const perShard = await Promise.all(
+      shards.map(async (shardInfo) => {
+        try {
+          const client = await this.shardManager.getShardClient(shardInfo.shard)
+          return await client
+            .update(messageModel)
+            .set({ attributes: patch })
+            .where(
+              and(
+                eq(messageModel.id, messageId),
+                eq(messageModel.workspaceId, workspaceId),
+                matchesCreatedAt(messageModel.createdAt, createdAt),
+                sql`NOT (${markIsSet})`,
+              ),
+            )
+            .returning({ id: messageModel.id })
+        } catch (error) {
+          throw this.toStorageError(`write the ${key} mark`, error)
+        }
+      }),
+    )
+    return perShard.flat().length > 0
+  }
+
+  claimQuotaMarker(
+    messageId: string,
+    workspaceId: string,
+    createdAt: Date,
+    key: MessageQuotaMarkerKey,
+  ): Promise<boolean> {
+    return this.writeQuotaMarker({
+      createdAt,
+      key,
+      messageId,
+      mode: "claim",
+      workspaceId,
+    })
+  }
+
+  async releaseQuotaMarker(
+    messageId: string,
+    workspaceId: string,
+    createdAt: Date,
+    key: MessageQuotaMarkerKey,
+  ): Promise<void> {
+    await this.writeQuotaMarker({
+      createdAt,
+      key,
+      messageId,
+      mode: "release",
+      workspaceId,
+    })
+  }
+
+  /**
+   * Sets (`claim`, only where the key is not set) or removes (`release`, only
+   * where it is set) a message-quota marker on every shard that may hold the
+   * message. Like the phone-count mark it lets a shard failure propagate, so a
+   * caller never takes "could not write" for "already charged".
+   */
+  private async writeQuotaMarker(input: {
+    createdAt: Date
+    key: MessageQuotaMarkerKey
+    messageId: string
+    mode: "claim" | "release"
+    workspaceId: string
+  }): Promise<boolean> {
+    const { createdAt, key, messageId, mode, workspaceId } = input
+    const isClaim = mode === "claim"
+    const patch = isClaim
+      ? sql`COALESCE(${messageModel.attributes}, '{}'::jsonb) || jsonb_build_object(${key}::text, true)`
+      : sql`COALESCE(${messageModel.attributes}, '{}'::jsonb) - ${key}::text`
+    let shards: MessageShardTimeRangeInfo[]
+    try {
+      const timeRangeShards = await this.getShardsForRange(createdAt, createdAt)
+      const writeShard = await this.shardManager.getWriteShardInfo(workspaceId)
+      shards = this.mergeWriteShard(timeRangeShards, writeShard)
+    } catch (error) {
+      throw this.toStorageError("select shards for the quota marker", error)
+    }
+    if (shards.length === 0) {
+      throw new MessageShardUnavailableError(
+        "No message shards are available for the quota marker",
+      )
+    }
+
+    const markIsSet = sql`COALESCE(${messageModel.attributes}->>${key}::text, 'false') = 'true'`
+    const stateGuard = isClaim ? sql`NOT (${markIsSet})` : markIsSet
+    const perShard = await Promise.all(
+      shards.map(async (shardInfo) => {
+        try {
+          const client = await this.shardManager.getShardClient(shardInfo.shard)
+          return await client
+            .update(messageModel)
+            .set({ attributes: patch })
+            .where(
+              and(
+                eq(messageModel.id, messageId),
+                eq(messageModel.workspaceId, workspaceId),
+                matchesCreatedAt(messageModel.createdAt, createdAt),
+                stateGuard,
+              ),
+            )
+            .returning({ id: messageModel.id })
+        } catch (error) {
+          throw this.toStorageError("write the quota marker", error)
+        }
+      }),
+    )
+    return perShard.flat().length > 0
   }
 
   updateMessageAttributes(
     messageId: string,
     workspaceId: string,
-    attributes: { liked: boolean; hidden: boolean },
+    attributes: { liked: boolean; hidden: boolean; phoneCounted?: boolean },
     createdAt: Date,
   ): Promise<{ id: string } | null> {
     return this.updateAcrossShards(
@@ -531,7 +971,7 @@ export class ShardedMessageRepository implements IMessageRepository {
     workspaceId: string,
     newText: string,
     createdAt: Date,
-  ): Promise<{ id: string } | null> {
+  ): Promise<{ conversationId: string; id: string } | null> {
     return this.updateAcrossShards(
       messageId,
       workspaceId,
@@ -545,7 +985,37 @@ export class ShardedMessageRepository implements IMessageRepository {
     sourceId: string,
     workspaceId: string,
     newText: string,
+  ): Promise<{ conversationId: string; id: string } | null> {
+    return await this.patchBySourceId(
+      sourceId,
+      workspaceId,
+      { text: newText },
+      "updateTextBySourceId",
+    )
+  }
+
+  async updateContentBySourceId(
+    sourceId: string,
+    workspaceId: string,
+    patch: {
+      text?: string | null
+      contentAttributes?: Record<string, unknown> | null
+    },
   ): Promise<{ id: string } | null> {
+    return await this.patchBySourceId(
+      sourceId,
+      workspaceId,
+      patch,
+      "updateContentBySourceId",
+    )
+  }
+
+  private async patchBySourceId(
+    sourceId: string,
+    workspaceId: string,
+    patch: Partial<typeof messageModel.$inferInsert>,
+    caller: string,
+  ): Promise<{ conversationId: string; id: string } | null> {
     // sourceId-based update: scan shards from the last 90 days (same window
     // used by findBySourceId for parent-comment lookups).
     const since = new Date(Date.now() - 90 * 24 * 60 * 60 * 1000)
@@ -558,25 +1028,104 @@ export class ShardedMessageRepository implements IMessageRepository {
         const client = await this.shardManager.getShardClient(shardInfo.shard)
         const [row] = await client
           .update(messageModel)
-          .set({ text: newText })
+          .set(patch)
           .where(
             and(
               eq(messageModel.sourceId, sourceId),
               eq(messageModel.workspaceId, workspaceId),
             ),
           )
-          .returning({ id: messageModel.id })
+          .returning({
+            conversationId: messageModel.conversationId,
+            id: messageModel.id,
+          })
         if (row) {
-          return row as { id: string }
+          return row
         }
       } catch (error) {
         logger.warn(
-          { err: error, shardId: shardInfo.shard.id },
-          "Shard update failed in updateTextBySourceId",
+          { err: error, shardId: shardInfo.shard.id, caller },
+          "Shard update failed in patchBySourceId",
         )
       }
     }
     return null
+  }
+
+  async mergeContentAttributesBySourceId(
+    sourceId: string,
+    workspaceId: string,
+    overlay: Record<string, unknown>,
+  ): Promise<{
+    id: string
+    contentAttributes: Record<string, unknown> | null
+  } | null> {
+    // Same sourceId-based shard scan as `patchBySourceId` (90-day lookback
+    // plus the write shard). A single `jsonb ||` UPDATE — never a
+    // read-modify-write — so two independent writers racing on disjoint
+    // keys (e.g. `hasRecording` vs `hasTranscript`) can never clobber each
+    // other's flag.
+    const since = new Date(Date.now() - 90 * 24 * 60 * 60 * 1000)
+    const writeShard = await this.shardManager.getWriteShardInfo(workspaceId)
+    const timeShards = await this.getShardsForRange(since, new Date())
+    const shards = this.mergeWriteShard(timeShards, writeShard)
+
+    for (const shardInfo of shards) {
+      try {
+        const client = await this.shardManager.getShardClient(shardInfo.shard)
+        const [row] = await client
+          .update(messageModel)
+          .set({
+            contentAttributes: sql`COALESCE(${messageModel.contentAttributes}, '{}'::jsonb) || ${JSON.stringify(overlay)}::jsonb`,
+            updatedAt: new Date(),
+          })
+          .where(
+            and(
+              eq(messageModel.sourceId, sourceId),
+              eq(messageModel.workspaceId, workspaceId),
+            ),
+          )
+          .returning({
+            id: messageModel.id,
+            contentAttributes: messageModel.contentAttributes,
+          })
+        if (row) {
+          return row as {
+            id: string
+            contentAttributes: Record<string, unknown> | null
+          }
+        }
+      } catch (error) {
+        logger.warn(
+          { err: error, shardId: shardInfo.shard.id },
+          "Shard update failed in mergeContentAttributesBySourceId",
+        )
+      }
+    }
+    return null
+  }
+
+  claimContentAttributes(params: {
+    messageId: string
+    workspaceId: string
+    createdAt: Date
+    guardKey: string
+    overlay: Record<string, unknown>
+  }): Promise<{ id: string } | null> {
+    const { messageId, workspaceId, createdAt, guardKey, overlay } = params
+    // `-> key IS NULL` rather than the `?` operator: also true when the
+    // column itself is NULL, and no driver can mistake it for a placeholder.
+    return this.updateAcrossShards(
+      messageId,
+      workspaceId,
+      {
+        contentAttributes: sql`COALESCE(${messageModel.contentAttributes}, '{}'::jsonb) || ${JSON.stringify(overlay)}::jsonb`,
+        updatedAt: new Date(),
+      },
+      "claimContentAttributes",
+      createdAt,
+      sql`${messageModel.contentAttributes} -> ${guardKey} IS NULL`,
+    )
   }
 
   // Targets the 1-2 shards covering the message's createdAt plus the write
@@ -585,10 +1134,16 @@ export class ShardedMessageRepository implements IMessageRepository {
   private async updateAcrossShards(
     messageId: string,
     workspaceId: string,
-    patch: Partial<typeof messageModel.$inferInsert>,
+    // A column may be set to a SQL expression (e.g. a `jsonb ||` merge).
+    patch: {
+      [K in keyof typeof messageModel.$inferInsert]?:
+        | (typeof messageModel.$inferInsert)[K]
+        | SQL
+    },
     caller: string,
     createdAt: Date,
-  ): Promise<{ id: string } | null> {
+    extraWhere?: SQL,
+  ): Promise<{ conversationId: string; id: string } | null> {
     const timeRangeShards = await this.getShardsForRange(createdAt, createdAt)
     const writeShard = await this.shardManager.getWriteShardInfo(workspaceId)
     const shards = this.mergeWriteShard(timeRangeShards, writeShard)
@@ -607,10 +1162,14 @@ export class ShardedMessageRepository implements IMessageRepository {
               and(
                 eq(messageModel.id, messageId),
                 eq(messageModel.workspaceId, workspaceId),
-                eq(messageModel.createdAt, createdAt),
+                matchesCreatedAt(messageModel.createdAt, createdAt),
+                extraWhere,
               ),
             )
-            .returning({ id: messageModel.id })
+            .returning({
+              conversationId: messageModel.conversationId,
+              id: messageModel.id,
+            })
         } catch (error) {
           logger.warn(
             { err: error, shardId: shardInfo.shard.id },
@@ -624,34 +1183,34 @@ export class ShardedMessageRepository implements IMessageRepository {
     return perShard.flat()[0] ?? null
   }
 
-  async deleteAttachmentsByMessageId(
-    messageId: string,
-    workspaceId: string,
-    createdAt: Date,
-  ): Promise<void> {
-    const timeRangeShards = await this.getShardsForRange(createdAt, createdAt)
-    const writeShard = await this.shardManager.getWriteShardInfo(workspaceId)
-    const shards = this.mergeWriteShard(timeRangeShards, writeShard)
+  /**
+   * Removes the attachments of one message from whichever shard holds them.
+   * A shard error propagates: swallowing it would leave the old attachments
+   * beside the replacements.
+   */
+  async deleteAttachmentsByMessageId(parent: AttachmentParent): Promise<void> {
+    await this.onReadableShards(
+      "delete attachments of a message",
+      parent.workspaceId,
+      (client) =>
+        client
+          .delete(attachmentModel)
+          .where(attachmentsOfMessagesWhere([parent])),
+    )
+  }
 
-    await Promise.allSettled(
-      shards.map(async (shardInfo) => {
-        try {
-          const client = await this.shardManager.getShardClient(shardInfo.shard)
-          await client
-            .delete(attachmentModel)
-            .where(
-              and(
-                eq(attachmentModel.messageId, messageId),
-                eq(attachmentModel.workspaceId, workspaceId),
-              ),
-            )
-        } catch (err) {
-          logger.warn(
-            { err, messageId },
-            "deleteAttachmentsByMessageId: shard failed",
-          )
-        }
-      }),
+  claimForResend(params: {
+    id: string
+    workspaceId: string
+    createdAt: Date
+  }): Promise<{ id: string } | null> {
+    return this.updateAcrossShards(
+      params.id,
+      params.workspaceId,
+      { sendError: null },
+      "claimForResend",
+      params.createdAt,
+      sql`${messageModel.sendError} IS NOT NULL AND ${messageModel.sourceId} IS NULL AND ${messageModel.deletedAt} IS NULL`,
     )
   }
 
@@ -685,14 +1244,33 @@ export class ShardedMessageRepository implements IMessageRepository {
     )
   }
 
+  updateSourceIdAndEmail(
+    id: string,
+    sourceId: string,
+    email: Record<string, unknown>,
+    workspaceId: string,
+    createdAt: Date,
+  ): Promise<{ id: string } | null> {
+    return this.updateAcrossShards(
+      id,
+      workspaceId,
+      {
+        sourceId,
+        contentAttributes: sql`COALESCE(${messageModel.contentAttributes}, '{}'::jsonb) || ${JSON.stringify({ email })}::jsonb`,
+      },
+      "updateSourceIdAndEmail",
+      createdAt,
+    )
+  }
+
   async deleteBySourceId(
     sourceId: string,
     workspaceId: string,
     createdAt: Date,
-  ): Promise<{ id: string }[]> {
+  ): Promise<{ conversationId: string; id: string }[]> {
     const writeShard = await this.shardManager.getWriteShardInfo(workspaceId)
 
-    // Step 1: find parent DB id — search in createdAt shard + write shard only.
+    // Step 1: find parent DB id — search in createdAt shard + write shard first.
     const parentTimeShards = await this.getShardsForRange(
       createdAt,
       endOfHour(createdAt),
@@ -700,11 +1278,18 @@ export class ShardedMessageRepository implements IMessageRepository {
     const parentShards = this.mergeWriteShard(parentTimeShards, writeShard)
 
     let parentDbId: string | null = null
+    // The caller's `createdAt` is only ever a hint (e.g. "now", for a
+    // webhook-driven unsend/delete with no known original timestamp) — once
+    // the row is actually found, its real createdAt replaces it below so
+    // Step 2 searches the shard(s) the row truly lives in.
+    let realCreatedAt: Date = createdAt
+    const triedShardIds = new Set<string>()
     for (const shardInfo of parentShards) {
+      triedShardIds.add(shardInfo.shard.id)
       try {
         const client = await this.shardManager.getShardClient(shardInfo.shard)
         const [parent] = await client
-          .select({ id: messageModel.id })
+          .select({ id: messageModel.id, createdAt: messageModel.createdAt })
           .from(messageModel)
           .where(
             and(
@@ -715,6 +1300,7 @@ export class ShardedMessageRepository implements IMessageRepository {
           .limit(1)
         if (parent) {
           parentDbId = parent.id
+          realCreatedAt = parent.createdAt
           break
         }
       } catch (error) {
@@ -725,10 +1311,56 @@ export class ShardedMessageRepository implements IMessageRepository {
       }
     }
 
+    // The narrow, createdAt-hinted search above misses a row whenever the
+    // hint doesn't match the row's real creation time closely enough (e.g. a
+    // webhook-driven unsend/delete for a message created hours or days ago).
+    // Before giving up, fall back to every shard that has ever existed —
+    // `getShardsForRange` is cached, so this only costs extra work on the
+    // miss path, never on the already-correct-createdAt path.
+    if (!parentDbId) {
+      const allTimeShards = await this.getShardsForRange(
+        new Date(0),
+        new Date(),
+      )
+      const fallbackShards = this.mergeWriteShard(
+        allTimeShards,
+        writeShard,
+      ).filter((shardInfo) => !triedShardIds.has(shardInfo.shard.id))
+
+      for (const shardInfo of fallbackShards) {
+        try {
+          const client = await this.shardManager.getShardClient(shardInfo.shard)
+          const [parent] = await client
+            .select({ id: messageModel.id, createdAt: messageModel.createdAt })
+            .from(messageModel)
+            .where(
+              and(
+                eq(messageModel.workspaceId, workspaceId),
+                eq(messageModel.sourceId, sourceId),
+              ),
+            )
+            .limit(1)
+          if (parent) {
+            parentDbId = parent.id
+            realCreatedAt = parent.createdAt
+            break
+          }
+        } catch (error) {
+          logger.warn(
+            { err: error, shardId: shardInfo.shard.id },
+            "Shard query failed while looking up parent in deleteBySourceId (fallback scan)",
+          )
+        }
+      }
+    }
+
     // Step 2: soft-delete parent + children.
-    // Parent lives in its createdAt shard; children (replies) can be in any
-    // shard from createdAt onwards.
-    const childTimeShards = await this.getShardsForRange(createdAt, new Date())
+    // Parent lives in its (real) createdAt shard; children (replies) can be
+    // in any shard from there onwards.
+    const childTimeShards = await this.getShardsForRange(
+      realCreatedAt,
+      new Date(),
+    )
     const shards = this.mergeWriteShard(childTimeShards, writeShard)
 
     if (shards.length === 0) {
@@ -753,7 +1385,10 @@ export class ShardedMessageRepository implements IMessageRepository {
                 ),
               ),
             )
-            .returning({ id: messageModel.id })
+            .returning({
+              conversationId: messageModel.conversationId,
+              id: messageModel.id,
+            })
         } catch (error) {
           logger.warn(
             { err: error, shardId: shardInfo.shard.id },
@@ -764,13 +1399,16 @@ export class ShardedMessageRepository implements IMessageRepository {
       }),
     )
 
-    const ids = new Set<string>()
+    const deletedById = new Map<
+      string,
+      { conversationId: string; id: string }
+    >()
     for (const rows of perShard) {
       for (const row of rows) {
-        ids.add(row.id)
+        deletedById.set(row.id, row)
       }
     }
-    return [...ids].map((id) => ({ id }))
+    return [...deletedById.values()]
   }
 
   async deleteById(
@@ -793,7 +1431,7 @@ export class ShardedMessageRepository implements IMessageRepository {
             and(
               eq(messageModel.workspaceId, workspaceId),
               eq(messageModel.id, id),
-              eq(messageModel.createdAt, createdAt),
+              matchesCreatedAt(messageModel.createdAt, createdAt),
             ),
           )
           .returning({ id: messageModel.id })
@@ -810,162 +1448,164 @@ export class ShardedMessageRepository implements IMessageRepository {
     return []
   }
 
+  async hardDeleteById(parent: AttachmentParent): Promise<{ id: string }[]> {
+    const { id, workspaceId, createdAt, conversationId } = parent
+    // Every readable shard is asked, and one that fails fails the call: the
+    // caller tells the open tabs the message is gone, which is only true when
+    // the delete really happened. Each shard removes the attachments and the
+    // message in one transaction. The attachments go on every shard, even one
+    // with no message row: an attachment can sit beside a message on another.
+    const perShard = await this.onReadableShards(
+      "hard delete a message",
+      workspaceId,
+      (client) =>
+        client.transaction(async (tx) => {
+          await tx
+            .delete(attachmentModel)
+            .where(attachmentsOfMessagesWhere([parent]))
+          return await tx
+            .delete(messageModel)
+            .where(
+              and(
+                eq(messageModel.workspaceId, workspaceId),
+                eq(messageModel.conversationId, conversationId),
+                eq(messageModel.id, id),
+                matchesCreatedAt(messageModel.createdAt, createdAt),
+              ),
+            )
+            .returning({ id: messageModel.id })
+        }),
+    )
+    return perShard.flat()
+  }
+
   async listIncomingTextsByContactInbox({
     contactInboxId,
+    conversationIds,
     limit,
     sinceTime,
     workspaceId,
   }: ListIncomingTextsByContactInboxParams): Promise<string[]> {
-    const writeShard = await this.shardManager.getWriteShardInfo(workspaceId)
-    const timeRangeShards = await this.getShardsForRange(sinceTime, new Date())
-
-    const shards = this.mergeWriteShard(timeRangeShards, writeShard)
-    if (shards.length === 0) {
-      return []
-    }
-
-    const messages: string[] = []
-    const newestShardsFirst = [...shards].reverse()
-
-    for (const shardInfo of newestShardsFirst) {
-      if (limit !== undefined && messages.length >= limit) {
+    const plan = await this.planScans(
+      "listIncomingTextsByContactInbox",
+      workspaceId,
+      conversationIds,
+      sinceTime,
+    )
+    const texts: string[] = []
+    let cursor: PaginationCursor | undefined
+    while (limit === undefined || texts.length < limit) {
+      const pageSize =
+        limit === undefined
+          ? LIST_INCOMING_TEXTS_BATCH_SIZE
+          : Math.min(LIST_INCOMING_TEXTS_BATCH_SIZE, limit - texts.length)
+      const page = await this.readPage<ListedIncomingText>(
+        "listIncomingTextsByContactInbox",
+        { cursor, failurePolicy: "failClosed", limit: pageSize },
+        plan,
+        (client, request) =>
+          buildIncomingTextWindowQuery(client, request, {
+            contactInboxId,
+            workspaceId,
+          }),
+      )
+      texts.push(...page.entries.map(({ row }) => row.text))
+      if (!page.nextCursor) {
         break
       }
-
-      try {
-        await this.shardManager.withShardClientForRead(
-          shardInfo.shard,
-          async (shardClient) => {
-            let cursor: { createdAt: Date; id: string } | null = null
-
-            while (true) {
-              if (limit !== undefined && messages.length >= limit) {
-                break
-              }
-
-              let remainingLimit = LIST_INCOMING_TEXTS_BATCH_SIZE
-              if (limit !== undefined) {
-                remainingLimit = Math.min(
-                  LIST_INCOMING_TEXTS_BATCH_SIZE,
-                  limit - messages.length,
-                )
-              }
-
-              const whereConditions = [
-                eq(messageModel.workspaceId, workspaceId),
-                eq(messageModel.contactInboxId, contactInboxId),
-                eq(messageModel.messageType, "incoming"),
-                isNotNull(messageModel.text),
-                isNull(messageModel.deletedAt),
-                gte(messageModel.createdAt, sinceTime),
-              ]
-
-              if (cursor !== null) {
-                const cursorCondition = or(
-                  lt(messageModel.createdAt, cursor.createdAt),
-                  and(
-                    eq(messageModel.createdAt, cursor.createdAt),
-                    lt(messageModel.id, cursor.id),
-                  ),
-                )
-                if (cursorCondition) {
-                  whereConditions.push(cursorCondition)
-                }
-              }
-
-              const rows = await shardClient
-                .select({
-                  createdAt: messageModel.createdAt,
-                  id: messageModel.id,
-                  text: messageModel.text,
-                })
-                .from(messageModel)
-                .where(and(...whereConditions))
-                .orderBy(desc(messageModel.createdAt), desc(messageModel.id))
-                .limit(remainingLimit)
-
-              for (const row of rows) {
-                if (row.text !== null) {
-                  messages.push(row.text)
-                }
-              }
-
-              if (rows.length < remainingLimit) {
-                break
-              }
-
-              const lastRow = rows.at(-1)
-              if (!lastRow) {
-                break
-              }
-              cursor = { createdAt: lastRow.createdAt, id: lastRow.id }
-            }
-          },
-        )
-      } catch (error) {
-        logger.warn(
-          { err: error, shardId: shardInfo.shard.id, contactInboxId },
-          "Shard query failed in listIncomingTextsByContactInbox",
-        )
-      }
+      cursor = page.nextCursor
     }
+    return texts
+  }
 
-    return messages
+  async findEarliestContactMessages({
+    statementTimeout,
+    workspaces,
+  }: FindEarliestContactMessagesParams): Promise<EarliestContactMessage[]> {
+    const action = "findEarliestContactMessages"
+    const asked = workspaces.filter(
+      ({ conversationIds }) => conversationIds.length > 0,
+    )
+    if (asked.length === 0) {
+      return []
+    }
+    try {
+      // The databases of the whole step (one registry read for every
+      // workspace's write shard) and the floors of every pair on each of them
+      // (one statement per database): the cost of the plan does not grow with
+      // the number of workspaces. Every one of these statements runs under the
+      // caller's timeout, and a database that cannot be read fails the call
+      // (never "no customer message").
+      const discovered =
+        await this.shardManager.discoverReadableShardsForWorkspaces(
+          asked.map(({ workspaceId }) => workspaceId),
+          statementTimeout,
+        )
+      const plan = await planBatchConversationFloors({
+        readable: discovered.readable,
+        statementTimeout,
+        workspaces: asked,
+      })
+      const [unavailable] = [...discovered.unavailable, ...plan.unavailable]
+      if (unavailable) {
+        throw unavailable.error
+      }
+      // The scans of each physical database, keyed by its client, in registry
+      // order (oldest registered first).
+      const scansByDatabase = Map.groupBy(plan.scans, ({ scan }) => scan.client)
+      // The minimum per conversation as exact UTC microsecond text, which is
+      // fixed-width and so sorts as text.
+      const earliest = new Map<string, EarliestContactMessage>()
+      // One database after the other: a backfill must not fan out over all of
+      // them at once. The databases' time ranges overlap (historical imports
+      // are stored where the workspace writes), so an older database never
+      // proves that a newer one holds nothing earlier: every database is asked.
+      for (const [client, scans] of scansByDatabase) {
+        for (const statement of earliestContactGroups(scans)) {
+          const query = earliestContactMessagesSql(statement)
+          const result = await withShardRetry(() =>
+            runWithStatementTimeout(client, statementTimeout, (executor) =>
+              executor.execute<EarliestContactMessage>(query),
+            ),
+          )
+          for (const row of result.rows) {
+            const key = `${row.workspaceId}:${row.conversationId}`
+            const known = earliest.get(key)
+            if (!known || row.createdAtText < known.createdAtText) {
+              earliest.set(key, row)
+            }
+          }
+        }
+      }
+      return [...earliest.values()]
+    } catch (error) {
+      throw this.toStorageError(action, error)
+    }
   }
 
   async hardDeleteAllByContactInbox({
     contactInboxId,
-    sinceTime,
+    conversationIds,
     workspaceId,
   }: HardDeleteAllByContactInboxParams): Promise<HardDeleteAllByContactInboxResult> {
-    const shards = await this.getConversationReadShards(sinceTime, workspaceId)
-    if (shards.length === 0) {
-      return { attachmentPaths: [] }
-    }
-
+    // Floors are never deleted here: a floor left behind is only lower than the
+    // rows (harmless), while a floor removed under a conversation that another
+    // contact inbox still has rows in would hide those rows from the next read.
+    const scans = this.readableOrThrow(
+      "hardDeleteAllByContactInbox",
+      await this.planScans(
+        "hardDeleteAllByContactInbox",
+        workspaceId,
+        conversationIds,
+      ),
+    )
     const results = await Promise.allSettled(
-      shards.map(async (shardInfo): Promise<string[]> => {
-        const client = await this.shardManager.getShardClient(shardInfo.shard)
-        const messageWhereConditions = [
-          eq(messageModel.workspaceId, workspaceId),
-          eq(messageModel.contactInboxId, contactInboxId),
-          gte(messageModel.createdAt, sinceTime),
-        ]
-
-        const attachmentMessageExists = sql`EXISTS (
-          SELECT 1
-          FROM ${messageModel}
-          WHERE ${messageModel.workspaceId} = ${workspaceId}
-            AND ${messageModel.createdAt} >= ${sinceTime}
-            AND ${messageModel.id} = ${attachmentModel.messageId}
-            AND ${messageModel.createdAt} = ${attachmentModel.messageCreatedAt}
-            AND ${messageModel.contactInboxId} = ${contactInboxId}
-        )`
-        const attachmentWhereConditions = [
-          eq(attachmentModel.workspaceId, workspaceId),
-          attachmentMessageExists,
-        ]
-
-        const attachments = await client
-          .select({
-            originPath: attachmentModel.originPath,
-            thumbnailPath: attachmentModel.thumbnailPath,
-          })
-          .from(attachmentModel)
-          .where(and(...attachmentWhereConditions))
-
-        await client
-          .delete(attachmentModel)
-          .where(and(...attachmentWhereConditions))
-
-        await client.delete(messageModel).where(and(...messageWhereConditions))
-
-        return attachments.flatMap((attachment) =>
-          [attachment.originPath, attachment.thumbnailPath].filter(
-            (path): path is string => Boolean(path),
-          ),
-        )
-      }),
+      scans.map((scan) =>
+        eraseContactInboxFromShard(scan.client, scan, {
+          contactInboxId,
+          workspaceId,
+        }),
+      ),
     )
 
     const attachmentPaths = new Set<string>()
@@ -996,38 +1636,181 @@ export class ShardedMessageRepository implements IMessageRepository {
     return { attachmentPaths: [...attachmentPaths] }
   }
 
+  /**
+   * Whether a message already carries an attachment of this type. Lets a
+   * retryable pipeline re-run its attach step without producing a second
+   * copy — `bulkCreateAttachments` mints a fresh id per call, so nothing
+   * else stops a redelivery from duplicating the file.
+   */
+  async hasAttachmentOfType({
+    fileType,
+    ...parent
+  }: AttachmentParent & {
+    fileType: BulkCreateAttachmentInput["fileType"]
+  }): Promise<boolean> {
+    // The attachment sits on the shard of its message, which may not be the
+    // workspace's write shard, so every readable shard is asked.
+    const perShard = await this.onReadableShards(
+      "check for an attachment of a type",
+      parent.workspaceId,
+      async (client) => {
+        const rows = await client
+          .select({ id: attachmentModel.id })
+          .from(attachmentModel)
+          .where(
+            and(
+              attachmentsOfMessagesWhere([parent]),
+              eq(
+                attachmentModel.fileType,
+                fileType as (typeof attachmentModel.$inferInsert)["fileType"],
+              ),
+            ),
+          )
+          .limit(1)
+        return rows.length > 0
+      },
+    )
+    return perShard.some(Boolean)
+  }
+
+  /**
+   * The shard that holds each parent message of a batch. An attachment is
+   * written beside its message, not to the workspace's current write shard:
+   * back-dated and relocated messages live elsewhere, and a read looks for an
+   * attachment on the shard it found the message on. Probes every readable
+   * shard (primary), one query per shard for the whole batch: the registered
+   * time ranges and the write shard do not say where a message really is.
+   * The time predicate is an OR of one one-millisecond range per ref, so a
+   * batch whose messages are years apart still touches only their chunks (a
+   * single min/max range would span every chunk in between). A parent found on
+   * two shards belongs to the first.
+   */
+  private async locateAttachmentParents(
+    workspaceId: string,
+    refs: AttachmentParent[],
+    readable: { client: MessageShardDatabaseClient }[],
+  ): Promise<
+    {
+      client: MessageShardDatabaseClient
+      parents: Map<string, AttachmentParent>
+    }[]
+  > {
+    const refIds = [...new Set(refs.map((ref) => ref.id))]
+    const refConversationIds = [
+      ...new Set(refs.map((ref) => ref.conversationId)),
+    ]
+    const wantedKeys = new Set(refs.map(attachmentParentKey))
+
+    const candidates = await Promise.all(
+      readable.map(async ({ client }) => {
+        const rows = await client
+          .select({
+            id: messageModel.id,
+            createdAt: messageModel.createdAt,
+            workspaceId: messageModel.workspaceId,
+            conversationId: messageModel.conversationId,
+          })
+          .from(messageModel)
+          .where(
+            and(
+              eq(messageModel.workspaceId, workspaceId),
+              sql`${messageModel.id} = ANY(${sql.param(refIds)}::bigint[])`,
+              sql`${messageModel.conversationId} = ANY(${sql.param(refConversationIds)}::bigint[])`,
+              or(
+                ...refs.map((ref) =>
+                  matchesCreatedAt(messageModel.createdAt, ref.createdAt),
+                ),
+              ),
+            ),
+          )
+        return { client, rows }
+      }),
+    )
+
+    const claimedKeys = new Set<string>()
+    return candidates
+      .map(({ client, rows }) => {
+        const parents = new Map<string, AttachmentParent>()
+        for (const row of rows) {
+          const key = attachmentParentKey(row)
+          if (wantedKeys.has(key) && !claimedKeys.has(key)) {
+            claimedKeys.add(key)
+            parents.set(key, row)
+          }
+        }
+        return { client, parents }
+      })
+      .filter((placement) => placement.parents.size > 0)
+  }
+
+  /**
+   * Writes the attachments beside their parent messages. Attachments whose
+   * parent exists on no shard are skipped and logged: no reader can show them,
+   * and failing would lose the rest of a batch that a retry cannot rebuild.
+   */
   async bulkCreateAttachments(
     attachments: BulkCreateAttachmentInput[],
   ): Promise<{ id: string }[]> {
     if (attachments.length === 0) {
       return []
     }
-    const workspaceId = attachments[0].workspaceId
-    return await withShardRetry(async () => {
-      const shardDb = await this.shardManager.getShardForWrite(workspaceId)
-      return await shardDb
-        .insert(attachmentModel)
-        .values(
-          attachments.map((a) => ({
-            id: a.id,
-            workspaceId: a.workspaceId,
-            conversationId: a.conversationId,
-            fileType:
-              a.fileType as (typeof attachmentModel.$inferInsert)["fileType"],
-            messageId: a.messageId,
-            messageCreatedAt: a.messageCreatedAt,
-            sourceId: a.sourceId,
-            mimeType: a.mimeType,
-            width: a.width,
-            height: a.height,
-            size: a.size,
-            thumbnailPath: a.thumbnailPath,
-            originPath: a.originPath,
-            name: a.name,
-          })),
+    const { workspaceId } = attachments[0]
+    // One timestamp and one placement for the whole call: a retry of one
+    // shard's insert must not re-stamp, nor touch another shard's rows.
+    const insertedAt = new Date()
+    const refs = [
+      ...new Map(
+        attachments.map((a) => {
+          const parent = parentOf(a)
+          return [attachmentParentKey(parent), parent] as const
+        }),
+      ).values(),
+    ]
+    let placements: Awaited<ReturnType<typeof this.locateAttachmentParents>>
+    try {
+      const readable = this.readableOrThrow(
+        "locate parent messages of attachments",
+        await this.discoverWorkspaceShards(workspaceId),
+      )
+      placements = await withShardRetry(() =>
+        this.locateAttachmentParents(workspaceId, refs, readable),
+      )
+    } catch (error) {
+      throw this.toStorageError("locate parent messages of attachments", error)
+    }
+
+    const placedKeys = new Set(
+      placements.flatMap(({ parents }) => [...parents.keys()]),
+    )
+    const skipped = attachments.filter(
+      (a) => !placedKeys.has(attachmentParentKey(parentOf(a))),
+    )
+    if (skipped.length > 0) {
+      logger.warn(
+        {
+          workspaceId,
+          skippedAttachmentCount: skipped.length,
+          skippedMessageIds: [...new Set(skipped.map((a) => a.messageId))],
+        },
+        "bulkCreateAttachments: skipped attachments whose parent message was not found",
+      )
+    }
+
+    const inserted = await Promise.all(
+      placements.map(({ client, parents }) => {
+        const rows = attachments.flatMap((a) => {
+          const parent = parents.get(attachmentParentKey(parentOf(a)))
+          return parent ? [toAttachmentRow(a, parent, insertedAt)] : []
+        })
+        return withShardRetry(() =>
+          client
+            .insert(attachmentModel)
+            .values(rows)
+            .returning({ id: attachmentModel.id }),
         )
-        .returning({ id: attachmentModel.id })
-    })
+      }),
+    )
+    return inserted.flat()
   }
 
   async createOrUpdate(
@@ -1113,11 +1896,11 @@ export class ShardedMessageRepository implements IMessageRepository {
       "messageId" | "messageCreatedAt"
     >[],
   ): Promise<MessageWithAttachments> {
-    return withShardRetry(async () => {
-      // Plain create path: no ignoreConflict, so a real duplicate throws rather
-      // than returning null. A null here would be unexpected.
+    return withPrimaryKeyCollisionRecovery(message, async (input) => {
+      // Plain create path: no ignoreConflict, so a real duplicate throws
+      // rather than returning null. A null here would be unexpected.
       const created = await this.createWithAttachmentsInternal(
-        message,
+        input,
         attachments,
       )
       if (!created) {
@@ -1171,8 +1954,17 @@ export class ShardedMessageRepository implements IMessageRepository {
       let messageAttachments: AttachmentModel[] = []
 
       if (attachments.length > 0) {
+        const insertedAt = new Date()
         const attachmentValues = attachments.map((attachment) => ({
           ...attachment,
+          // See `withCreatedAt`: never left to `defaultNow()`.
+          createdAt: attachmentCreatedAt(
+            attachment.createdAt,
+            insertedAt,
+            newMessage.createdAt,
+          ),
+          workspaceId: newMessage.workspaceId,
+          conversationId: newMessage.conversationId,
           messageId: newMessage.id,
           messageCreatedAt: newMessage.createdAt,
         }))
@@ -1208,6 +2000,7 @@ export class ShardedMessageRepository implements IMessageRepository {
         const existingWithAttachments = await this.findById({
           id: existing.id,
           createdAt: existing.createdAt,
+          conversationId: message.conversationId,
           workspaceId: message.workspaceId,
         })
         return {
@@ -1242,8 +2035,8 @@ export class ShardedMessageRepository implements IMessageRepository {
         // handled below as an idempotent no-op.
         let created: MessageWithAttachments | null
         try {
-          created = await withShardRetry(() =>
-            this.createWithAttachmentsInternal(message, attachments, {
+          created = await withPrimaryKeyCollisionRecovery(message, (input) =>
+            this.createWithAttachmentsInternal(input, attachments, {
               ignoreConflict: true,
             }),
           )
@@ -1297,24 +2090,28 @@ export class ShardedMessageRepository implements IMessageRepository {
     }
     // No sourceId to dedup on: plain create path, no ignoreConflict, so a real
     // duplicate throws rather than returning null.
-    const created = await withShardRetry(async () => {
-      const result = await this.createWithAttachmentsInternal(
-        message,
-        attachments,
-      )
-      if (!result) {
-        throw new MessageShardUnavailableError(
-          "createOrUpdateWithAttachments: insert returned no row",
+    const created = await withPrimaryKeyCollisionRecovery(
+      message,
+      async (input) => {
+        const result = await this.createWithAttachmentsInternal(
+          input,
+          attachments,
         )
-      }
-      return result
-    })
+        if (!result) {
+          throw new MessageShardUnavailableError(
+            "createOrUpdateWithAttachments: insert returned no row",
+          )
+        }
+        return result
+      },
+    )
     return { result: created, isNew: true }
   }
 
   async findById({
     id,
     createdAt,
+    conversationId,
     workspaceId,
   }: FindMessageByIdParams): Promise<MessageWithAttachments | null> {
     const shards = await this.getConversationReadShards(createdAt, workspaceId)
@@ -1333,8 +2130,11 @@ export class ShardedMessageRepository implements IMessageRepository {
               .where(
                 and(
                   eq(messageModel.id, id),
-                  eq(messageModel.createdAt, createdAt),
+                  matchesCreatedAt(messageModel.createdAt, createdAt),
                   eq(messageModel.workspaceId, workspaceId),
+                  conversationId
+                    ? eq(messageModel.conversationId, conversationId)
+                    : undefined,
                 ),
               )
               .limit(1)
@@ -1345,8 +2145,7 @@ export class ShardedMessageRepository implements IMessageRepository {
 
             const attachments = await this.queryAttachmentsForMessages(
               shardClient,
-              [id],
-              [message.createdAt],
+              [message],
             )
             return { ...message, attachments } as MessageWithAttachments
           },
@@ -1478,16 +2277,56 @@ export class ShardedMessageRepository implements IMessageRepository {
       .reverse()
   }
 
-  findTriggerMessage(
-    options: FindTriggerMessageOptions,
-  ): Promise<MessageWithAttachments | null> {
-    return this.findByIdInConversation(
-      options.id,
-      options.conversationId,
-      options.sinceTime,
-      options.requireCompleteResults,
-      options.workspaceId,
+  /**
+   * One `workspaceId + conversationId + id` lookup per readable database, from
+   * the conversation's floor when floors are trusted there. With no floor and no
+   * `sinceTime` it probes every database's index in full, so a message the
+   * listing shows is found, whatever its date. `sinceTime` is the caller's own
+   * lower bound: with it, every database is read from it and no floor is read. A database that cannot be read fails the call.
+   */
+  async findTriggerMessage({
+    conversationId,
+    id,
+    sinceTime,
+    workspaceId,
+  }: FindTriggerMessageOptions): Promise<MessageWithAttachments | null> {
+    const action = "find message by id in conversation"
+    const scans = this.readableOrThrow(
+      action,
+      await this.planScans(action, workspaceId, [conversationId], sinceTime),
     )
+    try {
+      const results = await Promise.all(
+        scans.map(({ shard, lowerLimit }) =>
+          this.shardManager.withShardClientForRead(shard, async (client) => {
+            const [message] = await client
+              .select()
+              .from(messageModel)
+              .where(
+                and(
+                  eq(messageModel.id, id),
+                  eq(messageModel.conversationId, conversationId),
+                  eq(messageModel.workspaceId, workspaceId),
+                  lowerLimit
+                    ? gte(messageModel.createdAt, lowerLimit)
+                    : undefined,
+                ),
+              )
+              .limit(1)
+            if (!message) {
+              return null
+            }
+            const attachments = await this.queryAttachmentsForMessages(client, [
+              message,
+            ])
+            return { ...message, attachments } as MessageWithAttachments
+          }),
+        ),
+      )
+      return results.find((message) => message !== null) ?? null
+    } catch (error) {
+      throw this.toStorageError(action, error)
+    }
   }
 
   async findRichResponseByButton({
@@ -1617,87 +2456,6 @@ export class ShardedMessageRepository implements IMessageRepository {
     )
   }
 
-  private async findByIdInConversation(
-    id: string,
-    conversationId: string,
-    sinceTime: Date,
-    requireCompleteResults: boolean | undefined,
-    workspaceId: string,
-  ): Promise<MessageWithAttachments | null> {
-    let shards: MessageShardTimeRangeInfo[]
-    try {
-      shards = await this.getConversationReadShards(sinceTime, workspaceId)
-    } catch (error) {
-      if (requireCompleteResults) {
-        throw this.toStorageError(
-          "select shards for message by id in conversation",
-          error,
-        )
-      }
-      logger.warn(
-        { err: error },
-        "Shard selection failed in findByIdInConversation",
-      )
-      return null
-    }
-    if (shards.length === 0) {
-      if (requireCompleteResults) {
-        throw new MessageShardUnavailableError(
-          "No message shards are available for message lookup",
-        )
-      }
-      return null
-    }
-
-    for (const shardInfo of shards) {
-      try {
-        const found = await this.shardManager.withShardClientForRead(
-          shardInfo.shard,
-          async (shardClient) => {
-            const [message] = await shardClient
-              .select()
-              .from(messageModel)
-              .where(
-                and(
-                  eq(messageModel.id, id),
-                  eq(messageModel.conversationId, conversationId),
-                  eq(messageModel.workspaceId, workspaceId),
-                  gte(messageModel.createdAt, sinceTime),
-                ),
-              )
-              .limit(1)
-
-            if (!message) {
-              return null
-            }
-
-            const attachmentsByMessageId = await this.fetchAndGroupAttachments(
-              shardClient,
-              [message],
-            )
-            return {
-              ...message,
-              attachments: attachmentsByMessageId[message.id] ?? [],
-            } as MessageWithAttachments
-          },
-        )
-        if (found) {
-          return found
-        }
-      } catch (error) {
-        if (requireCompleteResults) {
-          throw this.toStorageError("find message by id in conversation", error)
-        }
-        logger.warn(
-          { err: error, shardId: shardInfo.shard.id },
-          "Shard query failed in findByIdInConversation",
-        )
-      }
-    }
-
-    return null
-  }
-
   async findBySourceId(
     sourceId: string,
     conversationId: string,
@@ -1760,7 +2518,8 @@ export class ShardedMessageRepository implements IMessageRepository {
     sourceIds,
     workspaceId,
     sinceTime,
-  }: FindManyBySourceIdsParams): Promise<MessageSourceRow[]> {
+    consistentRead = false,
+  }: FindManyBySourceIdsParams): Promise<StoredMessageSourceRow[]> {
     if (contactInboxIds.length === 0 || sourceIds.length === 0) {
       return []
     }
@@ -1775,10 +2534,68 @@ export class ShardedMessageRepository implements IMessageRepository {
       return []
     }
 
+    const query = async (
+      shardClient: MessageShardDatabaseClient,
+    ): Promise<StoredMessageSourceRow[]> =>
+      (await shardClient
+        .select({
+          id: messageModel.id,
+          conversationId: messageModel.conversationId,
+          contactInboxId: messageModel.contactInboxId,
+          sourceId: messageModel.sourceId,
+          createdAt: messageModel.createdAt,
+          createdAtText: createdAtExactSql,
+        })
+        .from(messageModel)
+        .where(
+          and(
+            eq(messageModel.workspaceId, workspaceId),
+            inArray(messageModel.contactInboxId, contactInboxIds),
+            inArray(messageModel.sourceId, sourceIds),
+            gte(messageModel.createdAt, sinceTime),
+          ),
+        )) as StoredMessageSourceRow[]
+
     const shardResults = await Promise.all(
-      shards.map(async (shardInfo): Promise<MessageSourceRow[]> => {
+      shards.map(async (shardInfo): Promise<StoredMessageSourceRow[]> => {
+        if (consistentRead) {
+          // A replica may lag behind a just-stored row: read the primary, and
+          // let a shard that cannot be read fail the call.
+          return query(await this.shardManager.getShardClient(shardInfo.shard))
+        }
         try {
           return await this.shardManager.withShardClientForRead(
+            shardInfo.shard,
+            query,
+          )
+        } catch (error) {
+          logger.warn(
+            { err: error, shardId: shardInfo.shard.id },
+            "Shard query failed in findManyBySourceIds",
+          )
+          return []
+        }
+      }),
+    )
+
+    return shardResults.flat()
+  }
+
+  async findThreadAnchorsBySourceIds({
+    contactInboxId,
+    sourceIds,
+    workspaceId,
+    sinceTime,
+  }: FindThreadAnchorsBySourceIdsParams): Promise<MessageSourceRow[]> {
+    if (sourceIds.length === 0) {
+      return []
+    }
+
+    const shards = await this.getConversationReadShards(sinceTime, workspaceId)
+    const shardResults = await Promise.all(
+      shards.map(
+        async (shardInfo): Promise<MessageSourceRow[]> =>
+          await this.shardManager.withShardClientForPrimary(
             shardInfo.shard,
             async (shardClient) =>
               (await shardClient
@@ -1793,23 +2610,65 @@ export class ShardedMessageRepository implements IMessageRepository {
                 .where(
                   and(
                     eq(messageModel.workspaceId, workspaceId),
-                    inArray(messageModel.contactInboxId, contactInboxIds),
+                    eq(messageModel.contactInboxId, contactInboxId),
                     inArray(messageModel.sourceId, sourceIds),
                     gte(messageModel.createdAt, sinceTime),
                   ),
                 )) as MessageSourceRow[],
-          )
-        } catch (error) {
-          logger.warn(
-            { err: error, shardId: shardInfo.shard.id },
-            "Shard query failed in findManyBySourceIds",
-          )
-          return []
-        }
-      }),
+          ),
+      ),
     )
-
     return shardResults.flat()
+  }
+
+  async findEmailParent({
+    contactInboxId,
+    conversationId,
+    messageId,
+    sinceTime,
+    workspaceId,
+  }: FindEmailParentParams): Promise<EmailParentRow | null> {
+    const shards = await this.getConversationReadShards(sinceTime, workspaceId)
+    const shardResults = await Promise.all(
+      shards.map(
+        async (shardInfo): Promise<EmailParentRow | null> =>
+          await this.shardManager.withShardClientForPrimary(
+            shardInfo.shard,
+            async (shardClient) => {
+              const [row] = await shardClient
+                .select({
+                  id: messageModel.id,
+                  contactInboxId: messageModel.contactInboxId,
+                  sourceId: messageModel.sourceId,
+                  contentAttributes: messageModel.contentAttributes,
+                  createdAt: messageModel.createdAt,
+                })
+                .from(messageModel)
+                .where(
+                  and(
+                    eq(messageModel.workspaceId, workspaceId),
+                    eq(messageModel.conversationId, conversationId),
+                    eq(messageModel.contactInboxId, contactInboxId),
+                    isNotNull(messageModel.sourceId),
+                    inArray(messageModel.messageType, ["incoming", "outgoing"]),
+                    sql`${messageModel.contentAttributes} ? 'email'`,
+                    gte(messageModel.createdAt, sinceTime),
+                    messageId ? eq(messageModel.id, messageId) : undefined,
+                  ),
+                )
+                .orderBy(desc(messageModel.createdAt))
+                .limit(1)
+              return (row as EmailParentRow | undefined) ?? null
+            },
+          ),
+      ),
+    )
+    return (
+      shardResults
+        .flatMap((row) => (row ? [row] : []))
+        .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime())[0] ??
+      null
+    )
   }
 
   async bulkPatchContentAttributes({
@@ -1864,67 +2723,58 @@ export class ShardedMessageRepository implements IMessageRepository {
     )
   }
 
+  private async queryAttachmentOnShard(
+    shardClient: MessageShardDatabaseClient,
+    id: string,
+    workspaceId: string,
+    createdAtFloor?: Date,
+  ): Promise<AttachmentLookupRow | null> {
+    const [row] = await shardClient
+      .select({
+        id: attachmentModel.id,
+        messageId: attachmentModel.messageId,
+        messageCreatedAt: attachmentModel.messageCreatedAt,
+        sourceId: attachmentModel.sourceId,
+        originPath: attachmentModel.originPath,
+        mimeType: attachmentModel.mimeType,
+        size: attachmentModel.size,
+        createdAt: attachmentModel.createdAt,
+        keepOriginal: attachmentModel.keepOriginal,
+      })
+      .from(attachmentModel)
+      .where(
+        and(
+          eq(attachmentModel.id, id),
+          eq(attachmentModel.workspaceId, workspaceId),
+          createdAtFloor
+            ? gte(attachmentModel.createdAt, createdAtFloor)
+            : undefined,
+        ),
+      )
+      .limit(1)
+
+    return (row as AttachmentLookupRow | undefined) ?? null
+  }
+
   async findAttachmentById({
     id,
     workspaceId,
+    messageCreatedAt,
   }: FindAttachmentByIdParams): Promise<AttachmentLookupRow | null> {
-    const selectAttachment = async (
-      shardClient: MessageShardDatabaseClient,
-    ) => {
-      const [row] = await shardClient
-        .select({
-          id: attachmentModel.id,
-          originPath: attachmentModel.originPath,
-          mimeType: attachmentModel.mimeType,
-          createdAt: attachmentModel.createdAt,
-        })
-        .from(attachmentModel)
-        .where(
-          and(
-            eq(attachmentModel.id, id),
-            eq(attachmentModel.workspaceId, workspaceId),
-          ),
-        )
-        .limit(1)
+    // An attachment is never older than its message (see `attachmentCreatedAt`),
+    // so a known parent time bounds the chunks the lookup touches.
+    const createdAtFloor = messageCreatedAt
+      ? new Date(messageCreatedAt.getTime() - ATTACHMENT_CREATED_AT_MARGIN_MS)
+      : undefined
 
-      return (row as AttachmentLookupRow | undefined) ?? null
-    }
-
-    const writeShardResult = await withShardRetry(async () => {
-      const shardClient = await this.shardManager.getShardForWrite(workspaceId)
-      return selectAttachment(shardClient)
-    })
-    if (writeShardResult) {
-      return writeShardResult
-    }
-
-    const fallbackSinceTime = new Date(
-      Date.now() - ATTACHMENT_FALLBACK_LOOKBACK_MS,
-    )
-    fallbackSinceTime.setMinutes(0, 0, 0)
-    const shards = await this.getConversationReadShards(
-      fallbackSinceTime,
+    // The attachment sits beside its message, which can be on any shard.
+    const found = await this.onReadableShards(
+      "find an attachment",
       workspaceId,
+      (client) =>
+        this.queryAttachmentOnShard(client, id, workspaceId, createdAtFloor),
     )
-
-    for (const shardInfo of shards) {
-      try {
-        const found = await this.shardManager.withShardClientForRead(
-          shardInfo.shard,
-          selectAttachment,
-        )
-        if (found) {
-          return found
-        }
-      } catch (error) {
-        logger.warn(
-          { err: error, shardId: shardInfo.shard.id },
-          "Shard query failed in findAttachmentById",
-        )
-      }
-    }
-
-    return null
+    return found.find((row) => row !== null) ?? null
   }
 
   async updateAttachment({
@@ -1932,34 +2782,29 @@ export class ShardedMessageRepository implements IMessageRepository {
     workspaceId,
     createdAt,
     fields,
-  }: UpdateAttachmentParams): Promise<void> {
-    const shards = await this.getConversationReadShards(createdAt, workspaceId)
-    if (shards.length === 0) {
-      return
-    }
-
-    await Promise.all(
-      shards.map((shardInfo) =>
-        withShardRetry(async () => {
-          const shardClient = await this.shardManager.getShardClient(
-            shardInfo.shard,
+  }: UpdateAttachmentParams): Promise<number> {
+    const updatedPerShard = await this.onReadableShards(
+      "update an attachment",
+      workspaceId,
+      async (client) => {
+        const updated = await client
+          .update(attachmentModel)
+          .set({
+            ...fields,
+            updatedAt: new Date(),
+          })
+          .where(
+            and(
+              eq(attachmentModel.id, id),
+              eq(attachmentModel.workspaceId, workspaceId),
+              matchesCreatedAt(attachmentModel.createdAt, createdAt),
+            ),
           )
-          await shardClient
-            .update(attachmentModel)
-            .set({
-              ...fields,
-              updatedAt: new Date(),
-            })
-            .where(
-              and(
-                eq(attachmentModel.id, id),
-                eq(attachmentModel.workspaceId, workspaceId),
-                eq(attachmentModel.createdAt, createdAt),
-              ),
-            )
-        }),
-      ),
+          .returning({ id: attachmentModel.id })
+        return updated.length
+      },
     )
+    return updatedPerShard.reduce((total, count) => total + count, 0)
   }
 
   async findLastByConversation(
@@ -2080,6 +2925,76 @@ export class ShardedMessageRepository implements IMessageRepository {
     return shardResults.flat().sort(compareMessageDesc).slice(0, limit)
   }
 
+  async findLastByConversations(
+    lookups: LastMessageLookup[],
+    options: FindLastByConversationsOptions,
+  ): Promise<Map<string, MessageWithAttachments | null>> {
+    // One lookup per conversation, the widest window if it is listed twice.
+    const byConversation = new Map<string, LastMessageLookup>()
+    for (const lookup of lookups) {
+      const kept = byConversation.get(lookup.conversationId)
+      if (!kept || lookup.sinceTime < kept.sinceTime) {
+        byConversation.set(lookup.conversationId, lookup)
+      }
+    }
+    const result = new Map<string, MessageWithAttachments | null>(
+      [...byConversation.keys()].map((id) => [id, null]),
+    )
+    if (byConversation.size === 0) {
+      return result
+    }
+
+    // Best effort, like the list that calls it: a database that cannot be
+    // planned or read only loses its own conversations (logged).
+    let plan: Awaited<ReturnType<typeof this.planLastMessageReads>>
+    try {
+      plan = await this.planLastMessageReads(
+        [...byConversation.values()],
+        options.workspaceId,
+      )
+    } catch (error) {
+      logger.warn(
+        { err: error },
+        "Shard selection failed in findLastByConversations",
+      )
+      return result
+    }
+
+    const shardResults = await Promise.all(
+      plan.map(async ({ shard, lookups: shardLookups }) => {
+        try {
+          return await this.shardManager.withShardClientForRead(
+            shard.shard,
+            (shardClient) =>
+              readLastMessagesFromShard(shardClient, {
+                attachCounts: async (messages) =>
+                  this.mapMessagesToWithAttachmentCounts(
+                    messages,
+                    await this.fetchAttachmentCounts(shardClient, messages),
+                  ),
+                lookups: shardLookups,
+                workspaceId: options.workspaceId,
+              }),
+          )
+        } catch (error) {
+          logger.warn(
+            { err: error, shardId: shard.shard.id },
+            "Shard query failed in findLastByConversations",
+          )
+          return []
+        }
+      }),
+    )
+
+    for (const message of shardResults.flat()) {
+      const current = result.get(message.conversationId)
+      if (!current || compareMessageDesc(message, current) < 0) {
+        result.set(message.conversationId, message)
+      }
+    }
+    return result
+  }
+
   async findManyByConversation(
     conversationId: string,
     options: FindManyByConversationOptions,
@@ -2173,12 +3088,153 @@ export class ShardedMessageRepository implements IMessageRepository {
     return shardResults.flat().sort(compareMessageDesc).slice(0, options.limit)
   }
 
+  async findOutgoingBefore(
+    params: FindOutgoingBeforeParams,
+  ): Promise<OutgoingBotMessage[]> {
+    const { before, conversationId, limit, since, workspaceId } = params
+
+    let shards: MessageShardTimeRangeInfo[]
+    try {
+      const timeRangeShards = await this.getShardsForRange(
+        since,
+        new Date(before.createdAt),
+      )
+      const writeShard = await this.shardManager.getWriteShardInfo(workspaceId)
+      shards = this.mergeWriteShard(timeRangeShards, writeShard)
+    } catch (error) {
+      throw this.toStorageError("select shards for outgoing history", error)
+    }
+    if (shards.length === 0) {
+      throw new MessageShardUnavailableError(
+        "No message shards are available for outgoing history read",
+      )
+    }
+
+    const beforeAt = sql`${before.createdAt}::timestamptz`
+    const olderThanBefore = or(
+      sql`${messageModel.createdAt} < ${beforeAt}`,
+      and(
+        sql`${messageModel.createdAt} = ${beforeAt}`,
+        lt(messageModel.id, before.id),
+      ),
+    )
+
+    const shardResults = await Promise.all(
+      shards.map(async (shardInfo): Promise<OutgoingBotMessage[]> => {
+        try {
+          // Always the primary: a lagging replica could miss a newer bot
+          // message and make an older broadcast message look like the latest
+          // bot content, a permanent false attribution. One bounded page per
+          // job run, so the extra primary load is small.
+          const shardClient = await this.shardManager.getShardClient(
+            shardInfo.shard,
+          )
+          return await shardClient
+            .select({
+              contentAttributes: messageModel.contentAttributes,
+              createdAtExact: createdAtExactSql,
+              id: messageModel.id,
+            })
+            .from(messageModel)
+            .where(
+              and(
+                eq(messageModel.conversationId, conversationId),
+                eq(messageModel.workspaceId, workspaceId),
+                gte(messageModel.createdAt, since),
+                olderThanBefore,
+                eq(messageModel.messageType, "outgoing"),
+                inArray(messageModel.senderType, ["bot", "system"]),
+                eq(messageModel.type, "message"),
+                isNull(messageModel.sendError),
+              ),
+            )
+            .orderBy(desc(messageModel.createdAt), desc(messageModel.id))
+            .limit(limit)
+        } catch (error) {
+          throw this.toStorageError("find outgoing messages before", error)
+        }
+      }),
+    )
+
+    return shardResults.flat().sort(compareOutgoingDesc).slice(0, limit)
+  }
+
+  /**
+   * Windows newest first from `before`, stopping at the first window with a row
+   * (an EXISTS): the common answer (a recent earlier message) reads one window,
+   * and a floor bounds the "no earlier message" answer. Always the primaries: a
+   * lagging replica could miss the earlier message and make a later reply look
+   * like the first one.
+   */
+  async hasIncomingBefore(params: HasIncomingBeforeParams): Promise<boolean> {
+    const { before, contactInboxId, conversationId, workspaceId } = params
+    // A contact has ONE direct-message conversation (unique index on
+    // `contactId` where `sourceId` is null) and this counts direct messages
+    // only, so the conversation filter cannot hide an earlier one.
+    const scans = this.readableOrThrow(
+      "hasIncomingBefore",
+      await this.planScans("hasIncomingBefore", workspaceId, [conversationId]),
+    )
+    const hits = await Promise.all(
+      scans.map(async (scan): Promise<boolean> => {
+        try {
+          for (const window of planWindows({
+            anchor: new Date(before.createdAt),
+            lowerLimit: scan.lowerLimit,
+          })) {
+            const [row] = await buildEarlierIncomingWindowQuery(
+              scan.client,
+              window,
+              { before, contactInboxId, conversationId, workspaceId },
+            )
+            if (row) {
+              return true
+            }
+          }
+          return false
+        } catch (error) {
+          throw this.toStorageError("find an earlier incoming message", error)
+        }
+      }),
+    )
+    return hits.some(Boolean)
+  }
+
+  async listEligibleDirectMessages(
+    params: ListEligibleDirectMessagesParams,
+  ): Promise<EligibleDirectMessage[]> {
+    // The caller's own lower bound is the plan: every readable database is read
+    // from it, with no floor lookup.
+    const scans = this.readableOrThrow(
+      "listEligibleDirectMessages",
+      await this.planScans(
+        "listEligibleDirectMessages",
+        params.workspaceId,
+        [],
+        exactBoundFloor(params.createdAfter),
+      ),
+    )
+    const pages = await Promise.all(
+      scans.map(async (scan) => {
+        try {
+          return await queryEligibleDirectMessages(scan.client, params)
+        } catch (error) {
+          throw this.toStorageError("list eligible direct messages", error)
+        }
+      }),
+    )
+    return pages
+      .flat()
+      .sort(compareEligibleDirectMessages)
+      .slice(0, params.limit)
+  }
+
   async findManyByIds(
     ids: string[],
     contactInboxId: string,
     sinceTime?: Date,
     workspaceId?: string,
-  ): Promise<Pick<MessageModel, "id" | "text">[]> {
+  ): Promise<MessageTextWithFileTypes[]> {
     if (ids.length === 0) {
       return []
     }
@@ -2200,34 +3256,38 @@ export class ShardedMessageRepository implements IMessageRepository {
 
     // Query all shards in parallel and deduplicate
     const shardResults = await Promise.all(
-      shards.map(
-        async (shardInfo): Promise<Pick<MessageModel, "id" | "text">[]> => {
-          try {
-            return await this.shardManager.withShardClientForRead(
-              shardInfo.shard,
-              async (shardClient) => {
-                const messages = await shardClient
-                  .select({ id: messageModel.id, text: messageModel.text })
-                  .from(messageModel)
-                  .where(
-                    and(
-                      eq(messageModel.contactInboxId, contactInboxId),
-                      inArray(messageModel.id, ids),
-                      gte(messageModel.createdAt, sinceTime),
-                    ),
-                  )
-                return messages as Pick<MessageModel, "id" | "text">[]
-              },
-            )
-          } catch (error) {
-            logger.warn(
-              { err: error, shardId: shardInfo.shard.id },
-              "Shard query failed in findManyByIds",
-            )
-            return []
-          }
-        },
-      ),
+      shards.map(async (shardInfo): Promise<MessageTextWithFileTypes[]> => {
+        try {
+          return await this.shardManager.withShardClientForRead(
+            shardInfo.shard,
+            async (shardClient) => {
+              const messages = await shardClient
+                .select({
+                  id: messageModel.id,
+                  text: messageModel.text,
+                  createdAt: messageModel.createdAt,
+                  workspaceId: messageModel.workspaceId,
+                  conversationId: messageModel.conversationId,
+                })
+                .from(messageModel)
+                .where(
+                  and(
+                    eq(messageModel.contactInboxId, contactInboxId),
+                    inArray(messageModel.id, ids),
+                    gte(messageModel.createdAt, sinceTime),
+                  ),
+                )
+              return await this.withAttachmentFileTypes(shardClient, messages)
+            },
+          )
+        } catch (error) {
+          logger.warn(
+            { err: error, shardId: shardInfo.shard.id },
+            "Shard query failed in findManyByIds",
+          )
+          return []
+        }
+      }),
     )
 
     const seen = new Set<string>()
@@ -2240,181 +3300,502 @@ export class ShardedMessageRepository implements IMessageRepository {
     })
   }
 
-  async listByConversation(
-    query: ListMessagesQuery,
-  ): Promise<PaginatedMessages> {
-    const { pagination, sinceTime } = query
-    const { limit, cursor } = pagination
+  async findManyByRefs(
+    params: FindManyByRefsParams,
+  ): Promise<MessageTextWithFileTypes[]> {
+    if (params.refs.length === 0) {
+      return []
+    }
 
-    const endTime = cursor?.createdAt ?? new Date()
-    const startTime = sinceTime ?? new Date(0)
-    const timeRangeShards = await this.getShardsForRange(startTime, endTime)
-    // Always include the workspace's write shard: historical-import rows are
-    // back-dated into it and would otherwise fall outside the time window when
-    // the conversation's newest message predates the shard's activation.
-    const writeShard = await this.shardManager.getWriteShardInfo(
-      query.workspaceId,
+    // A queued ref's `createdAt` is only a time bound, so the row is looked up on
+    // every readable database (an imported row can sit on an older one). A
+    // database that cannot be read throws (see findManyForTranslation): a message
+    // that could not be read must not look missing, so the job retries.
+    const shardResults = await this.onReadableShards(
+      "find messages by refs",
+      params.workspaceId,
+      async (client): Promise<MessageTextWithFileTypes[]> =>
+        await this.withAttachmentFileTypes(
+          client,
+          await buildMessagesByRefsQuery(client, params),
+        ),
     )
-    const allShards = this.mergeWriteShard(timeRangeShards, writeShard)
 
-    if (allShards.length === 0) {
+    const seen = new Set<string>()
+    return shardResults.flat().filter((message) => {
+      if (seen.has(message.id)) {
+        return false
+      }
+      seen.add(message.id)
+      return true
+    })
+  }
+
+  async findManyForTranslation(
+    workspaceId: string,
+    refs: MessageRef[],
+  ): Promise<MessageForTranslation[]> {
+    if (refs.length === 0) {
+      return []
+    }
+
+    const oldest = new Date(
+      Math.min(...refs.map((ref) => ref.createdAt.getTime())),
+    )
+    const shards = await this.getConversationReadShards(oldest, workspaceId)
+    if (shards.length === 0) {
+      return []
+    }
+
+    const refMatch = or(
+      ...refs.map((ref) =>
+        and(
+          eq(messageModel.id, ref.id),
+          matchesCreatedAt(messageModel.createdAt, ref.createdAt),
+        ),
+      ),
+    )
+
+    // A failing shard throws instead of being skipped: a missing message reads
+    // as edited or deleted to the caller, which would drop a finished
+    // translation or skip the message for good. Throwing lets the job retry.
+    const shardResults = await Promise.all(
+      shards.map(
+        (shardInfo): Promise<MessageForTranslation[]> =>
+          this.shardManager.withShardClientForRead(
+            shardInfo.shard,
+            async (shardClient) =>
+              await shardClient
+                .select({
+                  id: messageModel.id,
+                  createdAt: messageModel.createdAt,
+                  conversationId: messageModel.conversationId,
+                  contactInboxId: messageModel.contactInboxId,
+                  direction: messageModel.messageType,
+                  type: messageModel.type,
+                  contentType: messageModel.contentType,
+                  text: messageModel.text,
+                  deletedAt: messageModel.deletedAt,
+                })
+                .from(messageModel)
+                .where(
+                  and(eq(messageModel.workspaceId, workspaceId), refMatch),
+                ),
+          ),
+      ),
+    )
+
+    const seen = new Set<string>()
+    return shardResults.flat().filter((message) => {
+      if (seen.has(message.id)) {
+        return false
+      }
+      seen.add(message.id)
+      return true
+    })
+  }
+
+  async findInboundTextBefore(params: {
+    workspaceId: string
+    conversationId: string
+    before: Date
+    sinceTime: Date
+    limit: number
+  }): Promise<TranslationContextMessage[]> {
+    const { workspaceId, conversationId, before, sinceTime, limit } = params
+    if (limit <= 0) {
+      return []
+    }
+    const shards = await this.getConversationReadShards(sinceTime, workspaceId)
+    if (shards.length === 0) {
+      return []
+    }
+
+    const shardResults = await Promise.all(
+      shards.map(async (shardInfo): Promise<TranslationContextMessage[]> => {
+        try {
+          return await this.shardManager.withShardClientForRead(
+            shardInfo.shard,
+            async (shardClient) => {
+              const rows = await shardClient
+                .select({
+                  id: messageModel.id,
+                  createdAt: messageModel.createdAt,
+                  text: messageModel.text,
+                })
+                .from(messageModel)
+                .where(
+                  and(
+                    eq(messageModel.conversationId, conversationId),
+                    eq(messageModel.workspaceId, workspaceId),
+                    eq(messageModel.messageType, "incoming"),
+                    eq(messageModel.type, "message"),
+                    eq(messageModel.contentType, "text"),
+                    isNotNull(messageModel.text),
+                    isNull(messageModel.deletedAt),
+                    gte(messageModel.createdAt, sinceTime),
+                    lt(messageModel.createdAt, before),
+                  ),
+                )
+                .orderBy(desc(messageModel.createdAt), desc(messageModel.id))
+                .limit(limit)
+              return rows.flatMap((row) =>
+                row.text === null
+                  ? []
+                  : [{ id: row.id, createdAt: row.createdAt, text: row.text }],
+              )
+            },
+          )
+        } catch (error) {
+          logger.warn(
+            { err: error, shardId: shardInfo.shard.id },
+            "Shard query failed in findInboundTextBefore",
+          )
+          return []
+        }
+      }),
+    )
+
+    return shardResults.flat().sort(compareMessageDesc).slice(0, limit)
+  }
+
+  /**
+   * Every database a listing of this workspace may read: the registered ones
+   * (cached for a short while) plus the workspace's CURRENT write shard, which
+   * the cache may not know yet when a shard was activated moments ago, so it
+   * is added when the cached list lacks it. One entry per physical database. A
+   * database that cannot be reached is reported as `unavailable`, not thrown.
+   */
+  private async discoverWorkspaceShards(workspaceId: string): Promise<{
+    readable: ReadableShard[]
+    unavailable: UnavailableShard[]
+  }> {
+    const [cached, writeShard] = await Promise.all([
+      this.shardManager.discoverReadableShards(),
+      withShardRetry(() => this.shardManager.getWriteShardInfo(workspaceId)),
+    ])
+    if (!writeShard) {
+      return cached
+    }
+    let writeClient: MessageShardDatabaseClient
+    try {
+      writeClient = await withShardRetry(() =>
+        this.shardManager.getShardClient(writeShard.shard),
+      )
+    } catch (error) {
+      return {
+        readable: cached.readable,
+        unavailable: [
+          ...cached.unavailable,
+          { error, shard: writeShard.shard },
+        ],
+      }
+    }
+    if (cached.readable.some((entry) => entry.client === writeClient)) {
+      return cached
+    }
+    return {
+      readable: [
+        ...cached.readable,
+        { client: writeClient, shard: writeShard.shard },
+      ],
+      unavailable: cached.unavailable,
+    }
+  }
+
+  /**
+   * The plan of a read: the databases to read, each with where to start, and
+   * those that could not be reached or planned. `conversationIds` feed the
+   * floors: a verified database without a floor row of any of them is skipped,
+   * the rest are read from the oldest floor. `[]` means "unknown": every
+   * database is read from the beginning of time (contact inbox listings), with
+   * no floor. `notBefore` is a lower bound that is part of the question, never a
+   * guess of where history starts: when given, every readable database is read
+   * from it and the floors are not consulted. Callers that cannot treat "could not read" as
+   * "no rows" pass the plan through `readableOrThrow`.
+   */
+  private async planScans(
+    action: string,
+    workspaceId: string,
+    conversationIds: string[],
+    notBefore?: Date,
+  ): Promise<TimelinePlan> {
+    try {
+      const discovered = await this.discoverWorkspaceShards(workspaceId)
+      // A caller's own bound is enough: read every readable database from it and
+      // skip the floor-state query (the hot per-message trigger lookups).
+      if (notBefore) {
+        return {
+          readable: discovered.readable.map((entry) => ({
+            ...entry,
+            conversationIds: [],
+            lowerLimit: notBefore,
+          })),
+          unavailable: discovered.unavailable,
+        }
+      }
+      const plan = await planConversationFloors({
+        conversationIds,
+        readable: discovered.readable,
+        workspaceId,
+      })
+      return {
+        readable: plan.readable,
+        unavailable: [...discovered.unavailable, ...plan.unavailable],
+      }
+    } catch (error) {
+      throw this.toStorageError(action, error)
+    }
+  }
+
+  /**
+   * The readable databases of a discovery or a plan, or a storage error for the
+   * first one that could not be reached: for callers where "could not read"
+   * must never look like "no rows".
+   */
+  private readableOrThrow<Entry>(
+    action: string,
+    discovered: { readable: Entry[]; unavailable: UnavailableShard[] },
+  ): Entry[] {
+    const [unavailable] = discovered.unavailable
+    if (unavailable) {
+      throw this.toStorageError(action, unavailable.error)
+    }
+    return discovered.readable
+  }
+
+  /**
+   * One page of a timeline over a plan: each window of each database is read by
+   * `buildWindowQuery`, and a database that cannot be read is surfaced as a
+   * storage error.
+   */
+  private async readPage<Row extends TimelineRow>(
+    action: string,
+    {
+      cursor,
+      failurePolicy,
+      limit,
+    }: Pick<ReadTimelineParams<Row>, "cursor" | "failurePolicy" | "limit">,
+    plan: TimelinePlan,
+    buildWindowQuery: (
+      client: MessageShardDatabaseClient,
+      request: WindowRequest,
+    ) => PromiseLike<Row[]>,
+  ): Promise<TimelinePage<Row>> {
+    try {
+      return await readTimeline({
+        cursor,
+        failurePolicy,
+        limit,
+        now: new Date(),
+        plan,
+        queryShardWindow: (request) =>
+          this.shardManager.withShardClientForRead(
+            request.scan.shard,
+            async (client) => await buildWindowQuery(client, request),
+          ),
+      })
+    } catch (error) {
+      throw this.toStorageError(action, error)
+    }
+  }
+
+  /**
+   * The attachments of the final page, loaded once per database for the rows
+   * that came from it, then attached to their message.
+   */
+  private async withPageAttachments(
+    entries: TimelineEntry<ListedMessageRow>[],
+  ): Promise<MessageWithAttachments[]> {
+    const rowsByShard = new Map<
+      string,
+      { rows: ListedMessageRow[]; shard: ShardConfig }
+    >()
+    for (const { row, shard } of entries) {
+      const group = rowsByShard.get(shard.id) ?? { rows: [], shard }
+      group.rows.push(row)
+      rowsByShard.set(shard.id, group)
+    }
+    const loaded = await Promise.all(
+      [...rowsByShard].map(async ([shardId, { rows, shard }]) => {
+        const attachments = await withShardRetry(() =>
+          this.shardManager.withShardClientForRead(shard, (client) =>
+            this.fetchAndGroupAttachments(client, rows),
+          ),
+        )
+        return [shardId, attachments] as const
+      }),
+    )
+    const attachmentsByShard = new Map(loaded)
+    return entries.map(({ row, shard }) => {
+      // `createdAtText` only feeds the cursor; it is not part of a message.
+      const { createdAtText: _createdAtText, ...message } = row
+      return {
+        ...message,
+        attachments:
+          attachmentsByShard.get(shard.id)?.[messageRefKey(row)] ?? [],
+      }
+    })
+  }
+
+  /** One inbox page of messages over a plan: fail closed, attachments of the final page only. */
+  private async listMessagesPage(
+    action: string,
+    pagination: Pagination,
+    plan: TimelinePlan,
+    buildWindowQuery: (
+      client: MessageShardDatabaseClient,
+      request: WindowRequest,
+    ) => PromiseLike<ListedMessageRow[]>,
+  ): Promise<PaginatedMessages> {
+    const page = await this.readPage(
+      action,
+      {
+        cursor: pagination.cursor,
+        failurePolicy: "failClosed",
+        limit: pagination.limit,
+      },
+      plan,
+      buildWindowQuery,
+    )
+    try {
+      return {
+        data: await this.withPageAttachments(page.entries),
+        nextCursor: page.nextCursor,
+      }
+    } catch (error) {
+      throw this.toStorageError(`${action} attachments`, error)
+    }
+  }
+
+  async listByConversation(
+    query: ListConversationMessagesQuery,
+  ): Promise<PaginatedMessages> {
+    const plan = await this.planScans("listByConversation", query.workspaceId, [
+      query.conversationId,
+    ])
+    return await this.listMessagesPage(
+      "listByConversation",
+      query.pagination,
+      plan,
+      (client, request) => buildConversationWindowQuery(client, request, query),
+    )
+  }
+
+  async listByContactInbox(
+    query: ListContactInboxMessagesQuery,
+  ): Promise<PaginatedMessages> {
+    const plan = await this.planScans(
+      "listByContactInbox",
+      query.workspaceId,
+      [],
+    )
+    return await this.listMessagesPage(
+      "listByContactInbox",
+      query.pagination,
+      plan,
+      (client, request) => buildContactInboxWindowQuery(client, request, query),
+    )
+  }
+
+  async listComments(query: ListCommentsQuery): Promise<PaginatedComments> {
+    const { contactInboxIds, conversationIds } = query.filter
+    if (conversationIds.length === 0 || contactInboxIds.length === 0) {
       return { data: [], nextCursor: null }
     }
-
-    const descShards = [...allShards].reverse()
-
-    let shards = descShards
-    if (cursor?.shardId) {
-      const idx = descShards.findIndex((s) => s.shard.id === cursor.shardId)
-      if (idx >= 0) {
-        shards = descShards.slice(idx)
-      }
+    const { cursor, limit } = query.pagination
+    const plan = await this.planScans(
+      "listComments",
+      query.workspaceId,
+      conversationIds,
+    )
+    const page = await this.readPage(
+      "listComments",
+      { cursor, failurePolicy: "partial", limit },
+      plan,
+      (client, request) => buildCommentWindowQuery(client, request, query),
+    )
+    return {
+      data: page.entries.map(({ row }) => row),
+      nextCursor: page.nextCursor,
+      ...(page.hasPartialResults && { hasPartialResults: true }),
     }
+  }
 
-    const data: MessageWithAttachments[] = []
-    let nextCursor: PaginationCursor | null = null
-    let cursorForQuery = cursor
-    let hasPartialResults = false
-    let lastProductiveShardId: string | undefined
+  async countComments(query: {
+    filter: CommentListFilter
+    limit: number
+    workspaceId: string
+  }): Promise<{ capped: boolean; count: number }> {
+    if (
+      query.filter.conversationIds.length === 0 ||
+      query.filter.contactInboxIds.length === 0
+    ) {
+      return { capped: false, count: 0 }
+    }
+    const scans = this.readableOrThrow(
+      "countComments",
+      await this.planScans(
+        "countComments",
+        query.workspaceId,
+        query.filter.conversationIds,
+      ),
+    )
 
-    for (const shard of shards) {
-      const remaining = limit - data.length
+    let count = 0
+    for (const scan of scans) {
+      const remaining = query.limit + 1 - count
       if (remaining <= 0) {
-        const last = data.at(-1)
-        if (last) {
-          nextCursor = {
-            createdAt: last.createdAt,
-            id: last.id,
-            shardId: lastProductiveShardId,
-          }
-        }
         break
       }
-
-      try {
-        const result = await this.queryShardForMessages(
-          shard,
-          query,
-          remaining,
-          cursorForQuery,
-        )
-
-        if (result.data.length > 0) {
-          lastProductiveShardId = shard.shard.id
-          const lastMsg = result.data.at(-1)
-          if (lastMsg) {
-            cursorForQuery = {
-              createdAt: lastMsg.createdAt,
-              id: lastMsg.id,
-            }
-          }
-        } else {
-          cursorForQuery = undefined
-        }
-
-        data.push(...result.data)
-
-        if (result.nextCursor) {
-          nextCursor = result.nextCursor
-          break
-        }
-      } catch (error) {
-        hasPartialResults = true
-        cursorForQuery = undefined
-        logger.warn(
-          { err: error, shardId: shard.shard.id },
-          "Shard query failed in listByConversation",
-        )
-      }
-    }
-
-    return {
-      data,
-      nextCursor,
-      ...(hasPartialResults && { hasPartialResults: true }),
-    }
-  }
-
-  private buildNextCursor(
-    lastMessage: typeof messageModel.$inferSelect,
-    shardId?: string,
-  ): PaginationCursor {
-    return {
-      createdAt: lastMessage.createdAt,
-      id: lastMessage.id,
-      shardId,
-    }
-  }
-
-  private queryShardForMessages(
-    shardInfo: MessageShardTimeRangeInfo,
-    query: ListMessagesQuery,
-    limit: number,
-    cursor?: PaginationCursor,
-  ): Promise<PaginatedMessages> {
-    const { workspaceId, conversationId, contactInboxId } = query
-    return this.shardManager.withShardClientForRead(
-      shardInfo.shard,
-      async (shardClient) => {
-        const whereConditions = [eq(messageModel.workspaceId, workspaceId)]
-
-        if (conversationId) {
-          whereConditions.push(eq(messageModel.conversationId, conversationId))
-        }
-
-        if (contactInboxId) {
-          whereConditions.push(eq(messageModel.contactInboxId, contactInboxId))
-        }
-
-        if (cursor) {
-          const cursorCondition = cursor.id
-            ? or(
-                lt(messageModel.createdAt, cursor.createdAt),
+      const rows = await withShardRetry(() =>
+        this.shardManager.withShardClientForRead(
+          scan.shard,
+          async (shardClient) =>
+            await shardClient
+              .select({ id: messageModel.id })
+              .from(messageModel)
+              .where(
                 and(
-                  eq(messageModel.createdAt, cursor.createdAt),
-                  lt(messageModel.id, cursor.id),
+                  ...commentFilterConditions(
+                    { ...query.filter, conversationIds: scan.conversationIds },
+                    query.workspaceId,
+                  ),
+                  ...windowBounds({ lower: scan.lowerLimit, upper: null }),
                 ),
               )
-            : lt(messageModel.createdAt, cursor.createdAt)
-          if (cursorCondition) {
-            whereConditions.push(cursorCondition)
-          }
-        }
+              .limit(remaining),
+        ),
+      ).catch((error: unknown) => {
+        throw this.toStorageError("countComments", error)
+      })
+      count += rows.length
+    }
+    return count > query.limit
+      ? { capped: true, count: query.limit }
+      : { capped: false, count }
+  }
 
-        const messages = await shardClient
-          .select()
-          .from(messageModel)
-          .where(and(...whereConditions))
-          .limit(limit + 1)
-          .orderBy(desc(messageModel.createdAt), desc(messageModel.id))
-
-        const hasMore = messages.length > limit
-        const resultMessages = hasMore ? messages.slice(0, limit) : messages
-
-        if (resultMessages.length === 0) {
-          return { data: [], nextCursor: null }
-        }
-
-        const attachmentsByMessageId = await this.fetchAndGroupAttachments(
-          shardClient,
-          resultMessages,
-        )
-
-        const messagesWithAttachments = this.mapMessagesToWithAttachments(
-          resultMessages as MessageModel[],
-          attachmentsByMessageId,
-        )
-
-        let nextCursor: PaginationCursor | null = null
-        if (hasMore) {
-          const lastMessage = resultMessages.at(-1)
-          if (lastMessage) {
-            nextCursor = this.buildNextCursor(lastMessage, shardInfo.shard.id)
-          }
-        }
-
-        return { data: messagesWithAttachments, nextCursor }
+  patchMessageAttributes(
+    messageId: string,
+    workspaceId: string,
+    patch: { hidden?: boolean; liked?: boolean },
+    createdAt: Date,
+  ): Promise<{ id: string } | null> {
+    const keys = Object.entries(patch).flatMap(([key, value]) =>
+      value === undefined ? [] : [sql`${key}::text, ${value}::boolean`],
+    )
+    if (keys.length === 0) {
+      return Promise.resolve(null)
+    }
+    return this.updateAcrossShards(
+      messageId,
+      workspaceId,
+      {
+        attributes: sql`COALESCE(${messageModel.attributes}, '{}'::jsonb) || jsonb_build_object(${sql.join(keys, sql`, `)})`,
       },
+      "patchMessageAttributes",
+      createdAt,
     )
   }
 }

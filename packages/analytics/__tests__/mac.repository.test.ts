@@ -9,6 +9,7 @@ import type {
 const sql = (strings: TemplateStringsArray, ...values: unknown[]) => ({
   strings,
   values,
+  as: (alias: string) => ({ alias, strings, values }),
 })
 
 const resultQueue: unknown[][] = []
@@ -21,6 +22,7 @@ function nextResult(): unknown[] {
 
 const CHAIN_METHODS = [
   "values",
+  "select",
   "onConflictDoUpdate",
   "onConflictDoNothing",
   "returning",
@@ -60,6 +62,9 @@ const gte = vi.fn((...args: unknown[]) => ({ op: "gte", args }))
 const gt = vi.fn((...args: unknown[]) => ({ op: "gt", args }))
 const inArray = vi.fn((...args: unknown[]) => ({ op: "inArray", args }))
 const lte = vi.fn((...args: unknown[]) => ({ op: "lte", args }))
+const isNull = vi.fn((column: unknown) => ({ op: "isNull", args: [column] }))
+const or = vi.fn((...args: unknown[]) => args)
+const sum = vi.fn((column: unknown) => ({ __sum: true, column }))
 
 vi.mock("@chatbotx.io/database/client", () => ({
   db: {
@@ -68,7 +73,6 @@ vi.mock("@chatbotx.io/database/client", () => ({
     update: dbUpdate,
     select: dbSelect,
   },
-  sql,
   and,
   count: () => ({ __count: true }),
   countDistinct,
@@ -77,15 +81,22 @@ vi.mock("@chatbotx.io/database/client", () => ({
   gt,
   gte,
   inArray,
+  isNull,
   lt: (...args: unknown[]) => args,
   lte,
+  or,
+  sql,
+  sum,
 }))
-
 vi.mock("@chatbotx.io/database/schema", () => ({
   workspaceMacModel: {
     id: "wm.id",
+    macCount: "wm.macCount",
+    ownerId: "wm.ownerId",
     periodEnd: "wm.periodEnd",
     periodStart: "wm.periodStart",
+    tenantId: "wm.tenantId",
+    workspaceId: "wm.workspaceId",
   },
   contactActiveMonthlyModel: {
     contactId: "cam.contactId",
@@ -104,9 +115,17 @@ vi.mock("@chatbotx.io/database/schema", () => ({
     id: "ci.id",
     inboxId: "ci.inboxId",
   },
-  workspaceModel: { id: "ws.id", ownerId: "ws.ownerId" },
+  inboxModel: {
+    id: "inbox.id",
+    channel: "inbox.channel",
+    workspaceId: "inbox.workspaceId",
+  },
+  workspaceModel: {
+    id: "ws.id",
+    ownerId: "ws.ownerId",
+    tenantId: "ws.tenantId",
+  },
 }))
-
 const { MacRepository } = await import(
   "../src/repositories/postgres/mac.repository"
 )
@@ -114,10 +133,10 @@ const { MacRepository } = await import(
 function makeClient(): DatabaseClient {
   return {
     insert: vi.fn(makeChain),
+    select: vi.fn(makeChain),
     update: vi.fn(makeChain),
   } as unknown as DatabaseClient
 }
-
 function incrementCounts(builder: ReturnType<typeof vi.fn>): unknown[] {
   return builder.mock.results.flatMap((result) => {
     const chain = result.value as QueryChain
@@ -163,7 +182,10 @@ beforeEach(() => {
   gte.mockClear()
   gt.mockClear()
   inArray.mockClear()
+  isNull.mockClear()
   lte.mockClear()
+  or.mockClear()
+  sum.mockClear()
 })
 
 describe("MacRepository — empty-input guards", () => {
@@ -192,6 +214,7 @@ describe("MacRepository — ensureWorkspaceMac", () => {
 
   test("a single entry maps the returned id", async () => {
     const client = makeClient()
+    queueResult([])
     queueResult([{ id: "wm-99", workspaceId: "ws-1", periodStart, periodEnd }])
 
     const map = await repo.ensureWorkspaceMac(
@@ -205,9 +228,26 @@ describe("MacRepository — ensureWorkspaceMac", () => {
     expect(map.size).toBe(1)
   })
 
+  test("stamps ownership from the workspace row", async () => {
+    const client = makeClient()
+    queueResult([])
+    queueResult([{ id: "wm-99", workspaceId: "ws-1", periodStart, periodEnd }])
+
+    await repo.ensureWorkspaceMac(
+      [{ workspaceId: "ws-1", periodStart, periodEnd }],
+      client,
+    )
+
+    const chain = (client.insert as ReturnType<typeof vi.fn>).mock.results[0]
+      ?.value as QueryChain
+    expect(chain.select).toHaveBeenCalledTimes(1)
+  })
+
   test("distinct entries issue one insert each and map every key", async () => {
     const client = makeClient()
+    queueResult([])
     queueResult([{ id: "wm-1", workspaceId: "ws-1", periodStart, periodEnd }])
+    queueResult([])
     queueResult([{ id: "wm-2", workspaceId: "ws-2", periodStart, periodEnd }])
 
     const map = await repo.ensureWorkspaceMac(
@@ -229,7 +269,9 @@ describe("MacRepository — ensureWorkspaceMac", () => {
 
   test("duplicate pairs both resolve to the same id", async () => {
     const client = makeClient()
+    queueResult([])
     queueResult([{ id: "wm-5", workspaceId: "ws-1", periodStart, periodEnd }])
+    queueResult([])
     queueResult([{ id: "wm-5", workspaceId: "ws-1", periodStart, periodEnd }])
 
     const map = await repo.ensureWorkspaceMac(
@@ -246,6 +288,7 @@ describe("MacRepository — ensureWorkspaceMac", () => {
 
   test("a returned row without an id is skipped", async () => {
     const client = makeClient()
+    queueResult([])
     queueResult([{ workspaceId: "ws-1", periodStart, periodEnd }])
 
     const map = await repo.ensureWorkspaceMac(
@@ -255,9 +298,114 @@ describe("MacRepository — ensureWorkspaceMac", () => {
 
     expect(map.size).toBe(0)
   })
+
+  test("takes entries in (workspaceId, periodStart) order", async () => {
+    const client = makeClient()
+    const earlier = new Date("2026-03-10T09:00:00.000Z")
+
+    await repo.ensureWorkspaceMac(
+      [
+        { workspaceId: "ws-2", periodStart: earlier, periodEnd },
+        { workspaceId: "ws-1", periodStart, periodEnd },
+        { workspaceId: "ws-1", periodStart: earlier, periodEnd },
+      ],
+      client,
+    )
+
+    const lookups = (column: string) =>
+      eq.mock.calls.filter(([name]) => name === column).map(([, v]) => v)
+    expect(lookups("wm.workspaceId")).toEqual(["ws-1", "ws-1", "ws-2"])
+    expect(lookups("wm.periodStart")).toEqual([earlier, periodStart, earlier])
+  })
+
+  test("inserts with the existing row's end, so the conflict target matches it", async () => {
+    const client = makeClient()
+    // A period ending on day 29-31: the two months disagree on the end.
+    const start = new Date("2026-02-28T00:00:00.000Z")
+    const existingEnd = new Date("2026-03-31T00:00:00.000Z")
+    queueResult([{ periodEnd: existingEnd }])
+    queueResult([{ id: "wm-7", workspaceId: "ws-1" }])
+
+    await repo.ensureWorkspaceMac(
+      [
+        {
+          workspaceId: "ws-1",
+          periodStart: start,
+          periodEnd: new Date("2026-03-28T00:00:00.000Z"),
+        },
+      ],
+      client,
+    )
+
+    // The second select is the row being inserted.
+    const inserted = (client.select as ReturnType<typeof vi.fn>).mock
+      .calls[1]?.[0] as { periodEnd: { values: unknown[] } }
+    expect(inserted.periodEnd.values).toEqual([existingEnd.toISOString()])
+  })
+
+  test("reuses the row of a month with the same start and another end", async () => {
+    const client = makeClient()
+    const poolEnd = periodStart
+    queueResult([{ periodEnd }])
+    queueResult([{ id: "wm-7", workspaceId: "ws-1" }])
+
+    const map = await repo.ensureWorkspaceMac(
+      [{ workspaceId: "ws-1", periodStart, periodEnd: poolEnd }],
+      client,
+    )
+
+    // The conflict target is the existing window, so no second row appears.
+    const chain = (client.insert as ReturnType<typeof vi.fn>).mock.results[0]
+      ?.value as QueryChain
+    const { set } = chain.onConflictDoUpdate.mock.calls[0]?.[0] as {
+      set: { periodEnd: { values: unknown[] } }
+    }
+    expect(set.periodEnd.values).toContain(poolEnd.toISOString())
+    expect(
+      map.get(`ws-1|${periodStart.toISOString()}|${poolEnd.toISOString()}`),
+    ).toBe("wm-7")
+  })
 })
 
 describe("MacRepository — upsertMonthlyPresence", () => {
+  test("inserts rows and returns deltas in lock order", async () => {
+    const client = makeClient()
+    const earlier = new Date("2026-03-10T09:00:00.000Z")
+    // RETURNING comes back in yet another order.
+    queueResult([
+      { workspaceMacId: "wm-3" },
+      { workspaceMacId: "wm-2" },
+      { workspaceMacId: "wm-1" },
+    ])
+
+    const deltas = await repo.upsertMonthlyPresence(
+      [
+        makeRow({ workspaceId: "ws-2", workspaceMacId: "wm-3" }),
+        makeRow({ workspaceId: "ws-1", workspaceMacId: "wm-2" }),
+        makeRow({
+          workspaceId: "ws-1",
+          workspaceMacId: "wm-1",
+          periodStart: earlier,
+        }),
+      ],
+      client,
+    )
+
+    const chain = (client.insert as ReturnType<typeof vi.fn>).mock.results[0]
+      ?.value as QueryChain
+    const inserted = chain.values.mock.calls[0]?.[0] as PreparedRow[]
+    expect(inserted.map((row) => row.workspaceMacId)).toEqual([
+      "wm-1",
+      "wm-2",
+      "wm-3",
+    ])
+    expect(deltas.map((delta) => delta.workspaceMacId)).toEqual([
+      "wm-1",
+      "wm-2",
+      "wm-3",
+    ])
+  })
+
   test("groups new-contact counts for one workspaceMacId", async () => {
     const client = makeClient()
     queueResult([{ workspaceMacId: "wm-1" }, { workspaceMacId: "wm-1" }])
@@ -411,19 +559,6 @@ describe("MacRepository — addWorkspaceMacCount", () => {
   })
 })
 
-describe("MacRepository — reconcilePeriod", () => {
-  test("rebuilds WorkspaceMac count from ContactActiveMonthly", async () => {
-    queueResult([])
-
-    await repo.reconcilePeriod({
-      workspaceId: "ws-1",
-      periodStart: "2026-05-01T00:00:00.000Z",
-    })
-
-    expect(dbUpdate).toHaveBeenCalledTimes(1)
-  })
-})
-
 describe("MacRepository — getActiveContactCountByWorkspaceId", () => {
   test("returns macCount and ISO period bounds from the row", async () => {
     queueResult([
@@ -453,46 +588,6 @@ describe("MacRepository — getActiveContactCountByWorkspaceId", () => {
     expect(result.macCount).toBe(0)
     expect(result.periodStart).toBeUndefined()
     expect(result.periodEnd).toBeNull()
-  })
-})
-
-describe("countActiveContactsForOwner", () => {
-  test("counts only the current anchored period for a resetting plan", async () => {
-    queueResult([{ value: 7 }])
-    const repo = new MacRepository()
-
-    const result = await repo.countActiveContactsForOwner({
-      ownerId: "owner-1",
-      billingPeriodStart: new Date("2026-06-01T00:00:00.000Z"),
-      cumulative: false,
-    })
-
-    expect(result).toBe(7)
-  })
-
-  test("returns 0 for a period-less owner without querying", async () => {
-    const repo = new MacRepository()
-
-    const result = await repo.countActiveContactsForOwner({
-      ownerId: "owner-1",
-      billingPeriodStart: null,
-      cumulative: false,
-    })
-
-    expect(result).toBe(0)
-  })
-
-  test("counts every period for a lifetime (cumulative) plan", async () => {
-    queueResult([{ value: 25 }])
-    const repo = new MacRepository()
-
-    const result = await repo.countActiveContactsForOwner({
-      ownerId: "owner-1",
-      billingPeriodStart: new Date("2026-06-01T00:00:00.000Z"),
-      cumulative: true,
-    })
-
-    expect(result).toBe(25)
   })
 })
 
@@ -526,6 +621,42 @@ describe("MacRepository — countActiveContactsByWorkspace", () => {
     expect(gte).toHaveBeenCalledWith("cah.hourBucket", from)
     expect(lte).toHaveBeenCalledWith("cah.hourBucket", to)
     expect(dbExecute).not.toHaveBeenCalled()
+  })
+
+  test("filters by inbox ids and by channel through a workspace-scoped inbox subquery", async () => {
+    queueResult([{ value: "1" }])
+    queueResult([])
+    inArray.mockClear()
+
+    await repo.countActiveContactsByWorkspace({
+      workspaceId: "ws-1",
+      from: new Date("2026-05-10T00:00:00.000Z"),
+      to: new Date("2026-05-20T00:00:00.000Z"),
+      inboxIds: ["9", "3"],
+    })
+    expect(inArray).toHaveBeenCalledWith("cah.inboxId", ["3", "9"])
+
+    inArray.mockClear()
+    await repo.countActiveContactsByWorkspace({
+      workspaceId: "ws-1",
+      from: new Date("2026-05-10T00:00:00.000Z"),
+      to: new Date("2026-05-20T00:00:00.000Z"),
+      channels: ["whatsapp"],
+    })
+    expect(inArray).toHaveBeenCalledWith("inbox.channel", ["whatsapp"])
+    expect(eq).toHaveBeenCalledWith("inbox.workspaceId", "ws-1")
+    expect(inArray).toHaveBeenCalledWith("cah.inboxId", expect.anything())
+  })
+
+  test("adds no inbox predicate when unfiltered", async () => {
+    queueResult([])
+    inArray.mockClear()
+    await repo.countActiveContactsByWorkspace({
+      workspaceId: "ws-1",
+      from: new Date("2026-05-10T00:00:00.000Z"),
+      to: new Date("2026-05-20T00:00:00.000Z"),
+    })
+    expect(inArray).not.toHaveBeenCalled()
   })
 
   test("returns 0 when no hourly rows match the range", async () => {

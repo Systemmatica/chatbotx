@@ -1,10 +1,16 @@
 "use client"
 
-import { createContext, type ReactNode, useContext, useRef } from "react"
+import {
+  createContext,
+  type ReactNode,
+  useContext,
+  useEffect,
+  useRef,
+} from "react"
 import { useStore } from "zustand"
 import {
   type ChatStore,
-  type ConversationFilters,
+  type ChatStoreInitialState,
   createChatStore,
 } from "./chat-store"
 
@@ -16,17 +22,19 @@ export const ChatStoreContext = createContext<ChatStoreApi | undefined>(
 
 export type ChatStoreProviderProps = {
   children: ReactNode
-  initialFilters?: ConversationFilters
+  initialState?: ChatStoreInitialState
 }
 
 export const ChatStoreProvider = ({
   children,
-  initialFilters,
+  initialState,
 }: ChatStoreProviderProps) => {
   const storeRef = useRef<ChatStoreApi>(null)
   if (!storeRef.current) {
-    storeRef.current = createChatStore(initialFilters)
+    storeRef.current = createChatStore(initialState)
   }
+
+  useEffect(() => () => storeRef.current?.getState().dispose(), [])
 
   return (
     <ChatStoreContext.Provider value={storeRef.current}>

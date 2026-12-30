@@ -1,0 +1,226 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "d463ae47-1bd0-4b47-9c55-ab02d9d272e7",
+  "prevIds": [
+    "5ef38b2c-9ffd-4fd9-96c7-a5e4971026cb"
+  ],
+  "footprints": [
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "Template",
+        "createInstallFolder"
+      ],
+      "writes": [
+        "s|col|public.Template.createInstallFolder",
+        "n|col|public.Template.createInstallFolder",
+        "e|col|public.Template.createInstallFolder"
+      ],
+      "reads": [
+        "n|tbl|public.Template",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "Template",
+        "defaultAutoUpdate"
+      ],
+      "writes": [
+        "s|col|public.Template.defaultAutoUpdate",
+        "n|col|public.Template.defaultAutoUpdate",
+        "e|col|public.Template.defaultAutoUpdate"
+      ],
+      "reads": [
+        "n|tbl|public.Template",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "TemplateInstallation",
+        "installFolderId"
+      ],
+      "writes": [
+        "s|col|public.TemplateInstallation.installFolderId",
+        "n|col|public.TemplateInstallation.installFolderId",
+        "e|col|public.TemplateInstallation.installFolderId"
+      ],
+      "reads": [
+        "n|tbl|public.TemplateInstallation",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "TemplateInstallation",
+        "autoUpdate"
+      ],
+      "writes": [
+        "s|col|public.TemplateInstallation.autoUpdate",
+        "n|col|public.TemplateInstallation.autoUpdate",
+        "e|col|public.TemplateInstallation.autoUpdate"
+      ],
+      "reads": [
+        "n|tbl|public.TemplateInstallation",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "TemplateInstallation",
+        "sourceUpdatedAt"
+      ],
+      "writes": [
+        "s|col|public.TemplateInstallation.sourceUpdatedAt",
+        "n|col|public.TemplateInstallation.sourceUpdatedAt",
+        "e|col|public.TemplateInstallation.sourceUpdatedAt"
+      ],
+      "reads": [
+        "n|tbl|public.TemplateInstallation",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "TemplateInstallation"
+      ],
+      "writes": [
+        "s|fk|public.TemplateInstallation.TemplateInstallation_installFolderId_Folder_id_fkey",
+        "n|fk|public.TemplateInstallation.TemplateInstallation_installFolderId_Folder_id_fkey",
+        "e|fk|public.TemplateInstallation.TemplateInstallation_installFolderId_Folder_id_fkey",
+        "n|con|public.TemplateInstallation.TemplateInstallation_installFolderId_Folder_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.TemplateInstallation",
+        "n|sch|public",
+        "n|tbl|public.Folder",
+        "n|sch|public",
+        "n|col|public.TemplateInstallation.installFolderId",
+        "n|col|public.Folder.id",
+        "e|uniqueness|public.Folder.id"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "Template",
+        "name": "createInstallFolder",
+        "type": "boolean",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "false",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "Template",
+        "name": "defaultAutoUpdate",
+        "type": "boolean",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "false",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "TemplateInstallation",
+        "name": "installFolderId",
+        "type": "bigint",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "TemplateInstallation",
+        "name": "autoUpdate",
+        "type": "boolean",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "false",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "TemplateInstallation",
+        "name": "sourceUpdatedAt",
+        "type": "timestamp(6) with time zone",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "TemplateInstallation",
+        "name": "TemplateInstallation_installFolderId_Folder_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "installFolderId"
+        ],
+        "schemaTo": "public",
+        "tableTo": "Folder",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "CASCADE",
+        "onDelete": "SET NULL",
+        "entityType": "fks"
+      }
+    }
+  ]
+}

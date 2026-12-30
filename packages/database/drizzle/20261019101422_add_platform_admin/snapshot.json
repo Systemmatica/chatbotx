@@ -1,0 +1,508 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "cacc013e-a5e7-4a43-bca9-f8279eeaaf69",
+  "prevIds": [
+    "ef97037c-2791-40cb-ba1c-00e48e51652a"
+  ],
+  "footprints": [
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "public",
+        "PlatformAdmin"
+      ],
+      "writes": [
+        "s|tbl|public.PlatformAdmin",
+        "n|tbl|public.PlatformAdmin",
+        "e|tbl|public.PlatformAdmin",
+        "n|rel|public.PlatformAdmin",
+        "n|type|public.PlatformAdmin",
+        "n|rel|public.PlatformAdmin_pkey"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "drop_table",
+      "statementTarget": [
+        "table",
+        "public",
+        "WorkingHoursDateOverride"
+      ],
+      "writes": [
+        "s|tbl|public.WorkingHoursDateOverride",
+        "n|tbl|public.WorkingHoursDateOverride",
+        "e|tbl|public.WorkingHoursDateOverride",
+        "n|rel|public.WorkingHoursDateOverride",
+        "n|type|public.WorkingHoursDateOverride"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "drop_table",
+      "statementTarget": [
+        "table",
+        "public",
+        "ResponseSlaPolicy"
+      ],
+      "writes": [
+        "s|tbl|public.ResponseSlaPolicy",
+        "n|tbl|public.ResponseSlaPolicy",
+        "e|tbl|public.ResponseSlaPolicy",
+        "n|rel|public.ResponseSlaPolicy",
+        "n|type|public.ResponseSlaPolicy"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "drop_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "Conversation",
+        "Conversation_workspaceId_responseDueAt_idx"
+      ],
+      "writes": [
+        "s|idx|public.Conversation_workspaceId_responseDueAt_idx",
+        "n|idx|public.Conversation_workspaceId_responseDueAt_idx",
+        "e|idx|public.Conversation_workspaceId_responseDueAt_idx",
+        "n|rel|public.Conversation_workspaceId_responseDueAt_idx"
+      ],
+      "reads": [
+        "e|tbl|public.Conversation",
+        "n|sch|public",
+        "e|col|public.Conversation.workspaceId",
+        "e|col|public.Conversation.responseDueAt"
+      ],
+      "sharedWrites": []
+    },
+    {
+      "statementType": "drop_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "AnalyticsAgentResponseEvent",
+        "slaTargetSeconds"
+      ],
+      "writes": [
+        "s|col|public.AnalyticsAgentResponseEvent.slaTargetSeconds",
+        "n|col|public.AnalyticsAgentResponseEvent.slaTargetSeconds",
+        "e|col|public.AnalyticsAgentResponseEvent.slaTargetSeconds"
+      ],
+      "reads": [
+        "n|tbl|public.AnalyticsAgentResponseEvent",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "drop_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "AnalyticsAgentResponseEvent",
+        "slaMet"
+      ],
+      "writes": [
+        "s|col|public.AnalyticsAgentResponseEvent.slaMet",
+        "n|col|public.AnalyticsAgentResponseEvent.slaMet",
+        "e|col|public.AnalyticsAgentResponseEvent.slaMet"
+      ],
+      "reads": [
+        "n|tbl|public.AnalyticsAgentResponseEvent",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "drop_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "Conversation",
+        "responseDueAt"
+      ],
+      "writes": [
+        "s|col|public.Conversation.responseDueAt",
+        "n|col|public.Conversation.responseDueAt",
+        "e|col|public.Conversation.responseDueAt"
+      ],
+      "reads": [
+        "n|tbl|public.Conversation",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "drop_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "Conversation",
+        "responseSlaBreachingAt"
+      ],
+      "writes": [
+        "s|col|public.Conversation.responseSlaBreachingAt",
+        "n|col|public.Conversation.responseSlaBreachingAt",
+        "e|col|public.Conversation.responseSlaBreachingAt"
+      ],
+      "reads": [
+        "n|tbl|public.Conversation",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "drop_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "Conversation",
+        "responseSlaTargetSeconds"
+      ],
+      "writes": [
+        "s|col|public.Conversation.responseSlaTargetSeconds",
+        "n|col|public.Conversation.responseSlaTargetSeconds",
+        "e|col|public.Conversation.responseSlaTargetSeconds"
+      ],
+      "reads": [
+        "n|tbl|public.Conversation",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "PlatformAdmin",
+        "PlatformAdmin_userId_key"
+      ],
+      "writes": [
+        "s|idx|public.PlatformAdmin_userId_key",
+        "n|idx|public.PlatformAdmin_userId_key",
+        "e|idx|public.PlatformAdmin_userId_key",
+        "n|rel|public.PlatformAdmin_userId_key"
+      ],
+      "reads": [
+        "n|tbl|public.PlatformAdmin",
+        "n|sch|public",
+        "n|col|public.PlatformAdmin.userId"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "PlatformAdmin"
+      ],
+      "writes": [
+        "s|fk|public.PlatformAdmin.PlatformAdmin_userId_User_id_fkey",
+        "n|fk|public.PlatformAdmin.PlatformAdmin_userId_User_id_fkey",
+        "e|fk|public.PlatformAdmin.PlatformAdmin_userId_User_id_fkey",
+        "n|con|public.PlatformAdmin.PlatformAdmin_userId_User_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.PlatformAdmin",
+        "n|sch|public",
+        "n|tbl|public.User",
+        "n|sch|public",
+        "n|col|public.PlatformAdmin.userId",
+        "n|col|public.User.id",
+        "e|uniqueness|public.User.id"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "name": "PlatformAdmin",
+        "isRlsEnabled": false,
+        "entityType": "tables"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "PlatformAdmin",
+        "name": "id",
+        "type": "bigint",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "PlatformAdmin",
+        "name": "createdAt",
+        "type": "timestamp(6) with time zone",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "now()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "PlatformAdmin",
+        "name": "updatedAt",
+        "type": "timestamp(6) with time zone",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "now()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "PlatformAdmin",
+        "name": "userId",
+        "type": "bigint",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "PlatformAdmin",
+        "name": "role",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "'super-admin'",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "PlatformAdmin",
+        "name": "PlatformAdmin_userId_key",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "userId",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": true,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "PlatformAdmin",
+        "name": "PlatformAdmin_userId_User_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "userId"
+        ],
+        "schemaTo": "public",
+        "tableTo": "User",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "CASCADE",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "PlatformAdmin",
+        "name": "PlatformAdmin_pkey",
+        "columns": [
+          "id"
+        ],
+        "nameExplicit": false,
+        "entityType": "pks"
+      }
+    },
+    {
+      "op": "drop",
+      "key": "tables\u0000[\"public\",\"WorkingHoursDateOverride\"]"
+    },
+    {
+      "op": "drop",
+      "key": "tables\u0000[\"public\",\"ResponseSlaPolicy\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"WorkingHoursDateOverride\",\"id\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"WorkingHoursDateOverride\",\"createdAt\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"WorkingHoursDateOverride\",\"updatedAt\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"WorkingHoursDateOverride\",\"workspaceId\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"WorkingHoursDateOverride\",\"workingHoursId\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"WorkingHoursDateOverride\",\"date\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"WorkingHoursDateOverride\",\"name\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"WorkingHoursDateOverride\",\"ranges\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"AnalyticsAgentResponseEvent\",\"slaTargetSeconds\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"AnalyticsAgentResponseEvent\",\"slaMet\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"Conversation\",\"responseDueAt\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"Conversation\",\"responseSlaBreachingAt\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"Conversation\",\"responseSlaTargetSeconds\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"ResponseSlaPolicy\",\"id\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"ResponseSlaPolicy\",\"createdAt\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"ResponseSlaPolicy\",\"updatedAt\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"ResponseSlaPolicy\",\"workspaceId\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"ResponseSlaPolicy\",\"firstResponseTargetSeconds\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"ResponseSlaPolicy\",\"nextResponseTargetSeconds\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"ResponseSlaPolicy\",\"breachingThresholdPercent\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"ResponseSlaPolicy\",\"enabled\"]"
+    },
+    {
+      "op": "drop",
+      "key": "indexes\u0000[\"public\",\"WorkingHoursDateOverride_workspace_date_key\"]"
+    },
+    {
+      "op": "drop",
+      "key": "indexes\u0000[\"public\",\"WorkingHoursDateOverride_schedule_date_key\"]"
+    },
+    {
+      "op": "drop",
+      "key": "indexes\u0000[\"public\",\"WorkingHoursDateOverride_workspaceId_date_idx\"]"
+    },
+    {
+      "op": "drop",
+      "key": "indexes\u0000[\"public\",\"Conversation_workspaceId_responseDueAt_idx\"]"
+    },
+    {
+      "op": "drop",
+      "key": "fks\u0000[\"public\",\"WorkingHoursDateOverride\",\"WorkingHoursDateOverride_workspaceId_Workspace_id_fkey\"]"
+    },
+    {
+      "op": "drop",
+      "key": "fks\u0000[\"public\",\"WorkingHoursDateOverride\",\"WorkingHoursDateOverride_workingHoursId_workspaceId_fkey\"]"
+    },
+    {
+      "op": "drop",
+      "key": "fks\u0000[\"public\",\"ResponseSlaPolicy\",\"ResponseSlaPolicy_workspaceId_Workspace_id_fkey\"]"
+    },
+    {
+      "op": "drop",
+      "key": "pks\u0000[\"public\",\"WorkingHoursDateOverride\",\"WorkingHoursDateOverride_pkey\"]"
+    },
+    {
+      "op": "drop",
+      "key": "pks\u0000[\"public\",\"ResponseSlaPolicy\",\"ResponseSlaPolicy_pkey\"]"
+    },
+    {
+      "op": "drop",
+      "key": "uniques\u0000[\"public\",\"ResponseSlaPolicy\",\"ResponseSlaPolicy_workspaceId_key\"]"
+    },
+    {
+      "op": "drop",
+      "key": "checks\u0000[\"public\",\"ResponseSlaPolicy\",\"ResponseSlaPolicy_targets_check\"]"
+    },
+    {
+      "op": "drop",
+      "key": "checks\u0000[\"public\",\"ResponseSlaPolicy\",\"ResponseSlaPolicy_threshold_check\"]"
+    }
+  ]
+}

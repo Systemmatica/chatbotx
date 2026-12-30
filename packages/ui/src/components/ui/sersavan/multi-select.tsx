@@ -17,7 +17,7 @@ import {
   PopoverTrigger,
 } from "@chatbotx.io/ui/components/ui/popover"
 import { Separator } from "@chatbotx.io/ui/components/ui/separator"
-import { useUiLabels } from "@chatbotx.io/ui/components/ui-labels"
+import { type UiLabels, useUiLabels } from "@chatbotx.io/ui/components/ui-labels"
 import { cn } from "@chatbotx.io/ui/lib/utils"
 import { cva, type VariantProps } from "class-variance-authority"
 import {
@@ -77,7 +77,7 @@ const multiSelectVariants = cva("m-1 transition-all duration-300 ease-in-out", {
 /**
  * Option interface for MultiSelect component
  */
-interface MultiSelectOption {
+export interface MultiSelectOption {
   /** The text to display for the option. */
   label: string
   /** The unique value associated with the option. */
@@ -86,6 +86,16 @@ interface MultiSelectOption {
   icon?: React.ComponentType<{ className?: string }>
   /** Whether this option is disabled */
   disabled?: boolean
+  /** Optional secondary label for richer pickers. */
+  description?: string
+  /** Public image URL displayed alongside the option. */
+  thumbnailUrl?: string
+  /** Public destination rendered as an external link. */
+  href?: string
+  /** Optional semantic channel identifier for a feature-owned option renderer. */
+  channel?: string
+  /** Extra text the search box also matches (e.g. a page or channel name). */
+  keywords?: string[]
   /** Custom styling for the option */
   style?: {
     /** Custom badge color */
@@ -95,6 +105,20 @@ interface MultiSelectOption {
     /** Gradient background for badge */
     gradient?: string
   }
+}
+
+/** Whether the search text matches an option's label, value or keywords. */
+const optionMatchesSearch = (
+  option: MultiSelectOption,
+  search: string,
+): boolean => {
+  const needle = search.toLowerCase()
+  return (
+    option.label.toLowerCase().includes(needle) ||
+    option.value.toLowerCase().includes(needle) ||
+    (option.keywords?.some((keyword) => keyword.toLowerCase().includes(needle)) ??
+      false)
+  )
 }
 
 /**
@@ -108,9 +132,76 @@ interface MultiSelectGroup {
 }
 
 /**
+ * Visible and screen-reader strings of the component. Every field is optional
+ * so existing callers keep the English defaults; pass translated strings to
+ * localize a picker.
+ */
+export interface MultiSelectLabels {
+  searchPlaceholder?: string
+  searchAriaLabel?: string
+  empty?: string
+  clear?: string
+  close?: string
+  optionsAriaLabel?: string
+  /** Text of the "select all" row; receives the number of options. */
+  selectAll?: (optionCount: number) => string
+  clearAllAriaLabel?: (selectedCount: number) => string
+  removeAriaLabel?: (optionLabel: string) => string
+  /** Text of the chip that stands for the selections beyond the visible ones. */
+  moreSelected?: (hiddenCount: number) => string
+}
+
+const DEFAULT_LABELS: Required<MultiSelectLabels> = {
+  searchPlaceholder: "Search options...",
+  searchAriaLabel: "Search through available options",
+  empty: "No results found.",
+  clear: "Clear",
+  close: "Close",
+  optionsAriaLabel: "Available options",
+  selectAll: (optionCount) =>
+    `(Select All${optionCount > 20 ? ` - ${optionCount} options` : ""})`,
+  clearAllAriaLabel: (selectedCount) =>
+    `Clear all ${selectedCount} selected options`,
+  removeAriaLabel: (optionLabel) => `Remove ${optionLabel} from selection`,
+  moreSelected: (hiddenCount) => `+ ${hiddenCount} more`,
+}
+
+/** The app-wide `UiLabelsProvider` wording, mapped onto this component's keys. */
+function toMultiSelectLabels(uiLabels: UiLabels): MultiSelectLabels {
+  const { selectAll, optionsCount } = uiLabels
+  const mapped: MultiSelectLabels = {
+    searchPlaceholder: uiLabels.searchOptions,
+    empty: uiLabels.noResultsFound,
+    clear: uiLabels.clear,
+    close: uiLabels.close,
+    clearAllAriaLabel: uiLabels.clearAllSelected,
+    moreSelected: uiLabels.moreCount,
+    selectAll: selectAll
+      ? (count) =>
+          `(${selectAll}${
+            count > 20
+              ? ` - ${optionsCount?.(count) ?? `${count} options`}`
+              : ""
+          })`
+      : undefined,
+  }
+  return Object.fromEntries(
+    Object.entries(mapped).filter(([, value]) => value !== undefined),
+  )
+}
+
+const MultiSelectLabelsContext = React.createContext<MultiSelectLabels>({})
+
+/**
+ * App-wide wording for every MultiSelect (packages/ui has no i18n of its own);
+ * a `labels` prop still overrides it per field.
+ */
+export const MultiSelectLabelsProvider = MultiSelectLabelsContext.Provider
+
+/**
  * Props for MultiSelect component
  */
-interface MultiSelectProps
+export interface MultiSelectProps
   extends Omit<
       React.ButtonHTMLAttributes<HTMLButtonElement>,
       "animationConfig"
@@ -278,6 +369,30 @@ interface MultiSelectProps
    * Optional, defaults to false.
    */
   closeOnSelect?: boolean
+
+  /** Renders supplemental content in an option row without changing its accessible label. */
+  renderOption?: (option: MultiSelectOption) => React.ReactNode
+
+  /** Receives the current search text so callers can load options from a server. */
+  onSearchValueChange?: (value: string) => void
+
+  /** Lets a server-backed picker own filtering instead of filtering the current page locally. */
+  serverSearch?: boolean
+
+  /** Called when the option list reaches its scroll boundary. */
+  onReachEnd?: () => void
+
+  /** Optional feature-owned loading or error content rendered below options. */
+  statusIndicator?: React.ReactNode
+
+  /** Translated strings; omitted fields fall back to the English defaults. */
+  labels?: MultiSelectLabels
+
+  /**
+   * Shown on the trigger instead of one chip per option while every option is
+   * selected (e.g. "All inboxes"), so a full selection reads as one label.
+   */
+  allSelectedLabel?: string
 }
 
 /**
@@ -314,6 +429,8 @@ export const MultiSelect = React.forwardRef<MultiSelectRef, MultiSelectProps>(
       variant,
       defaultValue = [],
       placeholder: placeholderProp,
+      labels: labelOverrides,
+      allSelectedLabel,
       animation = 0,
       animationConfig,
       maxCount = 3,
@@ -333,6 +450,11 @@ export const MultiSelect = React.forwardRef<MultiSelectRef, MultiSelectProps>(
       deduplicateOptions = false,
       resetOnDefaultValueChange = true,
       closeOnSelect = false,
+      renderOption,
+      onSearchValueChange,
+      serverSearch = false,
+      onReachEnd,
+      statusIndicator,
       ...props
     },
     ref,
@@ -345,6 +467,13 @@ export const MultiSelect = React.forwardRef<MultiSelectRef, MultiSelectProps>(
     const [isPopoverOpen, setIsPopoverOpen] = React.useState(false)
     const [isAnimating, setIsAnimating] = React.useState(false)
     const [searchValue, setSearchValue] = React.useState("")
+    const appLabels = React.useContext(MultiSelectLabelsContext)
+    const labels = {
+      ...DEFAULT_LABELS,
+      ...toMultiSelectLabels(uiLabels),
+      ...appLabels,
+      ...labelOverrides,
+    }
 
     const [politeMessage, setPoliteMessage] = React.useState("")
     const [assertiveMessage, setAssertiveMessage] = React.useState("")
@@ -395,8 +524,9 @@ export const MultiSelect = React.forwardRef<MultiSelectRef, MultiSelectProps>(
       setSelectedValues(defaultValue)
       setIsPopoverOpen(false)
       setSearchValue("")
+      onSearchValueChange?.("")
       onValueChange(defaultValue)
-    }, [defaultValue, onValueChange])
+    }, [defaultValue, onSearchValueChange, onValueChange])
 
     const buttonRef = React.useRef<HTMLButtonElement>(null)
 
@@ -584,26 +714,20 @@ export const MultiSelect = React.forwardRef<MultiSelectRef, MultiSelectProps>(
     )
 
     const filteredOptions = React.useMemo(() => {
-      if (!(searchable && searchValue)) return options
+      if (serverSearch || !(searchable && searchValue)) return options
       if (options.length === 0) return []
       if (isGroupedOptions(options)) {
         return options
           .map((group) => ({
             ...group,
-            options: group.options.filter(
-              (option) =>
-                option.label
-                  .toLowerCase()
-                  .includes(searchValue.toLowerCase()) ||
-                option.value.toLowerCase().includes(searchValue.toLowerCase()),
+            options: group.options.filter((option) =>
+              optionMatchesSearch(option, searchValue),
             ),
           }))
           .filter((group) => group.options.length > 0)
       }
-      return options.filter(
-        (option) =>
-          option.label.toLowerCase().includes(searchValue.toLowerCase()) ||
-          option.value.toLowerCase().includes(searchValue.toLowerCase()),
+      return options.filter((option) =>
+        optionMatchesSearch(option, searchValue),
       )
     }, [options, searchValue, searchable, isGroupedOptions])
 
@@ -617,6 +741,20 @@ export const MultiSelect = React.forwardRef<MultiSelectRef, MultiSelectProps>(
         newSelectedValues.pop()
         setSelectedValues(newSelectedValues)
         onValueChange(newSelectedValues)
+      }
+    }
+
+    const handleSearchValueChange = (value: string) => {
+      setSearchValue(value)
+      onSearchValueChange?.(value)
+    }
+
+    const handleOptionListScroll = (
+      event: React.UIEvent<HTMLDivElement>,
+    ) => {
+      const { scrollHeight, scrollTop, clientHeight } = event.currentTarget
+      if (scrollHeight - scrollTop - clientHeight <= 24) {
+        onReachEnd?.()
       }
     }
 
@@ -654,6 +792,13 @@ export const MultiSelect = React.forwardRef<MultiSelectRef, MultiSelectProps>(
       setSelectedValues(newSelectedValues)
       onValueChange(newSelectedValues)
     }
+
+    const enabledOptionCount = getAllOptions().filter(
+      (option) => !option.disabled,
+    ).length
+    const isSelectAllChecked =
+      enabledOptionCount > 0 && selectedValues.length === enabledOptionCount
+    const showAllSelectedLabel = Boolean(allSelectedLabel) && isSelectAllChecked
 
     const toggleAll = () => {
       if (disabled) return
@@ -698,8 +843,9 @@ export const MultiSelect = React.forwardRef<MultiSelectRef, MultiSelectProps>(
     React.useEffect(() => {
       if (!isPopoverOpen) {
         setSearchValue("")
+        onSearchValueChange?.("")
       }
-    }, [isPopoverOpen])
+    }, [isPopoverOpen, onSearchValueChange])
 
     React.useEffect(() => {
       const selectedCount = selectedValues.length
@@ -748,10 +894,8 @@ export const MultiSelect = React.forwardRef<MultiSelectRef, MultiSelectProps>(
         searchValue !== undefined
       ) {
         if (searchValue && isPopoverOpen) {
-          const filteredCount = allOptions.filter(
-            (opt) =>
-              opt.label.toLowerCase().includes(searchValue.toLowerCase()) ||
-              opt.value.toLowerCase().includes(searchValue.toLowerCase()),
+          const filteredCount = allOptions.filter((opt) =>
+            optionMatchesSearch(opt, searchValue),
           ).length
 
           announce(
@@ -801,12 +945,21 @@ export const MultiSelect = React.forwardRef<MultiSelectRef, MultiSelectProps>(
                 ref={buttonRef}
                 {...props}
                 aria-controls={isPopoverOpen ? listboxId : undefined}
-                aria-describedby={`${triggerDescriptionId} ${selectedCountId}`}
+                aria-describedby={[
+                  triggerDescriptionId,
+                  selectedCountId,
+                  props["aria-describedby"],
+                ]
+                  .filter(Boolean)
+                  .join(" ")}
                 aria-expanded={isPopoverOpen}
                 aria-haspopup="listbox"
-                aria-label={`Multi-select: ${selectedValues.length} of ${
-                  getAllOptions().length
-                } options selected. ${placeholder}`}
+                aria-label={
+                  props["aria-label"] ??
+                  `Multi-select: ${selectedValues.length} of ${
+                    getAllOptions().length
+                  } options selected. ${placeholder}`
+                }
                 className={cn(
                   "flex h-auto min-h-9 items-center justify-between rounded-md border bg-inherit p-1 hover:bg-inherit [&_svg]:pointer-events-auto",
                   autoSize ? "w-auto" : "w-full",
@@ -823,7 +976,7 @@ export const MultiSelect = React.forwardRef<MultiSelectRef, MultiSelectProps>(
                   maxWidth: `min(${widthConstraints.maxWidth}, 100%)`,
                 }}
               >
-                {selectedValues.length > 0 ? (
+                {selectedValues.length > 0 && !showAllSelectedLabel ? (
                   <div className="flex w-full items-center justify-between">
                     <div
                       className={cn(
@@ -904,7 +1057,7 @@ export const MultiSelect = React.forwardRef<MultiSelectRef, MultiSelectProps>(
                                 {option.label}
                               </span>
                               <div
-                                aria-label={`Remove ${option.label} from selection`}
+                                aria-label={labels.removeAriaLabel(option.label)}
                                 className="-m-0.5 ms-2 h-4 w-4 cursor-pointer rounded-sm p-0.5 hover:bg-white/20 focus:outline-none focus:ring-1 focus:ring-white/50"
                                 onClick={(event) => {
                                   event.stopPropagation()
@@ -923,11 +1076,12 @@ export const MultiSelect = React.forwardRef<MultiSelectRef, MultiSelectProps>(
                                 role="button"
                                 tabIndex={0}
                               >
+                                {/* `size-*`, not `h-* w-*`: the trigger button sizes every other svg to 16 px, which pushed this one off centre. */}
                                 <XCircle
                                   className={cn(
-                                    "h-3 w-3",
+                                    "size-3",
                                     responsiveSettings.compactMode &&
-                                      "h-2.5 w-2.5",
+                                      "size-2.5",
                                   )}
                                 />
                               </div>
@@ -953,12 +1107,9 @@ export const MultiSelect = React.forwardRef<MultiSelectRef, MultiSelectProps>(
                             animationDelay: `${animationConfig?.delay || 0}s`,
                           }}
                         >
-                          {uiLabels.moreCount?.(
+                          {labels.moreSelected(
                             selectedValues.length - responsiveSettings.maxCount,
-                          ) ??
-                            `+ ${
-                              selectedValues.length - responsiveSettings.maxCount
-                            } more`}
+                          )}
                           <XCircle
                             className={cn(
                               "ms-2 h-4 w-4 cursor-pointer",
@@ -974,10 +1125,7 @@ export const MultiSelect = React.forwardRef<MultiSelectRef, MultiSelectProps>(
                     </div>
                     <div className="flex items-center justify-between">
                       <div
-                        aria-label={
-                          uiLabels.clearAllSelected?.(selectedValues.length) ??
-                          `Clear all ${selectedValues.length} selected options`
-                        }
+                        aria-label={labels.clearAllAriaLabel(selectedValues.length)}
                         className="mx-2 flex h-4 w-4 cursor-pointer items-center justify-center rounded-sm text-muted-foreground hover:text-foreground focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-1"
                         onClick={(event) => {
                           event.stopPropagation()
@@ -1007,8 +1155,15 @@ export const MultiSelect = React.forwardRef<MultiSelectRef, MultiSelectProps>(
                   </div>
                 ) : (
                   <div className="mx-auto flex w-full items-center justify-between">
-                    <span className="mx-3 text-muted-foreground text-sm">
-                      {placeholder}
+                    <span
+                      className={cn(
+                        "mx-3 text-sm",
+                        showAllSelectedLabel
+                          ? "text-foreground"
+                          : "text-muted-foreground",
+                      )}
+                    >
+                      {showAllSelectedLabel ? allSelectedLabel : placeholder}
                     </span>
                     <ChevronDown className="mx-2 h-4 cursor-pointer text-muted-foreground" />
                   </div>
@@ -1018,7 +1173,7 @@ export const MultiSelect = React.forwardRef<MultiSelectRef, MultiSelectProps>(
           />
           <PopoverContent
             align="start"
-            aria-label="Available options"
+            aria-label={labels.optionsAriaLabel}
             aria-multiselectable="true"
             className={cn(
               "w-auto p-0",
@@ -1038,14 +1193,14 @@ export const MultiSelect = React.forwardRef<MultiSelectRef, MultiSelectProps>(
               touchAction: "manipulation",
             }}
           >
-            <Command>
+            <Command shouldFilter={!serverSearch}>
               {searchable && (
                 <CommandInput
                   aria-describedby={`${multiSelectId}-search-help`}
-                  aria-label="Search through available options"
+                  aria-label={labels.searchAriaLabel}
                   onKeyDown={handleInputKeyDown}
-                  onValueChange={setSearchValue}
-                  placeholder={uiLabels.searchOptions ?? "Search options..."}
+                  onValueChange={handleSearchValueChange}
+                  placeholder={labels.searchPlaceholder}
                   value={searchValue}
                 />
               )}
@@ -1060,11 +1215,10 @@ export const MultiSelect = React.forwardRef<MultiSelectRef, MultiSelectProps>(
                   screenSize === "mobile" && "max-h-[50vh]",
                   "overscroll-behavior-y-contain",
                 )}
+                onScroll={handleOptionListScroll}
               >
                 <CommandEmpty>
-                  {emptyIndicator ||
-                    uiLabels.noResultsFound ||
-                    "No results found."}
+                  {emptyIndicator || labels.empty}
                 </CommandEmpty>{" "}
                 {!(hideSelectAll || searchValue) && (
                   <CommandGroup>
@@ -1072,10 +1226,7 @@ export const MultiSelect = React.forwardRef<MultiSelectRef, MultiSelectProps>(
                       aria-label={`Select all ${
                         getAllOptions().length
                       } options`}
-                      aria-selected={
-                        selectedValues.length ===
-                        getAllOptions().filter((opt) => !opt.disabled).length
-                      }
+                      aria-selected={isSelectAllChecked}
                       className="cursor-pointer"
                       key="all"
                       onSelect={toggleAll}
@@ -1085,25 +1236,14 @@ export const MultiSelect = React.forwardRef<MultiSelectRef, MultiSelectProps>(
                         aria-hidden="true"
                         className={cn(
                           "me-2 flex h-4 w-4 items-center justify-center rounded-sm border border-primary",
-                          selectedValues.length ===
-                            getAllOptions().filter((opt) => !opt.disabled)
-                              .length
+                          isSelectAllChecked
                             ? "bg-primary text-primary-foreground"
                             : "opacity-50 [&_svg]:invisible",
                         )}
                       >
                         <CheckIcon className="h-4 w-4" />
                       </div>
-                      <span>
-                        ({uiLabels.selectAll ?? "Select All"}
-                        {getAllOptions().length > 20
-                          ? ` - ${
-                              uiLabels.optionsCount?.(getAllOptions().length) ??
-                              `${getAllOptions().length} options`
-                            }`
-                          : ""}
-                        )
-                      </span>
+                      <span>{labels.selectAll(getAllOptions().length)}</span>
                     </CommandItem>
                   </CommandGroup>
                 )}
@@ -1126,6 +1266,7 @@ export const MultiSelect = React.forwardRef<MultiSelectRef, MultiSelectProps>(
                             )}
                             disabled={option.disabled}
                             key={option.value}
+                            keywords={option.keywords}
                             onSelect={() => toggleOption(option.value)}
                             role="option"
                           >
@@ -1146,7 +1287,22 @@ export const MultiSelect = React.forwardRef<MultiSelectRef, MultiSelectProps>(
                                 className="me-2 h-4 w-4 text-muted-foreground"
                               />
                             )}
-                            <span>{option.label}</span>
+                            {option.thumbnailUrl ? (
+                              <img
+                                alt=""
+                                className="me-2 h-8 w-8 rounded-sm object-cover"
+                                src={option.thumbnailUrl}
+                              />
+                            ) : null}
+                            <span className="min-w-0 flex-1">
+                              <span className="block truncate">{option.label}</span>
+                              {option.description ? (
+                                <span className="block truncate text-muted-foreground text-xs">
+                                  {option.description}
+                                </span>
+                              ) : null}
+                            </span>
+                            {renderOption?.(option)}
                           </CommandItem>
                         )
                       })}
@@ -1169,6 +1325,7 @@ export const MultiSelect = React.forwardRef<MultiSelectRef, MultiSelectProps>(
                           )}
                           disabled={option.disabled}
                           key={option.value}
+                          keywords={option.keywords}
                           onSelect={() => toggleOption(option.value)}
                           role="option"
                         >
@@ -1189,12 +1346,28 @@ export const MultiSelect = React.forwardRef<MultiSelectRef, MultiSelectProps>(
                               className="me-2 h-4 w-4 text-muted-foreground"
                             />
                           )}
-                          <span>{option.label}</span>
+                          {option.thumbnailUrl ? (
+                            <img
+                              alt=""
+                              className="me-2 h-8 w-8 rounded-sm object-cover"
+                              src={option.thumbnailUrl}
+                            />
+                          ) : null}
+                          <span className="min-w-0 flex-1">
+                            <span className="block truncate">{option.label}</span>
+                            {option.description ? (
+                              <span className="block truncate text-muted-foreground text-xs">
+                                {option.description}
+                              </span>
+                            ) : null}
+                          </span>
+                          {renderOption?.(option)}
                         </CommandItem>
                       )
                     })}
                   </CommandGroup>
                 )}
+                {statusIndicator}
                 <CommandSeparator />
                 <CommandGroup>
                   <div className="flex items-center justify-between">
@@ -1204,7 +1377,7 @@ export const MultiSelect = React.forwardRef<MultiSelectRef, MultiSelectProps>(
                           className="flex-1 cursor-pointer justify-center"
                           onSelect={handleClear}
                         >
-                          {uiLabels.clear ?? "Clear"}
+                          {labels.clear}
                         </CommandItem>
                         <Separator
                           className="flex h-full min-h-6"
@@ -1216,7 +1389,7 @@ export const MultiSelect = React.forwardRef<MultiSelectRef, MultiSelectProps>(
                       className="max-w-full flex-1 cursor-pointer justify-center"
                       onSelect={() => setIsPopoverOpen(false)}
                     >
-                      {uiLabels.close ?? "Close"}
+                      {labels.close}
                     </CommandItem>
                   </div>
                 </CommandGroup>
@@ -1239,4 +1412,4 @@ export const MultiSelect = React.forwardRef<MultiSelectRef, MultiSelectProps>(
 )
 
 MultiSelect.displayName = "MultiSelect"
-export type { MultiSelectOption, MultiSelectGroup, MultiSelectProps }
+export type { MultiSelectGroup }

@@ -1,25 +1,19 @@
 "use client"
 
 import {
-  type BroadcastFlowType,
+  type BroadcastPlanPolicy,
   type BroadcastScheduleType,
   type BroadcastSubaction,
   broadcastChannelCapabilities,
   broadcastFlowTypes,
   broadcastSubactions,
   type ChannelType,
+  type ContactFilterField,
   findBroadcastChannelCapability,
+  isTemplateBroadcastSubaction,
 } from "@chatbotx.io/database/partials"
-import {
-  extractMessengerFlowButtons,
-  extractMessengerTemplateParams,
-  extractTemplateParams,
-  type MessengerTemplateComponent,
-  type MessengerTemplateParams,
-  stepTypes,
-  type TemplateComponent,
-  type WaTemplateParams,
-} from "@chatbotx.io/flow-config"
+import { usesRestrictedFields } from "@chatbotx.io/database/queries/contact-filter/permission"
+import { stepTypes } from "@chatbotx.io/flow-config"
 import { ComboboxField } from "@chatbotx.io/ui/components/form/combobox-field"
 import { DateTimePickerField } from "@chatbotx.io/ui/components/form/date-picker-field"
 import { SelectField } from "@chatbotx.io/ui/components/form/select-field"
@@ -31,6 +25,7 @@ import {
   CardTitle,
 } from "@chatbotx.io/ui/components/ui/card"
 import { Form } from "@chatbotx.io/ui/components/ui/form"
+import { Separator } from "@chatbotx.io/ui/components/ui/separator"
 import { useDebouncedCallback } from "@chatbotx.io/ui/hooks/use-debounced-callback"
 import { zodResolver } from "@hookform/resolvers/zod"
 import { useHookFormAction } from "@next-safe-action/adapter-react-hook-form/hooks"
@@ -41,32 +36,55 @@ import { useTranslations } from "next-intl"
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { useFormContext, useWatch } from "react-hook-form"
 import { toast } from "sonner"
+import { RecurrenceRuleFields } from "@/components/recurrence/recurrence-rule-fields"
+import { useRecurrenceRuleSwitch } from "@/components/recurrence/use-recurrence-rule-switch"
 import { createBroadcastAction } from "@/features/broadcasts/actions/create-broadcast.action"
+import { updateDraftBroadcastAction } from "@/features/broadcasts/actions/update-draft-broadcast.action"
 import { BroadcastAudiencePreviewDialog } from "@/features/broadcasts/components/broadcast-audience-preview-dialog"
 import { BroadcastConfirmDialog } from "@/features/broadcasts/components/broadcast-confirm-dialog"
+import { BroadcastPlanLimitDialog } from "@/features/broadcasts/components/broadcast-plan-limit-dialog"
+import { useBroadcastPlanLimit } from "@/features/broadcasts/hooks/use-broadcast-plan-limit"
+import { useInvalidateBroadcastRuns } from "@/features/broadcasts/hooks/use-invalidate-broadcast-runs"
+import { isBroadcastPlanLimitOutcome } from "@/features/broadcasts/lib/broadcast-plan-limit"
+import { isBroadcastRestrictedFilterOutcome } from "@/features/broadcasts/lib/broadcast-restricted-filter"
 import {
   type BroadcastContentType,
+  type BroadcastTargetRequest,
   broadcastContentTypes,
   createBroadcastRequest,
-} from "@/features/broadcasts/schemas/action"
+} from "@/features/broadcasts/schema/action"
 import { useWorkspaceId } from "@/hooks/routing"
 import { ContactFilter } from "../contact-filter"
-import type { ContactFilterCriteria } from "../contact-filter/schemas"
+import type { ContactFilterCriteria } from "../contact-filter/schema"
 import { useContactStore } from "../contacts/provider/contact-store-context"
-import { useFlowStore } from "../flows/provider/flow-store-context"
-import { useFlowTemplate } from "../flows/react-flow/stores/flow-template-store-provider"
+import { type FlowStateFilter, useFlows } from "../flows/provider/flow-hook"
 import { InboxIcon } from "../inboxes/components/inbox-icon"
-import { MessengerTemplateParamsForm } from "../integration-messenger/message-templates/components/template-params-form"
-import { MessengerTemplatePreview } from "../integration-messenger/message-templates/components/template-preview"
-import { TemplateParamsForm } from "../integration-whatsapp/message-templates/components/template-params-form"
-import { TemplatePreview } from "../integration-whatsapp/message-templates/components/template-preview"
-import type { MessageTemplateWithComponents } from "../integration-whatsapp/message-templates/schema/resource"
-import { useIntegrationStore } from "../integration-whatsapp/provider/integration-store-context"
+import { BroadcastFlowTargets } from "./components/broadcast-flow-targets"
+import { BroadcastFlowTypeSelector } from "./components/broadcast-flow-type-selector"
+import { BroadcastInboxMultiSelect } from "./components/broadcast-inbox-multi-select"
+import { BroadcastSendLimitFields } from "./components/broadcast-send-limit-fields"
+import { BroadcastTemplateTargets } from "./components/broadcast-template-targets"
 import { BroadcastTextMessageEditor } from "./components/broadcast-text-message-editor"
-import { MessengerBroadcastFlowButtons } from "./components/messenger-broadcast-flow-buttons"
-import { getBroadcastExcludedFilterFields } from "./lib/broadcast-filter-fields"
+import {
+  getBroadcastExcludedFilterFields,
+  getBroadcastRestrictedFilterFields,
+} from "./lib/broadcast-filter-fields"
+import type { FlowForTargets } from "./lib/broadcast-flow-targets"
+import {
+  resolveReceiversCountLabelKey,
+  resolveWindowedReceiversCount,
+} from "./lib/broadcast-send-limit"
+import {
+  hasSameTargetReferences,
+  resolveAudienceInboxIds,
+  syncTargetsWithInboxIds,
+} from "./lib/broadcast-targets"
 import { supportsBroadcastTextMessage } from "./lib/broadcast-text-message"
-import { buildCreateBroadcastDefaultValues } from "./lib/create-broadcast-defaults"
+import {
+  buildCreateBroadcastDefaultValues,
+  type EditBroadcastDraft,
+} from "./lib/create-broadcast-defaults"
+import { buildBroadcastScheduleTypeOptions } from "./lib/schedule-type-options"
 
 type BroadcastConfig = {
   value: ChannelType
@@ -76,6 +94,20 @@ type BroadcastConfig = {
     name: string
     description: string
   }[]
+}
+
+export const buildBroadcastFlowFilter = (
+  subaction: BroadcastSubaction | undefined,
+): FlowStateFilter => {
+  if (subaction === broadcastSubactions.enum.whatsappTemplateMessage) {
+    return {
+      startType: stepTypes.enum.sendWaTemplateMessage,
+    }
+  }
+  if (subaction === broadcastSubactions.enum.messengerTemplateMessage) {
+    return { startType: stepTypes.enum.sendMessengerTemplateMessage }
+  }
+  return {}
 }
 
 const getConfigs = (t: ReturnType<typeof useTranslations>) =>
@@ -104,35 +136,68 @@ type CreateBroadcastFormProps = {
    * step is skipped since `watchedChannel` is already non-empty.
    */
   initialChannel?: ChannelType
-  initialIntegrationWhatsappId?: string
+  /** Pages preselected by a deep-link (resolved server-side from the integration). */
+  initialInboxIds?: string[]
   initialContactFilter?: ContactFilterCriteria
+  /**
+   * Edit mode: an existing `draft` reopened from the list. The same schema and
+   * footer apply — "Save as draft" keeps it a draft, "Confirm" schedules it —
+   * only the bound action and the success toast differ.
+   */
+  editDraft?: EditBroadcastDraft
+  planPolicy: BroadcastPlanPolicy
 }
 
 export function CreateBroadcastForm({
   canViewEmailAndPhone = true,
   workspaceId,
   initialChannel,
-  initialIntegrationWhatsappId,
+  initialInboxIds,
   initialContactFilter,
+  editDraft,
+  planPolicy,
 }: CreateBroadcastFormProps) {
   const t = useTranslations()
   const router = useRouter()
 
-  const { appendFilter, resetFilter, getAllActiveFlows } = useFlowStore(
-    (state) => state,
-  )
+  const isEditing = Boolean(editDraft)
+  const [confirmOpen, setConfirmOpen] = useState(false)
+  const planLimit = useBroadcastPlanLimit()
+  const invalidateRuns = useInvalidateBroadcastRuns()
 
   const { form, handleSubmitWithAction } = useHookFormAction(
-    createBroadcastAction.bind(null, workspaceId),
+    editDraft
+      ? updateDraftBroadcastAction.bind(null, workspaceId, editDraft.id)
+      : createBroadcastAction.bind(null, workspaceId),
     zodResolver(createBroadcastRequest),
     {
       actionProps: {
-        onSuccess: () => {
+        onSuccess: ({ data }) => {
+          if (isBroadcastRestrictedFilterOutcome(data)) {
+            setConfirmOpen(false)
+            toast.error(t("broadcasts.restrictedFilterNote"))
+            return
+          }
+          if (isBroadcastPlanLimitOutcome(data)) {
+            setConfirmOpen(false)
+            planLimit.show(data)
+            return
+          }
+          const status = data && "status" in data ? data.status : undefined
           toast.success(
-            t("messages.createdSuccess", {
-              feature: t("fields.broadcast.label"),
-            }),
+            t(
+              isEditing ? "messages.updatedSuccess" : "messages.createdSuccess",
+              {
+                feature: t(
+                  status === "draft"
+                    ? "broadcasts.status.draft"
+                    : "fields.broadcast.label",
+                ),
+              },
+            ),
           )
+          // Re-arming a series writes slot records its runs page must show.
+          invalidateRuns()
           router.push(`/space/${workspaceId}/broadcasts`)
         },
         onError: ({ error }) => {
@@ -143,15 +208,30 @@ export function CreateBroadcastForm({
       },
       formProps: {
         mode: "onChange",
-        defaultValues: buildCreateBroadcastDefaultValues({
-          initialChannel,
-          initialIntegrationWhatsappId,
-          initialContactFilter,
-        }),
+        defaultValues:
+          editDraft?.defaultValues ??
+          buildCreateBroadcastDefaultValues({
+            initialChannel,
+            initialInboxIds,
+            initialContactFilter,
+          }),
       },
       errorMapProps: {},
     },
   )
+
+  const handleSaveAsDraft = async (): Promise<void> => {
+    form.setValue("saveAsDraft", true, { shouldDirty: false })
+    try {
+      await handleSubmitWithAction()
+    } finally {
+      // If validation or the action itself fails, `saveAsDraft` must not
+      // stay `true` — otherwise a later Enter-key submit (which reuses this
+      // same form's onSubmit) would silently create a draft instead of
+      // sending.
+      form.setValue("saveAsDraft", false, { shouldDirty: false })
+    }
+  }
 
   const watchedSubAction = useWatch({
     control: form.control,
@@ -161,37 +241,24 @@ export function CreateBroadcastForm({
     control: form.control,
     name: "channel",
   })
-  const watchedIntegrationWhatsappId = useWatch({
+  const watchedContactFilterForLock = useWatch({
     control: form.control,
-    name: "integrationWhatsappId",
+    name: "contactFilter",
   })
-
-  useEffect(() => {
-    if (watchedSubAction === broadcastSubactions.enum.whatsappTemplateMessage) {
-      appendFilter({
-        startType: stepTypes.enum.sendWaTemplateMessage,
-        integrationWhatsappId: watchedIntegrationWhatsappId,
-      })
-      getAllActiveFlows()
-    } else if (
-      watchedSubAction === broadcastSubactions.enum.messengerTemplateMessage
-    ) {
-      appendFilter({
-        startType: stepTypes.enum.sendMessengerTemplateMessage,
-      })
-      getAllActiveFlows()
-    } else {
-      resetFilter()
-      getAllActiveFlows()
-    }
-    return
-  }, [
-    watchedSubAction,
-    watchedIntegrationWhatsappId,
-    appendFilter,
-    resetFilter,
-    getAllActiveFlows,
-  ])
+  // A stored filter can hold conditions this member may not view. They stay
+  // locked in the form and the broadcast service refuses to save or send
+  // them, so the buttons and the Enter-key submit are blocked instead of
+  // failing after the click.
+  const lockedFields = getBroadcastRestrictedFilterFields(canViewEmailAndPhone)
+  const hasLockedConditions = usesRestrictedFields(
+    watchedContactFilterForLock,
+    canViewEmailAndPhone,
+  )
+  const flowFilter = useMemo(
+    () => buildBroadcastFlowFilter(watchedSubAction),
+    [watchedSubAction],
+  )
+  const { data: flows = [] } = useFlows(workspaceId, { filter: flowFilter })
 
   return (
     <div className="flex flex-col items-center overflow-y-auto px-10 py-10">
@@ -199,7 +266,13 @@ export function CreateBroadcastForm({
         <form
           className="mx-auto mt-10 mb-10 w-full max-w-2xl flex-1 space-y-4"
           id="broadcast-form"
-          onSubmit={handleSubmitWithAction}
+          onSubmit={(event) => {
+            if (hasLockedConditions) {
+              event.preventDefault()
+              return
+            }
+            return handleSubmitWithAction(event)
+          }}
         >
           {!watchedChannel && <CreateBroadcastChooseChannel />}
 
@@ -211,11 +284,30 @@ export function CreateBroadcastForm({
             <CreateBroadcastChooseFlow
               canViewEmailAndPhone={canViewEmailAndPhone}
               channel={watchedChannel}
+              confirmOpen={confirmOpen}
+              flows={flows}
+              hasLockedConditions={hasLockedConditions}
+              hydrated={
+                editDraft && {
+                  targets: editDraft.defaultValues.targets,
+                  recurrenceOccurrenceCount:
+                    editDraft.recurrenceOccurrenceCount,
+                }
+              }
+              lockedFields={lockedFields}
+              onConfirmOpenChange={setConfirmOpen}
+              onSaveAsDraft={handleSaveAsDraft}
+              planPolicy={planPolicy}
               subaction={watchedSubAction}
             />
           )}
         </form>
       </Form>
+      <BroadcastPlanLimitDialog
+        onDismiss={planLimit.dismiss}
+        onOpenPricing={planLimit.openPricing}
+        state={planLimit.state}
+      />
     </div>
   )
 }
@@ -343,98 +435,6 @@ function CreateBroadcastChooseSubaction({ channel }: { channel: ChannelType }) {
   )
 }
 
-function BroadcastFlowTypeSelector({
-  subaction,
-}: {
-  subaction: BroadcastSubaction | null
-}) {
-  const t = useTranslations()
-  const { setValue } = useFormContext()
-  const flowTypes: Array<{
-    value: BroadcastFlowType
-    label: string
-    description: string
-  }> = [
-    {
-      value: broadcastFlowTypes.enum.flow,
-      label: t("broadcasts.flowType.flow.title"),
-      description: t("broadcasts.flowType.flow.description"),
-    },
-    {
-      value: broadcastFlowTypes.enum.template,
-      label: t("broadcasts.flowType.template.title"),
-      description: t("broadcasts.flowType.template.description"),
-    },
-  ]
-
-  const [selectedType, setSelectedType] = useState<BroadcastFlowType>(
-    broadcastFlowTypes.enum.flow,
-  )
-
-  const handleTypeChange = useCallback(
-    (type: BroadcastFlowType) => {
-      setSelectedType(type)
-      setValue("templateType", type)
-
-      if (type === broadcastFlowTypes.enum.flow) {
-        setValue("templateId", undefined)
-        setValue("buttons", [])
-      } else {
-        setValue("flowId", undefined)
-      }
-    },
-    [setValue],
-  )
-
-  if (
-    subaction !== broadcastSubactions.enum.whatsappTemplateMessage &&
-    subaction !== broadcastSubactions.enum.messengerTemplateMessage
-  ) {
-    return null
-  }
-
-  return (
-    <div className="grid grid-cols-2 gap-3">
-      {flowTypes.map((flowType) => (
-        // biome-ignore lint/a11y/useSemanticElements: complex styling requires div
-        <div
-          className={`flex cursor-pointer items-center gap-3 rounded-lg border p-4 transition-colors ${
-            selectedType === flowType.value
-              ? "border-primary bg-primary/5"
-              : "border-gray-200 hover:border-gray-300"
-          }`}
-          key={flowType.value}
-          onClick={() => handleTypeChange(flowType.value)}
-          onKeyDown={(e) => {
-            if (e.key === "Enter" || e.key === " ") {
-              e.preventDefault()
-              handleTypeChange(flowType.value)
-            }
-          }}
-          role="button"
-          tabIndex={0}
-        >
-          <div
-            className={`flex h-5 w-5 items-center justify-center rounded-full border-2 ${
-              selectedType === flowType.value
-                ? "border-primary bg-primary"
-                : "border-gray-300"
-            }`}
-          >
-            {selectedType === flowType.value && (
-              <div className="h-2 w-2 rounded-full bg-white" />
-            )}
-          </div>
-          <div className="flex-1">
-            <div className="font-medium text-sm">{flowType.label}</div>
-            <div className="text-gray-500 text-xs">{flowType.description}</div>
-          </div>
-        </div>
-      ))}
-    </div>
-  )
-}
-
 function BroadcastContentTypeSelector() {
   const t = useTranslations()
   const { control, setValue } = useFormContext()
@@ -514,7 +514,25 @@ function BroadcastContentTypeSelector() {
 
 type CreateBroadcastChooseFlowProps = {
   canViewEmailAndPhone: boolean
+  /** The filter uses fields this member may not view: nothing can be sent or saved. */
+  hasLockedConditions: boolean
+  /** The filter fields this member may not view, shown locked in the condition editor. */
+  lockedFields: ContactFilterField[]
   channel: ChannelType
+  flows: FlowForTargets[]
+  /**
+   * Targets an edited draft was hydrated with, so each page's template effect
+   * can tell a still-hydrated selection from one the user changed. Absent when
+   * creating.
+   */
+  hydrated?: {
+    targets: BroadcastTargetRequest[]
+    recurrenceOccurrenceCount: number
+  }
+  confirmOpen: boolean
+  onConfirmOpenChange: (open: boolean) => void
+  onSaveAsDraft: () => Promise<void>
+  planPolicy: BroadcastPlanPolicy
   subaction: BroadcastSubaction
 }
 
@@ -523,6 +541,7 @@ function CreateBroadcastChooseFlow(props: CreateBroadcastChooseFlowProps) {
   const router = useRouter()
   const {
     contactInboxesCount: count,
+    contactInboxesCountCapped: countCapped,
     getContactInboxesCount,
     loadingInboxesCount,
   } = useContactStore((state) => state)
@@ -534,20 +553,9 @@ function CreateBroadcastChooseFlow(props: CreateBroadcastChooseFlowProps) {
   const workspaceId = useWorkspaceId()
 
   const schedulesOptions = useMemo(
-    () => [
-      {
-        value: "now",
-        label: t("fields.schedule.now"),
-      },
-      {
-        value: "future",
-        label: t("fields.schedule.scheduled"),
-      },
-    ],
+    () => buildBroadcastScheduleTypeOptions(t),
     [t],
   )
-
-  const { flows } = useFlowStore((state) => state)
   const [subactionInfo, setSubactionInfo] = useState<{
     value: BroadcastSubaction
     name: string
@@ -558,7 +566,7 @@ function CreateBroadcastChooseFlow(props: CreateBroadcastChooseFlowProps) {
     description: "",
   })
 
-  const { control, setValue, formState } = useFormContext()
+  const { control, setValue, getValues, formState } = useFormContext()
   const watchedTemplateType = useWatch({ control, name: "templateType" })
   const watchedContentType = useWatch({ control, name: "contentType" }) as
     | BroadcastContentType
@@ -575,19 +583,55 @@ function CreateBroadcastChooseFlow(props: CreateBroadcastChooseFlowProps) {
     control,
     name: "integrationMessengerId",
   })
-  const watchedTemplateId = useWatch({ control, name: "templateId" })
+  const watchedInboxIds = (useWatch({ control, name: "inboxIds" }) ??
+    []) as string[]
+  const watchedTargets = (useWatch({ control, name: "targets" }) ??
+    []) as BroadcastTargetRequest[]
   const watchedContactFilter = useWatch({ control, name: "contactFilter" })
-  const watchedTemplateData = useWatch({ control, name: "templateData" }) as
-    | WaTemplateParams
-    | undefined
-  const watchedMessengerTemplateData = watchedTemplateData as
-    | MessengerTemplateParams
-    | undefined
+  const watchedAudienceRangeStart = useWatch({
+    control,
+    name: "audienceRangeStart",
+  }) as number | undefined
+  const watchedAudienceRangeEnd = useWatch({
+    control,
+    name: "audienceRangeEnd",
+  }) as number | undefined
+
+  const isTemplateSubaction = isTemplateBroadcastSubaction(props.subaction)
+  const sendsTemplate = watchedTemplateType === broadcastFlowTypes.enum.template
+
+  // `targets` mirrors the page multi-select: keyed by value so the effect
+  // only runs when the selection changes, not on every render.
+  const inboxIdsKey = watchedInboxIds.join(",")
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `inboxIdsKey` stands in for `watchedInboxIds` by value
+  useEffect(() => {
+    if (!isTemplateSubaction) {
+      return
+    }
+    const currentTargets = (getValues("targets") ??
+      []) as BroadcastTargetRequest[]
+    const synced = syncTargetsWithInboxIds(currentTargets, watchedInboxIds)
+    if (!hasSameTargetReferences(currentTargets, synced)) {
+      setValue("targets", synced, { shouldValidate: true })
+    }
+  }, [inboxIdsKey, isTemplateSubaction, getValues, setValue])
+
+  const audienceInboxIds = useMemo(
+    () =>
+      resolveAudienceInboxIds({
+        isTemplateSubaction,
+        sendsTemplate,
+        inboxIds: watchedInboxIds,
+        targets: watchedTargets,
+      }),
+    [isTemplateSubaction, sendsTemplate, watchedInboxIds, watchedTargets],
+  )
 
   const receiversCountParams = useMemo(
     () => ({
       contactFilter: watchedContactFilter,
       channel: props.channel,
+      inboxIds: audienceInboxIds,
       integrationWhatsappId: watchedIntegrationWhatsappId,
       integrationMessengerId: watchedIntegrationMessengerId,
       subaction: props.subaction,
@@ -596,6 +640,7 @@ function CreateBroadcastChooseFlow(props: CreateBroadcastChooseFlowProps) {
       watchedContactFilter,
       props.channel,
       props.subaction,
+      audienceInboxIds,
       watchedIntegrationWhatsappId,
       watchedIntegrationMessengerId,
     ],
@@ -624,46 +669,21 @@ function CreateBroadcastChooseFlow(props: CreateBroadcastChooseFlowProps) {
     loadingInboxesCount ||
     completedReceiversCountQueryKey !== receiversCountQueryKey
 
-  const [selectedTemplate, setSelectedTemplate] =
-    useState<MessageTemplateWithComponents | null>(null)
-
-  const { integrations } = useIntegrationStore((state) => state)
-  const whatsappTemplates = useFlowTemplate((s) => s.whatsappTemplates)
-  const setIntegrationWhatsappId = useFlowTemplate(
-    (s) => s.setIntegrationWhatsappId,
-  )
-
-  const messengerTemplatesData = useFlowTemplate(
-    (state) => state.messengerTemplates,
-  )
-
-  const messengerIntegrationOptions = useMemo(() => {
-    const map = new Map<string, string>()
-    for (const template of messengerTemplatesData) {
-      if (template.integrationMessenger) {
-        map.set(
-          template.integrationMessenger.id,
-          template.integrationMessenger.name,
-        )
-      }
-    }
-    return [...map.entries()].map(([value, label]) => ({ value, label }))
-  }, [messengerTemplatesData])
-
-  const filteredMessengerTemplates = useMemo(
+  // The range fields never change *which* rows match — only how many are
+  // taken — so they are never sent to the (expensive) count route; the
+  // unwindowed total above is fetched exactly as before, and clamped to the
+  // range here. Typing in the range fields costs zero requests.
+  const windowedReceivers = useMemo(
     () =>
-      messengerTemplatesData.filter(
-        (template) =>
-          template.integrationMessengerId === watchedIntegrationMessengerId,
+      resolveWindowedReceiversCount(
+        { total: count || 0, capped: countCapped },
+        {
+          audienceRangeStart: watchedAudienceRangeStart,
+          audienceRangeEnd: watchedAudienceRangeEnd,
+        },
       ),
-    [messengerTemplatesData, watchedIntegrationMessengerId],
+    [count, countCapped, watchedAudienceRangeStart, watchedAudienceRangeEnd],
   )
-
-  const [selectedMessengerTemplate, setSelectedMessengerTemplate] = useState<
-    (typeof messengerTemplatesData)[number] | null
-  >(null)
-
-  const [confirmOpen, setConfirmOpen] = useState(false)
 
   const excludeFields = useMemo(
     () =>
@@ -679,13 +699,23 @@ function CreateBroadcastChooseFlow(props: CreateBroadcastChooseFlowProps) {
     router.push(`/space/${workspaceId}/broadcasts`)
   }, [router, workspaceId])
 
+  const { selectScheduleType } = useRecurrenceRuleSwitch({
+    read: () => getValues("recurrence"),
+    write: (rule) => setValue("recurrence", rule, { shouldValidate: true }),
+  })
+
   const handleScheduleTypeChange = useCallback(
     (value: BroadcastScheduleType) => {
-      if (value === "now") {
-        setValue("schedulesAt", null)
+      if (value !== "future") {
+        // Revalidate: clearing an expired `future` time must refresh
+        // `formState.isValid` (mode "onChange" only recomputes on a validated
+        // change), otherwise the submit buttons stay disabled on a stale
+        // schedule error.
+        setValue("schedulesAt", null, { shouldValidate: true })
       }
+      selectScheduleType(value === "recurring")
     },
-    [setValue],
+    [selectScheduleType, setValue],
   )
 
   const defaultDateTime = useMemo(() => add(new Date(), { minutes: 15 }), [])
@@ -729,71 +759,10 @@ function CreateBroadcastChooseFlow(props: CreateBroadcastChooseFlowProps) {
   }, [props.channel, props.subaction, t])
 
   useEffect(() => {
-    if (watchedIntegrationWhatsappId) {
-      setIntegrationWhatsappId(watchedIntegrationWhatsappId)
-      // Clear stale template selection from previous integration
-      setValue("templateId", undefined)
-      setValue("templateData", undefined)
-      setSelectedTemplate(null)
-    }
-  }, [watchedIntegrationWhatsappId, setIntegrationWhatsappId, setValue])
-
-  useEffect(() => {
     latestReceiversCountQueryKeyRef.current = receiversCountQueryKey
     setCompletedReceiversCountQueryKey(null)
     fetchReceiversCount(receiversCountParams, receiversCountQueryKey)
   }, [fetchReceiversCount, receiversCountParams, receiversCountQueryKey])
-
-  useEffect(() => {
-    if (watchedTemplateId && whatsappTemplates.length > 0) {
-      const template = whatsappTemplates.find(
-        (t) => t.id === watchedTemplateId,
-      ) as MessageTemplateWithComponents | undefined
-      if (template) {
-        setSelectedTemplate(template)
-        const initialParams = extractTemplateParams(
-          template.components as TemplateComponent[],
-        )
-        setValue("templateData", initialParams)
-      } else {
-        setSelectedTemplate(null)
-        setValue("templateData", undefined)
-      }
-    }
-  }, [watchedTemplateId, whatsappTemplates, setValue])
-
-  useEffect(() => {
-    if (
-      props.subaction !== broadcastSubactions.enum.messengerTemplateMessage ||
-      !watchedTemplateId ||
-      messengerTemplatesData.length === 0
-    ) {
-      return
-    }
-
-    const template = messengerTemplatesData.find(
-      (t) => t.id === watchedTemplateId,
-    )
-    if (template) {
-      setSelectedMessengerTemplate(template)
-      const initialParams = extractMessengerTemplateParams(
-        template.components as MessengerTemplateComponent[],
-        template.parameterFormat as "POSITIONAL" | "NAMED",
-      )
-      setValue("templateData", initialParams)
-      // seed flow buttons from template
-      setValue(
-        "buttons",
-        extractMessengerFlowButtons(
-          template.components as MessengerTemplateComponent[],
-        ).map((b) => ({ id: b.id, label: b.label, flowId: "" })),
-      )
-    } else {
-      setSelectedMessengerTemplate(null)
-      setValue("templateData", undefined)
-      setValue("buttons", []) // clear buttons
-    }
-  }, [props.subaction, watchedTemplateId, messengerTemplatesData, setValue])
 
   return (
     <div className="mx-auto flex w-full max-w-2xl flex-col gap-6">
@@ -825,156 +794,42 @@ function CreateBroadcastChooseFlow(props: CreateBroadcastChooseFlowProps) {
           <BroadcastFlowTypeSelector subaction={props.subaction} />
           {canSendText && <BroadcastContentTypeSelector />}
 
-          {props.subaction ===
-            broadcastSubactions.enum.whatsappTemplateMessage && (
-            <>
-              <ComboboxField
-                emptyText={t("actions.noRecordFound")}
-                key="integrationWhatsappId"
-                label={t("fields.whatsappChannel.label")}
-                name="integrationWhatsappId"
-                options={integrations.map((integration) => ({
-                  label: integration.name,
-                  value: integration.id,
-                }))}
-                placeholder={t("actions.pleaseSelect")}
-                required={true}
-              />
-
-              {watchedTemplateType === broadcastFlowTypes.enum.template && (
-                <>
-                  <ComboboxField
-                    emptyText={t("actions.noRecordFound")}
-                    key="templateId"
-                    label={t("fields.templateId.label")}
-                    name="templateId"
-                    options={whatsappTemplates.map((template) => ({
-                      label: `${template.name} (${template.language})`,
-                      value: template.id,
-                    }))}
-                    placeholder={t("actions.pleaseSelect")}
-                    required={true}
-                  />
-
-                  {selectedTemplate && (
-                    <div className="space-y-4">
-                      <TemplateParamsForm
-                        components={
-                          selectedTemplate.components as TemplateComponent[]
-                        }
-                        parentName="templateData"
-                      />
-                      <div>
-                        <div className="mb-2 font-medium text-xs">
-                          {t("flows.fields.preview")}
-                        </div>
-                        <TemplatePreview
-                          bodyParams={watchedTemplateData?.body || []}
-                          buttonParams={watchedTemplateData?.button || []}
-                          components={
-                            selectedTemplate.components as TemplateComponent[]
-                          }
-                          headerParams={watchedTemplateData?.header || []}
-                          limitedTimeOfferParam={
-                            watchedTemplateData?.limited_time_offer
-                          }
-                        />
-                      </div>
-                    </div>
-                  )}
-                </>
-              )}
-            </>
+          {isTemplateSubaction && (
+            <BroadcastInboxMultiSelect channel={props.channel} />
           )}
 
-          {props.subaction ===
-            broadcastSubactions.enum.messengerTemplateMessage && (
-            <>
-              <ComboboxField
-                emptyText={t("actions.noRecordFound")}
-                key="integrationMessengerId"
-                label={t("fields.messengerChannel.label")}
-                name="integrationMessengerId"
-                options={messengerIntegrationOptions}
-                placeholder={t("actions.pleaseSelect")}
-                required={true}
-              />
-
-              {watchedTemplateType === broadcastFlowTypes.enum.template && (
-                <>
-                  <ComboboxField
-                    emptyText={t("actions.noRecordFound")}
-                    key="messengerTemplateId"
-                    label={t("fields.messengerTemplateId.label")}
-                    name="templateId"
-                    options={filteredMessengerTemplates.map((template) => ({
-                      label: `${template.name} (${template.language})`,
-                      value: template.id,
-                    }))}
-                    placeholder={t("actions.pleaseSelect")}
-                    required={true}
-                  />
-
-                  {selectedMessengerTemplate && (
-                    <div className="space-y-4">
-                      <MessengerTemplateParamsForm
-                        components={
-                          selectedMessengerTemplate.components as MessengerTemplateComponent[]
-                        }
-                        parameterFormat={
-                          selectedMessengerTemplate.parameterFormat as
-                            | "POSITIONAL"
-                            | "NAMED"
-                        }
-                        parentName="templateData"
-                      />
-                      <div>
-                        <div className="mb-2 font-medium text-xs">
-                          {t("flows.fields.preview")}
-                        </div>
-                        <MessengerTemplatePreview
-                          bodyParams={watchedMessengerTemplateData?.body || []}
-                          buttonParams={
-                            watchedMessengerTemplateData?.button || []
-                          }
-                          components={
-                            selectedMessengerTemplate.components as MessengerTemplateComponent[]
-                          }
-                          headerParams={
-                            watchedMessengerTemplateData?.header || []
-                          }
-                        />
-                      </div>
-                      <MessengerBroadcastFlowButtons />
-                    </div>
-                  )}
-                </>
-              )}
-            </>
+          {isTemplateSubaction && !sendsTemplate && (
+            <BroadcastFlowTargets channel={props.channel} flows={props.flows} />
           )}
 
           {isTextMessage && (
             <BroadcastTextMessageEditor channel={props.channel} />
           )}
 
-          {!isTextMessage &&
-            (!watchedTemplateType ||
-              watchedTemplateType !== broadcastFlowTypes.enum.template) && (
-              <ComboboxField
-                emptyText={t("actions.noRecordFound")}
-                key="flowId"
-                label={t("fields.flowId.label")}
-                name="flowId"
-                options={flows.map((flow) => ({
-                  label: flow.name,
-                  value: flow.id,
-                }))}
-                placeholder={t("actions.pleaseSelect")}
-                required={true}
-              />
-            )}
+          {!(isTextMessage || isTemplateSubaction || sendsTemplate) && (
+            <ComboboxField
+              emptyText={t("actions.noRecordFound")}
+              key="flowId"
+              label={t("fields.flowId.label")}
+              name="flowId"
+              options={props.flows.map((flow) => ({
+                label: flow.name,
+                value: flow.id,
+              }))}
+              placeholder={t("actions.pleaseSelect")}
+              required={true}
+            />
+          )}
         </CardContent>
       </Card>
+
+      {isTemplateSubaction && sendsTemplate && (
+        <BroadcastTemplateTargets
+          channel={props.channel}
+          hydratedTargets={props.hydrated?.targets}
+          subaction={props.subaction}
+        />
+      )}
 
       <Card>
         <CardContent className="flex flex-col gap-6">
@@ -999,7 +854,19 @@ function CreateBroadcastChooseFlow(props: CreateBroadcastChooseFlowProps) {
               label={t("fields.chooseTime.label")}
               name="schedulesAt"
               required
+              // ISO, never a bare "yyyy-MM-dd HH:mm:ss" wall-clock string: the
+              // picked time is a wall-clock time in the OPERATOR's zone, and
+              // only an ISO instant carries that offset to the server. A bare
+              // string is re-read with `new Date(...)` in the server's own zone
+              // (UTC in production), which silently shifts the send time.
+              saveFormat="iso"
               value={defaultDateTime}
+            />
+          )}
+
+          {watchedSchedulesType === "recurring" && (
+            <RecurrenceRuleFields
+              occurrenceCount={props.hydrated?.recurrenceOccurrenceCount}
             />
           )}
         </CardContent>
@@ -1010,29 +877,46 @@ function CreateBroadcastChooseFlow(props: CreateBroadcastChooseFlowProps) {
           <ContactFilter
             excludeFields={excludeFields}
             inboxChannel={props.channel}
+            lockedFields={props.lockedFields}
             parentName="contactFilter"
           />
+
+          {props.hasLockedConditions && (
+            <p className="text-destructive text-sm" role="alert">
+              {t("broadcasts.restrictedFilterNote")}
+            </p>
+          )}
+
+          <Separator />
+
+          <BroadcastSendLimitFields planPolicy={props.planPolicy} />
         </CardContent>
       </Card>
 
       <div className="flex items-center justify-between">
         <Button
           className="h-auto px-0 text-gray-500 text-sm"
-          disabled={isReceiversCountLoading || !count}
+          disabled={
+            props.hasLockedConditions ||
+            isReceiversCountLoading ||
+            !(windowedReceivers.count || windowedReceivers.capped)
+          }
           onClick={() => setAudiencePreviewOpen(true)}
           type="button"
           variant="link"
         >
-          {isReceiversCountLoading ? (
-            <span className="inline-flex items-center gap-1.5">
-              <Loader2Icon className="size-3 animate-spin" />
-              {t("broadcasts.receiversLoading")}
-            </span>
-          ) : (
-            t("broadcasts.receiversCount", {
-              count: count || 0,
-            })
-          )}
+          {props.hasLockedConditions && t("broadcasts.receiversUnavailable")}
+          {!props.hasLockedConditions &&
+            (isReceiversCountLoading ? (
+              <span className="inline-flex items-center gap-1.5">
+                <Loader2Icon className="size-3 animate-spin" />
+                {t("broadcasts.receiversLoading")}
+              </span>
+            ) : (
+              t(resolveReceiversCountLabelKey(windowedReceivers), {
+                count: windowedReceivers.count,
+              })
+            ))}
         </Button>
         <div className="flex justify-end gap-2">
           <Button onClick={handleCancel} type="button" variant="outline">
@@ -1040,8 +924,28 @@ function CreateBroadcastChooseFlow(props: CreateBroadcastChooseFlowProps) {
           </Button>
 
           <Button
-            disabled={!formState.isValid || formState.isSubmitting}
-            onClick={() => setConfirmOpen(true)}
+            disabled={
+              !formState.isValid ||
+              formState.isSubmitting ||
+              props.hasLockedConditions
+            }
+            onClick={() => props.onSaveAsDraft()}
+            type="button"
+            variant="secondary"
+          >
+            {t("actions.saveAsDraft")}
+          </Button>
+
+          <Button
+            disabled={
+              !formState.isValid ||
+              formState.isSubmitting ||
+              props.hasLockedConditions
+            }
+            onClick={() => {
+              setValue("saveAsDraft", false, { shouldDirty: false })
+              props.onConfirmOpenChange(true)
+            }}
             type="button"
           >
             {formState.isSubmitting && <Loader2Icon className="animate-spin" />}
@@ -1049,22 +953,28 @@ function CreateBroadcastChooseFlow(props: CreateBroadcastChooseFlowProps) {
           </Button>
 
           <BroadcastConfirmDialog
-            count={count || 0}
+            count={windowedReceivers.count}
+            countCapped={windowedReceivers.capped}
             isReceiversCountLoading={isReceiversCountLoading}
             isSubmitting={formState.isSubmitting}
-            onOpenChange={setConfirmOpen}
+            isValid={formState.isValid}
+            onOpenChange={props.onConfirmOpenChange}
             onPreviewReceivers={() => setAudiencePreviewOpen(true)}
-            open={confirmOpen}
+            open={props.confirmOpen}
           />
           <BroadcastAudiencePreviewDialog
+            audienceRangeEnd={watchedAudienceRangeEnd}
+            audienceRangeStart={watchedAudienceRangeStart}
             channel={props.channel}
             contactFilter={watchedContactFilter}
+            inboxIds={audienceInboxIds}
             integrationMessengerId={watchedIntegrationMessengerId}
             integrationWhatsappId={watchedIntegrationWhatsappId}
             onOpenChange={setAudiencePreviewOpen}
             open={audiencePreviewOpen}
             subaction={props.subaction}
-            total={count || 0}
+            total={windowedReceivers.count}
+            totalCapped={windowedReceivers.capped}
             workspaceId={workspaceId}
           />
         </div>

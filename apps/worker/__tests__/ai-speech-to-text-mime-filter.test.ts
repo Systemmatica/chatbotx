@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 
-import { isSupportedAudioContentType } from "../src/integration/handlers/speech-to-text"
+import { isSupportedAudioContentType } from "../src/heavy/handlers/audio-mime"
 
 // Telegram video_note (кружки) and regular video replies are stored with a
 // video/* content-type, but they carry an audio track that must still reach

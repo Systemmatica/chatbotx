@@ -1,6 +1,10 @@
 "use client"
 
-import type { WorkspaceMemberPermissions } from "@chatbotx.io/database/partials"
+import type {
+  AdvertisingNetwork,
+  HiddenFeature,
+  WorkspaceMemberPermissions,
+} from "@chatbotx.io/database/partials"
 import {
   Sidebar,
   SidebarContent,
@@ -13,15 +17,20 @@ import {
   ChartPieIcon,
   ChevronsRight,
   CircleIcon,
+  CrosshairIcon,
   EllipsisIcon,
   LayoutGridIcon,
   LightbulbIcon,
   type LucideIcon,
   MagnetIcon,
+  MegaphoneIcon,
   MessageCircleMoreIcon,
+  NewspaperIcon,
+  PhoneCallIcon,
   PlusIcon,
   RadioIcon,
   SlidersHorizontalIcon,
+  SquareKanbanIcon,
   StarIcon,
   WebhookIcon,
   WorkflowIcon,
@@ -29,6 +38,7 @@ import {
 } from "lucide-react"
 
 import Link from "next/link"
+import { usePathname } from "next/navigation"
 import { useTranslations } from "next-intl"
 import type { ComponentProps } from "react"
 import { BrandIcon } from "@/components/brand-icon"
@@ -36,8 +46,10 @@ import { NavHelp } from "@/components/nav-help"
 import { NavMain } from "@/components/nav-main"
 import { NavUsage, type QuotaSummary } from "@/components/nav-usage"
 import { NavUser } from "@/components/nav-user"
+import { SidebarSectionMenu } from "@/components/sidebar-section-menu"
 import { SidebarToggleButton } from "@/components/sidebar-toggle-button"
 import { WorkspaceSwitcher } from "@/components/workspace-switcher"
+import { buildAdsMenu } from "@/features/ads/lib/ads-menu"
 import { usePinnedFlows } from "@/features/flows/hooks/use-pinned-flows"
 import { useProcesses } from "@/features/processes/hooks/use-processes"
 import { colorClassesOf } from "@/features/processes/lib/kinds"
@@ -46,6 +58,7 @@ import type { WorkspaceResource } from "@/features/workspaces/schema/resource"
 import { authClient } from "@/lib/auth/auth-client"
 import {
   hasContactsAccess,
+  hasConversionsReadAccess,
   hasWorkspacePermission,
   PERMISSION_NAV,
   type WorkspacePermissionKey,
@@ -57,9 +70,20 @@ type SidebarNavItem = {
   title: string
   url: string
   icon: LucideIcon
-  permission: WorkspacePermissionKey
   alsoActive?: string[]
-}
+  /** A short tag after the title, e.g. "Beta" for a section still in progress. */
+  badge?: string
+  /** Highlights the item on routes its `url` does not prefix (a section menu's pages). */
+  isActive?: boolean
+} & (
+  | {
+      permission: WorkspacePermissionKey
+      /** An extra visibility rule beyond the permission check below, computed once in the workspace layout via `resolveWorkspaceRealtimeGates`. */
+      visible?: boolean
+    }
+  // An item whose rule is not a plain permission flag has only `visible`.
+  | { permission?: undefined; visible: boolean }
+)
 
 const SETTINGS_GENERAL_URL_SEGMENT = "/settings/general"
 
@@ -67,36 +91,71 @@ const SETTINGS_GENERAL_URL_SEGMENT = "/settings/general"
 const SIDEBAR_PROCESSES_LIMIT = 8
 
 export function AppSidebar({
+  adsNetworksWithConnection,
   workspaceId,
   allWorkspaces,
+  callHistoryNavVisible,
+  canAccessManage,
+  hiddenFeatures,
   isSuperAdmin,
-  isPlatformAdmin,
   permissions,
   quota,
   scheduledForDeletion = false,
-  hiddenFeatures = [],
+  envHiddenFeatures = [],
   staffNotificationsAvailable = false,
   ...props
 }: ComponentProps<typeof Sidebar> & {
+  /** Hidden ad networks the workspace still holds a connection of: their management pages stay in the Ads menu. */
+  adsNetworksWithConnection: ReadonlySet<AdvertisingNetwork>
   workspaceId: string
   allWorkspaces: WorkspaceResource[]
+  /** Gates the Calls nav item: call-history permission AND a connected
+   * call-capable channel. */
+  callHistoryNavVisible: boolean
+  canAccessManage?: boolean
+  /** Feature keys the tenant's white-label policy hides (section menus follow). */
+  hiddenFeatures: ReadonlySet<HiddenFeature>
   isSuperAdmin?: boolean
-  isPlatformAdmin?: boolean
   // Runtime may be a partial object (the jsonb column defaults to `{}`);
   // `hasWorkspacePermission` fails closed on any missing flag.
   permissions: WorkspaceMemberPermissions
   quota: QuotaSummary
   scheduledForDeletion?: boolean
-  hiddenFeatures?: string[]
+  /** Feature ids this instance hides (`HIDDEN_FEATURES`). */
+  envHiddenFeatures?: string[]
   staffNotificationsAvailable?: boolean
 }) {
   const t = useTranslations()
   const { data: session } = authClient.useSession()
   const canSeeFlows =
-    !(scheduledForDeletion || hiddenFeatures.includes("flows")) &&
+    !(scheduledForDeletion || envHiddenFeatures.includes("flows")) &&
     hasWorkspacePermission(permissions, PERMISSION_NAV.flows)
   const { pinnedFlows } = usePinnedFlows(workspaceId, canSeeFlows)
   const { processes } = useProcesses(workspaceId, canSeeFlows)
+  const pathname = usePathname()
+
+  const adsMenu = buildAdsMenu(
+    workspaceId,
+    permissions,
+    hiddenFeatures,
+    adsNetworksWithConnection,
+  )
+  const sectionMenus = [
+    {
+      routePrefix: adsMenu.routePrefix,
+      title: t("ads.title"),
+      backLabel: t("ads.nav.backToMainMenu"),
+      groups: adsMenu.groups.map((group) => ({
+        label: group.labelKey ? t(group.labelKey) : undefined,
+        items: group.items.map((item) => ({
+          title: t(item.labelKey),
+          url: item.url,
+          icon: item.icon,
+          badge: item.soon ? t("ads.nav.soon") : undefined,
+        })),
+      })),
+    },
+  ].filter((menu) => menu.groups.length > 0)
 
   const data = {
     user: {
@@ -128,6 +187,14 @@ export function AppSidebar({
         ],
       },
       {
+        group: "people",
+        id: "pipelines",
+        title: t("fields.pipelines.label"),
+        url: `/space/${workspaceId}/pipelines`,
+        icon: SquareKanbanIcon,
+        permission: PERMISSION_NAV.pipelines,
+      },
+      {
         group: "builder",
         id: "flows",
         title: t("fields.flows.label"),
@@ -150,6 +217,35 @@ export function AppSidebar({
         url: `/space/${workspaceId}/ai-agents`,
         icon: BrainIcon,
         permission: PERMISSION_NAV.flows,
+      },
+      {
+        group: "people",
+        id: "calls",
+        title: t("whatsapp.calls.page.title"),
+        url: `/space/${workspaceId}/calls`,
+        icon: PhoneCallIcon,
+        permission: PERMISSION_NAV.contacts,
+        visible: callHistoryNavVisible,
+      },
+      {
+        group: "builder",
+        id: "conversions",
+        // Brand label: the same word in every language.
+        title: t("conversions.title"),
+        url: `/space/${workspaceId}/conversions`,
+        icon: CrosshairIcon,
+        visible: hasConversionsReadAccess(permissions),
+      },
+      {
+        group: "builder",
+        id: "ads",
+        title: t("ads.title"),
+        // The section's first visible page.
+        url: adsMenu.firstUrl ?? "",
+        icon: MegaphoneIcon,
+        badge: t("fields.beta"),
+        isActive: pathname.startsWith(adsMenu.routePrefix),
+        visible: adsMenu.firstUrl !== undefined,
       },
       {
         group: "builder",
@@ -181,7 +277,7 @@ export function AppSidebar({
         title: t("triggers.title"),
         url: `/space/${workspaceId}/triggers`,
         icon: LightbulbIcon,
-        permission: "superAdmin",
+        permission: PERMISSION_NAV.triggers,
       },
       {
         group: "builder",
@@ -189,7 +285,15 @@ export function AppSidebar({
         title: t("webhooks.title"),
         url: `/space/${workspaceId}/webhooks`,
         icon: WebhookIcon,
-        permission: "superAdmin",
+        permission: PERMISSION_NAV.webhooks,
+      },
+      {
+        group: "builder",
+        id: "posts",
+        title: t("posts.title"),
+        url: `/space/${workspaceId}/posts`,
+        icon: NewspaperIcon,
+        permission: PERMISSION_NAV.posts,
       },
       {
         group: "builder",
@@ -210,15 +314,26 @@ export function AppSidebar({
     ] satisfies SidebarNavItem[],
   }
 
+  const isNavItemVisible = (item: SidebarNavItem): boolean => {
+    // `visible` overrides the default single-permission gate below for an
+    // item whose rule isn't a plain permission flag (Calls, see
+    // `callHistoryNavVisible`).
+    if (item.visible !== undefined) {
+      return item.visible
+    }
+    // Items gated on the `contacts` flag (Contacts, Inbox) use the shared
+    // contacts-access rule, which also admits assigned-only members.
+    if (item.permission === PERMISSION_NAV.contacts) {
+      return hasContactsAccess(permissions)
+    }
+    return item.permission
+      ? hasWorkspacePermission(permissions, item.permission)
+      : false
+  }
+
   const navItems = data.navMain
-    .filter((item) => !hiddenFeatures.includes(item.id))
-    .filter((item) =>
-      // Items gated on the `contacts` flag (Contacts, Inbox) use the shared
-      // contacts-access rule, which also admits assigned-only members.
-      item.permission === PERMISSION_NAV.contacts
-        ? hasContactsAccess(permissions)
-        : hasWorkspacePermission(permissions, item.permission),
-    )
+    .filter((item) => !envHiddenFeatures.includes(item.id))
+    .filter(isNavItemVisible)
     .map((item) => ({
       ...item,
       disabled:
@@ -296,43 +411,49 @@ export function AppSidebar({
         )}
       </SidebarHeader>
       <SidebarContent>
-        {processItems.length > 0 ? (
-          <NavMain
-            action={
-              scheduledForDeletion
-                ? undefined
-                : {
-                    title: t("processes.create"),
-                    url: `${processesUrl}?new=1`,
-                    icon: PlusIcon,
-                  }
-            }
-            disabledTooltip={t("workspace.deletion.navDisabledTooltip")}
-            items={processItems}
-            label={t("processes.nav.processes")}
-          />
-        ) : null}
-        {peopleItems.length > 0 ? (
-          <NavMain
-            disabledTooltip={t("workspace.deletion.navDisabledTooltip")}
-            items={peopleItems}
-            label={t("processes.nav.people")}
-          />
-        ) : null}
-        {builderItems.length > 0 ? (
-          <NavMain
-            collapsibleKey={`builder-details:${workspaceId}`}
-            disabledTooltip={t("workspace.deletion.navDisabledTooltip")}
-            items={builderItems}
-            label={t("processes.nav.builder")}
-          />
-        ) : null}
-        {settingsItems.length > 0 ? (
-          <NavMain
-            disabledTooltip={t("workspace.deletion.navDisabledTooltip")}
-            items={settingsItems}
-          />
-        ) : null}
+        <SidebarSectionMenu
+          disabled={scheduledForDeletion}
+          disabledTooltip={t("workspace.deletion.navDisabledTooltip")}
+          menus={sectionMenus}
+        >
+          {processItems.length > 0 ? (
+            <NavMain
+              action={
+                scheduledForDeletion
+                  ? undefined
+                  : {
+                      title: t("processes.create"),
+                      url: `${processesUrl}?new=1`,
+                      icon: PlusIcon,
+                    }
+              }
+              disabledTooltip={t("workspace.deletion.navDisabledTooltip")}
+              items={processItems}
+              label={t("processes.nav.processes")}
+            />
+          ) : null}
+          {peopleItems.length > 0 ? (
+            <NavMain
+              disabledTooltip={t("workspace.deletion.navDisabledTooltip")}
+              items={peopleItems}
+              label={t("processes.nav.people")}
+            />
+          ) : null}
+          {builderItems.length > 0 ? (
+            <NavMain
+              collapsibleKey={`builder-details:${workspaceId}`}
+              disabledTooltip={t("workspace.deletion.navDisabledTooltip")}
+              items={builderItems}
+              label={t("processes.nav.builder")}
+            />
+          ) : null}
+          {settingsItems.length > 0 ? (
+            <NavMain
+              disabledTooltip={t("workspace.deletion.navDisabledTooltip")}
+              items={settingsItems}
+            />
+          ) : null}
+        </SidebarSectionMenu>
       </SidebarContent>
       <SidebarFooter>
         <NavUsage
@@ -341,7 +462,7 @@ export function AppSidebar({
           trialEndsAt={quota.trialEndsAt}
         />
         <NavUser
-          isPlatformAdmin={isPlatformAdmin}
+          canAccessManage={canAccessManage}
           isSuperAdmin={isSuperAdmin}
           planName={quota.planName}
           staffNotificationsAvailable={staffNotificationsAvailable}

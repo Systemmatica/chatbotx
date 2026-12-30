@@ -14,7 +14,7 @@ vi.mock("@chatbotx.io/business/contact-inbox", () => ({
 }))
 
 vi.mock("@chatbotx.io/business", () => ({
-  contactActivityService: {
+  contactEventService: {
     record: (...args: unknown[]) => mocks.recordActivity(...args),
   },
 }))

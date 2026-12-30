@@ -1,4 +1,5 @@
 import mjml2html from "mjml"
+import type { Transporter } from "nodemailer"
 import { esc } from "./emails/base-template"
 import {
   buildResetPasswordMjml,
@@ -17,6 +18,10 @@ import {
   buildSignUpVerificationMjml,
   type SignUpVerificationProps,
 } from "./emails/sign-up-verification"
+import {
+  buildSystemNoticeMjml,
+  type SystemNoticeProps,
+} from "./emails/system-notice"
 import { keys } from "./keys"
 import { createSmtpTransporter, type SmtpTransportOptions } from "./transport"
 
@@ -32,13 +37,16 @@ export {
 } from "./emails/default-templates"
 export { DEFAULT_ACCOUNT_CREDENTIALS_SUBJECT } from "./emails/sign-up-credentials"
 
-function substituteVars(text: string, vars: Record<string, string>): string {
+/** A variable without a value (e.g. no brand logo) renders as empty text. */
+type TemplateVars = Record<string, string | undefined>
+
+function substituteVars(text: string, vars: TemplateVars): string {
   return text.replace(/\{\{(\w+)\}\}/g, (_, key) => esc(vars[key] ?? ""))
 }
 
 async function renderCustomTemplate(
   body: string,
-  vars: Record<string, string>,
+  vars: TemplateVars,
 ): Promise<string> {
   const substituted = substituteVars(body, vars)
   if (substituted.trimStart().startsWith("<mjml")) {
@@ -59,8 +67,12 @@ async function compileMjml(mjmlString: string): Promise<string> {
   return html
 }
 
-const env = keys()
-const transporter = createSmtpTransporter()
+let transporter: Transporter | undefined
+
+const getDefaultTransporter = () => {
+  transporter ??= createSmtpTransporter()
+  return transporter
+}
 
 type SendMailOptions = {
   from?: string
@@ -93,9 +105,10 @@ async function sendMail(
   html: string,
   options?: SendMailOptions,
 ) {
+  const env = keys()
   const mailTransporter = options?.transport
     ? createSmtpTransporter(options.transport)
-    : transporter
+    : getDefaultTransporter()
 
   await mailTransporter.sendMail({
     from: options?.from ?? env.SMTP_FROM,
@@ -110,7 +123,7 @@ async function sendEmailWithTemplate(
   defaultSubject: string,
   customTemplate: EmailTemplate | null | undefined,
   buildDefaultHtml: () => Promise<string>,
-  templateVars: Record<string, string>,
+  templateVars: TemplateVars,
   options?: SendMailOptions,
 ): Promise<void> {
   const customBody = customTemplate?.body?.trim()
@@ -192,7 +205,7 @@ export const sendAccountCredentials = async (
   props: AccountCredentialsProps & {
     customTemplate?: EmailTemplate | null
   },
-  transport: SmtpTransportOptions & { fromEmail: string; fromName?: string },
+  transport?: SmtpTransportOptions & { fromEmail: string; fromName?: string },
 ) => {
   const { customTemplate, ...templateProps } = props
   await sendEmailWithTemplate(
@@ -209,9 +222,39 @@ export const sendAccountCredentials = async (
       brandLogoUrl: templateProps.brandLogoUrl,
       brandUrl: templateProps.brandUrl,
     },
-    {
-      from: formatFrom(transport),
-      transport,
-    },
+    transport ? { from: formatFrom(transport), transport } : undefined,
   )
 }
+
+/** A short notice (license expiry, AI credit alert) with one call to action. */
+export const sendSystemNotice = async (
+  email: string,
+  props: SystemNoticeProps,
+  transport?: SmtpTransportOptions & { fromEmail: string; fromName?: string },
+) => {
+  const html = await compileMjml(buildSystemNoticeMjml(props))
+  await sendMail(
+    email,
+    props.subject,
+    html,
+    transport ? { from: formatFrom(transport), transport } : undefined,
+  )
+}
+
+export type EnvSmtpIssue = "missing_server" | "missing_from"
+
+/**
+ * Why the env transport was not configured on purpose, or `null` when it was:
+ * both `SMTP_SERVER` and `SMTP_FROM` must be set. The server default points at
+ * a local catcher, so optional mail (operator notices) is skipped rather than
+ * sent there. `missing_from` is the half-configured state that otherwise drops
+ * the notices silently; the caller logs it (this package has no logger).
+ */
+export const getEnvSmtpIssue = (): EnvSmtpIssue | null => {
+  if (!process.env.SMTP_SERVER?.trim()) {
+    return "missing_server"
+  }
+  return process.env.SMTP_FROM?.trim() ? null : "missing_from"
+}
+
+export const isEnvSmtpConfigured = (): boolean => getEnvSmtpIssue() === null

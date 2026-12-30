@@ -1,0 +1,1018 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "4296e836-6a56-47f9-8100-b96f05151fde",
+  "prevIds": [
+    "7e3d4c2e-9fa2-4a2b-9281-574e0f1035d1"
+  ],
+  "footprints": [
+    {
+      "statementType": "create_enum",
+      "statementTarget": [
+        "enum",
+        "public",
+        "contactInboxProfileSnapshotState"
+      ],
+      "writes": [
+        "s|enum|public.contactInboxProfileSnapshotState",
+        "n|enum|public.contactInboxProfileSnapshotState",
+        "e|enum|public.contactInboxProfileSnapshotState",
+        "n|type|public.contactInboxProfileSnapshotState"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "public",
+        "ContactInboxPost"
+      ],
+      "writes": [
+        "s|tbl|public.ContactInboxPost",
+        "n|tbl|public.ContactInboxPost",
+        "e|tbl|public.ContactInboxPost",
+        "n|rel|public.ContactInboxPost",
+        "n|type|public.ContactInboxPost",
+        "n|rel|public.ContactInboxPost_pkey"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "public",
+        "ChannelPost"
+      ],
+      "writes": [
+        "s|tbl|public.ChannelPost",
+        "n|tbl|public.ChannelPost",
+        "e|tbl|public.ChannelPost",
+        "n|rel|public.ChannelPost",
+        "n|type|public.ChannelPost",
+        "n|rel|public.ChannelPost_pkey"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "ContactInbox",
+        "followsBusiness"
+      ],
+      "writes": [
+        "s|col|public.ContactInbox.followsBusiness",
+        "n|col|public.ContactInbox.followsBusiness",
+        "e|col|public.ContactInbox.followsBusiness"
+      ],
+      "reads": [
+        "n|tbl|public.ContactInbox",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "ContactInbox",
+        "businessFollowsContact"
+      ],
+      "writes": [
+        "s|col|public.ContactInbox.businessFollowsContact",
+        "n|col|public.ContactInbox.businessFollowsContact",
+        "e|col|public.ContactInbox.businessFollowsContact"
+      ],
+      "reads": [
+        "n|tbl|public.ContactInbox",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "ContactInbox",
+        "accountVerified"
+      ],
+      "writes": [
+        "s|col|public.ContactInbox.accountVerified",
+        "n|col|public.ContactInbox.accountVerified",
+        "e|col|public.ContactInbox.accountVerified"
+      ],
+      "reads": [
+        "n|tbl|public.ContactInbox",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "ContactInbox",
+        "followerCount"
+      ],
+      "writes": [
+        "s|col|public.ContactInbox.followerCount",
+        "n|col|public.ContactInbox.followerCount",
+        "e|col|public.ContactInbox.followerCount"
+      ],
+      "reads": [
+        "n|tbl|public.ContactInbox",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "ContactInbox",
+        "profileSnapshotState"
+      ],
+      "writes": [
+        "s|col|public.ContactInbox.profileSnapshotState",
+        "n|col|public.ContactInbox.profileSnapshotState",
+        "e|col|public.ContactInbox.profileSnapshotState"
+      ],
+      "reads": [
+        "n|tbl|public.ContactInbox",
+        "n|sch|public",
+        "n|enum|public.contactInboxProfileSnapshotState"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "ContactInbox",
+        "profileSnapshotAttempts"
+      ],
+      "writes": [
+        "s|col|public.ContactInbox.profileSnapshotAttempts",
+        "n|col|public.ContactInbox.profileSnapshotAttempts",
+        "e|col|public.ContactInbox.profileSnapshotAttempts"
+      ],
+      "reads": [
+        "n|tbl|public.ContactInbox",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "ContactInbox",
+        "profileSnapshotNextAttemptAt"
+      ],
+      "writes": [
+        "s|col|public.ContactInbox.profileSnapshotNextAttemptAt",
+        "n|col|public.ContactInbox.profileSnapshotNextAttemptAt",
+        "e|col|public.ContactInbox.profileSnapshotNextAttemptAt"
+      ],
+      "reads": [
+        "n|tbl|public.ContactInbox",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "Workspace",
+        "purgeStartedAt"
+      ],
+      "writes": [
+        "s|col|public.Workspace.purgeStartedAt",
+        "n|col|public.Workspace.purgeStartedAt",
+        "e|col|public.Workspace.purgeStartedAt"
+      ],
+      "reads": [
+        "n|tbl|public.Workspace",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "ContactInboxPost",
+        "ContactInboxPost_workspaceId_postId_idx"
+      ],
+      "writes": [
+        "s|idx|public.ContactInboxPost_workspaceId_postId_idx",
+        "n|idx|public.ContactInboxPost_workspaceId_postId_idx",
+        "e|idx|public.ContactInboxPost_workspaceId_postId_idx",
+        "n|rel|public.ContactInboxPost_workspaceId_postId_idx"
+      ],
+      "reads": [
+        "n|tbl|public.ContactInboxPost",
+        "n|sch|public",
+        "n|col|public.ContactInboxPost.workspaceId",
+        "n|col|public.ContactInboxPost.postId"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "ChannelPost",
+        "ChannelPost_workspaceId_channel_externalPostId_key"
+      ],
+      "writes": [
+        "s|idx|public.ChannelPost_workspaceId_channel_externalPostId_key",
+        "n|idx|public.ChannelPost_workspaceId_channel_externalPostId_key",
+        "e|idx|public.ChannelPost_workspaceId_channel_externalPostId_key",
+        "n|rel|public.ChannelPost_workspaceId_channel_externalPostId_key"
+      ],
+      "reads": [
+        "n|tbl|public.ChannelPost",
+        "n|sch|public",
+        "n|col|public.ChannelPost.workspaceId",
+        "n|col|public.ChannelPost.channel",
+        "n|col|public.ChannelPost.externalPostId"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "ChannelPost",
+        "ChannelPost_workspaceId_sortAt_id_idx"
+      ],
+      "writes": [
+        "s|idx|public.ChannelPost_workspaceId_sortAt_id_idx",
+        "n|idx|public.ChannelPost_workspaceId_sortAt_id_idx",
+        "e|idx|public.ChannelPost_workspaceId_sortAt_id_idx",
+        "n|rel|public.ChannelPost_workspaceId_sortAt_id_idx"
+      ],
+      "reads": [
+        "n|tbl|public.ChannelPost",
+        "n|sch|public",
+        "n|col|public.ChannelPost.workspaceId",
+        "n|col|public.ChannelPost.id"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "ChannelPost",
+        "ChannelPost_inboxId_idx"
+      ],
+      "writes": [
+        "s|idx|public.ChannelPost_inboxId_idx",
+        "n|idx|public.ChannelPost_inboxId_idx",
+        "e|idx|public.ChannelPost_inboxId_idx",
+        "n|rel|public.ChannelPost_inboxId_idx"
+      ],
+      "reads": [
+        "n|tbl|public.ChannelPost",
+        "n|sch|public",
+        "n|col|public.ChannelPost.inboxId"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "ChannelPost"
+      ],
+      "writes": [
+        "s|fk|public.ChannelPost.ChannelPost_workspaceId_Workspace_id_fkey",
+        "n|fk|public.ChannelPost.ChannelPost_workspaceId_Workspace_id_fkey",
+        "e|fk|public.ChannelPost.ChannelPost_workspaceId_Workspace_id_fkey",
+        "n|con|public.ChannelPost.ChannelPost_workspaceId_Workspace_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.ChannelPost",
+        "n|sch|public",
+        "n|tbl|public.Workspace",
+        "n|sch|public",
+        "n|col|public.ChannelPost.workspaceId",
+        "n|col|public.Workspace.id",
+        "e|uniqueness|public.Workspace.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "ChannelPost"
+      ],
+      "writes": [
+        "s|fk|public.ChannelPost.ChannelPost_inboxId_Inbox_id_fkey",
+        "n|fk|public.ChannelPost.ChannelPost_inboxId_Inbox_id_fkey",
+        "e|fk|public.ChannelPost.ChannelPost_inboxId_Inbox_id_fkey",
+        "n|con|public.ChannelPost.ChannelPost_inboxId_Inbox_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.ChannelPost",
+        "n|sch|public",
+        "n|tbl|public.Inbox",
+        "n|sch|public",
+        "n|col|public.ChannelPost.inboxId",
+        "n|col|public.Inbox.id",
+        "e|uniqueness|public.Inbox.id"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "name": "ContactInboxPost",
+        "isRlsEnabled": false,
+        "entityType": "tables"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "name": "ChannelPost",
+        "isRlsEnabled": false,
+        "entityType": "tables"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "name": "contactInboxProfileSnapshotState",
+        "values": [
+          "pending",
+          "captured",
+          "unavailable",
+          "failed"
+        ],
+        "entityType": "enums"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "ContactInbox",
+        "name": "followsBusiness",
+        "type": "boolean",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "ContactInbox",
+        "name": "businessFollowsContact",
+        "type": "boolean",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "ContactInbox",
+        "name": "accountVerified",
+        "type": "boolean",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "ContactInbox",
+        "name": "followerCount",
+        "type": "integer",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "ContactInbox",
+        "name": "profileSnapshotState",
+        "type": "contactInboxProfileSnapshotState",
+        "typeSchema": "public",
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "ContactInbox",
+        "name": "profileSnapshotAttempts",
+        "type": "integer",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "ContactInbox",
+        "name": "profileSnapshotNextAttemptAt",
+        "type": "timestamp(6) with time zone",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "Workspace",
+        "name": "purgeStartedAt",
+        "type": "timestamp(6) with time zone",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "ContactInboxPost",
+        "name": "workspaceId",
+        "type": "bigint",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "ContactInboxPost",
+        "name": "contactInboxId",
+        "type": "bigint",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "ContactInboxPost",
+        "name": "postId",
+        "type": "bigint",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "ContactInboxPost",
+        "name": "commentedAt",
+        "type": "timestamp(6) with time zone",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "ChannelPost",
+        "name": "id",
+        "type": "bigint",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "ChannelPost",
+        "name": "createdAt",
+        "type": "timestamp(6) with time zone",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "now()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "ChannelPost",
+        "name": "updatedAt",
+        "type": "timestamp(6) with time zone",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "now()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "ChannelPost",
+        "name": "workspaceId",
+        "type": "bigint",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "ChannelPost",
+        "name": "inboxId",
+        "type": "bigint",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "ChannelPost",
+        "name": "channel",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "ChannelPost",
+        "name": "integrationId",
+        "type": "bigint",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "ChannelPost",
+        "name": "sourceAccountId",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "ChannelPost",
+        "name": "externalPostId",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "ChannelPost",
+        "name": "caption",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "ChannelPost",
+        "name": "mediaType",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "ChannelPost",
+        "name": "thumbnail",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "ChannelPost",
+        "name": "permalink",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "ChannelPost",
+        "name": "publishedAt",
+        "type": "timestamp(6) with time zone",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "ChannelPost",
+        "name": "metadataFetchedAt",
+        "type": "timestamp(6) with time zone",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "ChannelPost",
+        "name": "metadataAttemptedAt",
+        "type": "timestamp(6) with time zone",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "ContactInboxPost",
+        "name": "ContactInboxPost_workspaceId_postId_idx",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "workspaceId",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "postId",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "ChannelPost",
+        "name": "ChannelPost_workspaceId_channel_externalPostId_key",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "workspaceId",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "channel",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "externalPostId",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": true,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "ChannelPost",
+        "name": "ChannelPost_workspaceId_sortAt_id_idx",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "workspaceId",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "COALESCE(\"publishedAt\", \"createdAt\") DESC",
+            "isExpression": true,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "id",
+            "isExpression": false,
+            "asc": false,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "ChannelPost",
+        "name": "ChannelPost_inboxId_idx",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "inboxId",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "ChannelPost",
+        "name": "ChannelPost_workspaceId_Workspace_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "workspaceId"
+        ],
+        "schemaTo": "public",
+        "tableTo": "Workspace",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "CASCADE",
+        "onDelete": "CASCADE",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "ChannelPost",
+        "name": "ChannelPost_inboxId_Inbox_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "inboxId"
+        ],
+        "schemaTo": "public",
+        "tableTo": "Inbox",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "CASCADE",
+        "onDelete": "CASCADE",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "ContactInboxPost",
+        "name": "ContactInboxPost_pkey",
+        "columns": [
+          "workspaceId",
+          "contactInboxId",
+          "postId"
+        ],
+        "nameExplicit": true,
+        "entityType": "pks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "ChannelPost",
+        "name": "ChannelPost_pkey",
+        "columns": [
+          "id"
+        ],
+        "nameExplicit": false,
+        "entityType": "pks"
+      }
+    }
+  ]
+}

@@ -2,7 +2,7 @@ import { and, db, eq, sql } from "../../client"
 import type { AutomationThrottleType } from "../../partials"
 import { automationThrottleModel } from "../../schema"
 
-/** Retention window for `purgeStaleAutomationThrottles` — see `docs/plans/default-reply-throttle-hybrid.md`. */
+/** Retention window for `purgeStaleAutomationThrottles`. */
 const STALE_RETENTION_HOURS = 48
 
 type ThrottleSubject = {
@@ -133,7 +133,7 @@ export async function purgeStaleAutomationThrottles(
   olderThanHours: number = STALE_RETENTION_HOURS,
 ): Promise<number> {
   const cutoff = new Date(Date.now() - olderThanHours * 60 * 60 * 1000)
-  const result = await db.execute(
+  const result = await db.execute<Record<string, unknown>>(
     sql`DELETE FROM ${automationThrottleModel} WHERE ${automationThrottleModel.lastTriggeredAt} < ${cutoff}`,
   )
 

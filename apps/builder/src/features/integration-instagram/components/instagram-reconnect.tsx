@@ -12,14 +12,19 @@ import { reconnectInstagramAction } from "../actions/reconnect.action"
 export function InstagramReconnect({
   integrationInstagram,
 }: {
-  integrationInstagram: IntegrationInstagramModel
+  integrationInstagram: Pick<IntegrationInstagramModel, "id">
 }) {
   const t = useTranslations()
   const workspaceId = useWorkspaceId()
 
   // No onSuccess: the action ends in a redirect to the OAuth dialog.
   const { execute, isPending } = useAction(
-    reconnectInstagramAction.bind(null, workspaceId, integrationInstagram.id),
+    reconnectInstagramAction.bind(
+      null,
+      workspaceId,
+      integrationInstagram.id,
+      undefined,
+    ),
     {
       onError: ({ error }) => {
         if (error.serverError) {

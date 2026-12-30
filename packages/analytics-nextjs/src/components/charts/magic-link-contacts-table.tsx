@@ -26,10 +26,7 @@ import { useAnalysisStore } from "../../provider/analysis-store-context"
 import { formatDateWithYear } from "../../utils/date-format"
 
 function getFullName(contact: FlowNodeContactData): string {
-  if (contact.firstName || contact.lastName) {
-    return [contact.firstName, contact.lastName].filter(Boolean).join(" ")
-  }
-  return contact.sourceId ?? "-"
+  return contact.fullName || (contact.sourceId ?? "-")
 }
 
 function getInitial(contact: FlowNodeContactData): string {
@@ -39,13 +36,15 @@ function getInitial(contact: FlowNodeContactData): string {
 export function MagicLinkContactsTable() {
   const t = useTranslations()
   const locale = useLocale()
-  const {
-    magicLinkContacts: contacts,
-    magicLinkContactsPage: page,
-    magicLinkContactsPageCount: pageCount,
-    setMagicLinkContactsPage,
-    loading,
-  } = useAnalysisStore((state) => state)
+  const contacts = useAnalysisStore((state) => state.magicLinkContacts)
+  const page = useAnalysisStore((state) => state.magicLinkContactsPage)
+  const pageCount = useAnalysisStore(
+    (state) => state.magicLinkContactsPageCount,
+  )
+  const setMagicLinkContactsPage = useAnalysisStore(
+    (state) => state.setMagicLinkContactsPage,
+  )
+  const loading = useAnalysisStore((state) => state.loading)
 
   return (
     <div className="flex flex-col gap-2">

@@ -1,5 +1,12 @@
+import { createHash } from "node:crypto"
 import { automatedResponseService } from "@chatbotx.io/automated-response"
+import {
+  broadcastService,
+  contactActivityService,
+  resolveSmsDeliveryTarget,
+} from "@chatbotx.io/business"
 import { and, db, eq } from "@chatbotx.io/database/client"
+import { channelTypes } from "@chatbotx.io/database/partials"
 import { createMessageRepository } from "@chatbotx.io/database/repositories"
 import { contactsOnBroadcastsModel } from "@chatbotx.io/database/schema"
 import type {
@@ -12,12 +19,12 @@ import { webhookChannelOrigin } from "@chatbotx.io/events/context"
 import {
   type BaseStepSchema,
   BROADCAST_PAYLOAD_TYPE,
-  type BroadcastMetadataPayload,
   type ButtonStepProps,
   decodeButtonPayload,
   type EdgeSchema,
   type FlowActionTargetType,
   type FlowNode,
+  findWhatsappFlowStepByButtonId,
   flowActionTargetTypes,
   flowEventTypeSchema,
   isQuickReplyCarrierStep,
@@ -26,32 +33,58 @@ import {
   type StepType,
   stepTypes,
 } from "@chatbotx.io/flow-config"
+import { logDiagnostic } from "@chatbotx.io/logger"
 import {
   type CommentAnchor,
   initVariables,
   SdkException,
   type Variables,
 } from "@chatbotx.io/sdk"
+import { conversationKindOfSource } from "@chatbotx.io/utils/conversation"
+import type { SendFrom } from "@chatbotx.io/utils/send-from"
 import {
   type BotResponseTrackingContext,
+  flowContinuationJobOptions,
   IntegrationJobAction,
   type IntegrationJobRunFlowNode,
   type IntegrationJobSendFlowPostback,
   type IntegrationJobSendFlowQuickReply,
   integrationQueue,
   type NodeVisits,
+  type SmsDirectDelivery,
 } from "@chatbotx.io/worker-config"
 import {
   detectConversationAndContactInbox,
   detectFlowVersion,
 } from "../../lib/db"
 import { logger } from "../../lib/logger"
+import {
+  isDurableFlowExecutionKey,
+  mintRandomFlowExecutionKey,
+} from "../flow-execution-key"
 import { recordCurrentFlowNode } from "./current-flow-node"
+import {
+  type ContinuationChain,
+  createContinuationChain,
+  type DeferredBranchJob,
+  type SendFlowJobData,
+} from "./flow-continuation"
 import {
   type ExecuteMultipleStepsProps,
   MESSAGE_PRODUCING_STEP_TYPES,
   seekConnectedNode,
 } from "./flow-utils"
+import {
+  handlePollTap,
+  POLL_FLOW_CONTEXT_ID,
+  POLL_RICH_RESPONSE_LOOKBACK_MS,
+} from "./poll"
+import {
+  armQuickReplySettings,
+  clearQuickReplyChallengeOnTap,
+  clearQuickReplyPendingOnFlowEntry,
+  clearVoiceStepChallengeOnTap,
+} from "./quick-reply-settings"
 import { executeRichActions } from "./rich-response/action-executor"
 import { richButtonPayloadSchema } from "./rich-response/button-payload"
 import {
@@ -59,16 +92,40 @@ import {
   flowStepHandlers,
   type StepRoutingStatus,
 } from "./step"
-import {
-  applyWhatsappFlowResponseSideEffects,
-  findWhatsappFlowStepByButtonId,
-} from "./whatsapp-flow-response"
+import { applyWhatsappFlowResponseSideEffects } from "./whatsapp-flow-response"
 
 const ROUTING_STATUSES = new Set<StepRoutingStatus>([
   "success",
   "error",
   "skip",
 ])
+
+/**
+ * A state branch is enqueued after its parent step finishes. Reusing this id
+ * on a parent-job retry prevents the same completed decision/action from
+ * starting the target node twice. Node visits are part of the identity so a
+ * deliberate loop can still revisit the same state in a later iteration.
+ */
+function getStateContinuationJobId(input: {
+  flowExecutionKey: string | undefined
+  nodeVisits: NodeVisits | undefined
+  sourceStepId: string
+  stateId: string
+  targetNodeId: string
+}): string | undefined {
+  if (!isDurableFlowExecutionKey(input.flowExecutionKey)) {
+    return
+  }
+
+  const identity = JSON.stringify({
+    flowExecutionKey: input.flowExecutionKey,
+    nodeVisits: input.nodeVisits,
+    sourceStepId: input.sourceStepId,
+    stateId: input.stateId,
+    targetNodeId: input.targetNodeId,
+  })
+  return `flow-state-${createHash("sha256").update(identity).digest("hex")}`
+}
 
 function findQuickReplyCarrierStep(props: {
   channel: string | null | undefined
@@ -95,6 +152,30 @@ export type {
 } from "./flow-utils"
 export { seekConnectedNode, sendFlow } from "./flow-utils"
 
+/**
+ * Steps whose Success/Skip branch runs and then the flow also continues past
+ * the step. Get User Data works this way so a flow can react to the answer
+ * (or the skip) and still carry on, like the Continue output after it.
+ */
+const CONTINUES_AFTER_BRANCH_STEP_TYPES: ReadonlySet<StepType> =
+  new Set<StepType>([stepTypes.enum.getUserData])
+
+/**
+ * Steps whose handler dispatches another run itself (a matched case, a split
+ * bucket, a node jump, another flow) and forward the run's `commentAnchor` to
+ * it. A Start Another Flow / Node step also lets this run carry on through its
+ * Continue output, so an unspent `private` anchor would be owned by two runs and
+ * both would call Meta's comment_id private reply, which accepts one per comment.
+ * The dispatched run owns it; the rest of this run continues with it spent.
+ */
+const ANCHOR_HANDOFF_STEP_TYPES: ReadonlySet<StepType> = new Set<StepType>([
+  stepTypes.enum.condition,
+  stepTypes.enum.splitTraffic,
+  stepTypes.enum.startAnotherNode,
+  stepTypes.enum.startExternalFlow,
+  stepTypes.enum.startExternalNode,
+])
+
 type ExecuteStepsAndQuickRepliesProps = {
   conversation: ConversationModel
   contactInbox: ContactInboxModel
@@ -115,12 +196,52 @@ type ExecuteStepsAndQuickRepliesProps = {
   }
   trackingContext?: BotResponseTrackingContext
   metadata?: MetadataPayload
-  sendFrom?: "inbox"
+  isBulkBroadcast?: boolean
+  sendFrom?: SendFrom
+  sentByUserId?: string
   nodeVisits?: NodeVisits
   triggerMessageId?: string
   triggerMessageCreatedAt?: Date
+  startedByContactMessage?: boolean
   commentAnchor?: CommentAnchor
   appointmentId?: string
+  flowExecutionKey?: string
+  /** When the job running this node was due (`jobScheduledAt`); not part of any payload. */
+  scheduledAt?: Date
+  /** See `IntegrationJobRunFlowNode["data"]["thenSendFlow"]`. */
+  thenSendFlow?: SendFlowJobData
+  /** See `IntegrationJobRunFlowNode["data"]["branchedNodeId"]`. */
+  branchedNodeId?: string
+}
+
+type ExecuteMultipleStepsOptions = {
+  /** Return the branch of a CONTINUES_AFTER_BRANCH step instead of enqueuing it. */
+  shouldDeferContinuingBranch?: boolean
+  /** Rides on a branch that ends the node's run (see `thenSendFlow`). */
+  thenSendFlow?: SendFlowJobData
+}
+
+/**
+ * A run whose target was removed from the flow (edited since the job was
+ * queued) can never succeed, but the continuation it carries still can: run it
+ * instead of failing, so the flow past the branch is not lost with it.
+ */
+async function releaseContinuationOfMissingTarget(
+  props: SendFlowJobData,
+): Promise<boolean> {
+  if (!props.thenSendFlow) {
+    return false
+  }
+  logger.warn(
+    { flowId: props.flowId, nodeId: props.nodeId, targetId: props.targetId },
+    "sendFlow target no longer exists in the flow; running its pending continuation",
+  )
+  await integrationQueue.add(
+    IntegrationJobAction.sendFlow,
+    { type: IntegrationJobAction.sendFlow, data: props.thenSendFlow },
+    flowContinuationJobOptions(props.thenSendFlow.metadata),
+  )
+  return true
 }
 
 /** A job carries either an entity ID or the already-loaded entity. */
@@ -130,6 +251,27 @@ type FlowJobEntityRef =
 
 const getFlowJobEntityId = (value: FlowJobEntityRef): string =>
   typeof value === "string" ? value : value.id
+
+type FlowExecutionOptions = {
+  flowExecutionKey?: string
+  scheduledAt?: Date
+}
+
+function resolveFlowExecutionKey(
+  options: FlowExecutionOptions | undefined,
+  context: Record<string, unknown>,
+): string {
+  if (options?.flowExecutionKey) {
+    return options.flowExecutionKey
+  }
+
+  const flowExecutionKey = mintRandomFlowExecutionKey("flow-inline-")
+  logger.warn(
+    { ...context, flowExecutionKey },
+    "Flow execution is missing parent job id; generated fallback key",
+  )
+  return flowExecutionKey
+}
 
 const createFlowActionWarningContext = (data: {
   conversationId: FlowJobEntityRef
@@ -141,18 +283,93 @@ const createFlowActionWarningContext = (data: {
   action: data.action,
 })
 
-export const runFlowNode = async (props: IntegrationJobRunFlowNode["data"]) => {
+/** A review thread takes public replies only: a flow would answer the reviewer by DM. */
+const isReviewConversationRefused = (
+  conversation: Pick<ConversationModel, "id" | "sourceId">,
+  handler: string,
+): boolean => {
+  if (conversationKindOfSource(conversation.sourceId) !== "review") {
+    return false
+  }
+  logger.warn({ conversationId: conversation.id, handler }, "reviewFlowRefused")
+  return true
+}
+
+export const runFlowNode = async (
+  props: IntegrationJobRunFlowNode["data"],
+  options?: FlowExecutionOptions,
+) => {
   if (!props.flowId) {
     logger.debug({ props }, "runFlowNode is called without flowId")
     return
   }
 
+  // Stop/resume guard: a broadcast-dispatched flow job already in the queue
+  // when the broadcast was stopped (or resumed under a new epoch) must not
+  // continue running the flow.
+  //
+  // Accepted attribution-loss boundary — WEBVIEW re-entry: the webview
+  // submission actions (apps/builder/src/app/{booking,extensions}/**/actions)
+  // resume a flow mid-node but build a brand-new `metadata` payload of their
+  // own type (the webview token has no slot for broadcast metadata), so this
+  // guard's type check never matches and the flow remainder runs unguarded
+  // after that user-driven action. Never a duplicate (no marker → no reset).
+  // Flow-internal re-dispatches (next-node hops, button/quick-reply chains,
+  // split traffic) DO propagate `metadata`, so they stay guarded. Closing the
+  // webview gap would require threading broadcast metadata through the
+  // webview token schema — future round.
+  if (props.metadata?.type === BROADCAST_PAYLOAD_TYPE) {
+    const broadcastMeta = props.metadata
+    const sendable = await broadcastService.findSendableBroadcast(
+      broadcastMeta.broadcastId,
+    )
+
+    if (!sendable) {
+      // Reset only on the producer's own first dispatch. `initialBroadcastDispatch`
+      // is an EXPLICIT marker (see its doc comment in worker-config) — never
+      // inferred from job-data field absence. Every re-dispatch (splitTraffic,
+      // startAnotherNode, startExternalFlow/Node, condition routing,
+      // per-step continuation, smart-delay/wait resume, …) leaves it unset,
+      // so a missing marker always fails toward skip-without-reset
+      // (under-delivery, never a duplicate send) instead of replaying the
+      // flow head on Resume.
+      const contactKey = {
+        contactInboxId: getFlowJobEntityId(props.contactInboxId),
+      }
+      const isResumedSince =
+        props.initialBroadcastDispatch === true &&
+        (await broadcastService.resolveSendAfterBroadcastStop({
+          broadcastId: broadcastMeta.broadcastId,
+          contactKey,
+        }))
+
+      if (!isResumedSince) {
+        logger.debug(
+          {
+            broadcastId: broadcastMeta.broadcastId,
+            initialBroadcastDispatch: props.initialBroadcastDispatch === true,
+          },
+          "runFlowNode: broadcast no longer sendable, skipping",
+        )
+        return
+      }
+    }
+  }
+
   const { trackingContext, metadata, sendFrom, commentAnchor } = props
+  const flowExecutionKey = resolveFlowExecutionKey(options, {
+    conversationId: getFlowJobEntityId(props.conversationId),
+    contactInboxId: getFlowJobEntityId(props.contactInboxId),
+    flowId: props.flowId,
+  })
   const { conversation, contactInbox } =
     await detectConversationAndContactInbox({
       conversationId: props.conversationId,
       contactInboxId: props.contactInboxId,
     })
+  if (isReviewConversationRefused(conversation, "runFlowNode")) {
+    return
+  }
   const { flowVersion, useLatestFlowVersion } = await detectFlowVersion({
     flowId: props.flowId,
     flowVersionId: props.flowVersionId,
@@ -179,6 +396,9 @@ export const runFlowNode = async (props: IntegrationJobRunFlowNode["data"]) => {
       ? resolveFlowActionTarget(nodes, props.targetId)
       : null
     if (!resolved) {
+      if (await releaseContinuationOfMissingTarget(props)) {
+        return
+      }
       throw new SdkException(
         "FlowVersion does not contain the button/quickReply target",
       )
@@ -193,6 +413,9 @@ export const runFlowNode = async (props: IntegrationJobRunFlowNode["data"]) => {
       ? nodes.find((n) => n.id === props.nodeId)
       : nodes.find((n) => n.data.isStartNode)
     if (!targetNode) {
+      if (await releaseContinuationOfMissingTarget(props)) {
+        return
+      }
       throw new SdkException("FlowVersion does not contain start node")
     }
     details = targetNode.data.details
@@ -217,14 +440,22 @@ export const runFlowNode = async (props: IntegrationJobRunFlowNode["data"]) => {
       },
       trackingContext,
       metadata,
+      isBulkBroadcast:
+        props.isBulkBroadcast ?? props.initialBroadcastDispatch === true,
       sendFrom,
+      startedByContactMessage: props.startedByContactMessage,
       nodeVisits: props.nodeVisits,
       commentAnchor,
       appointmentId: props.appointmentId,
+      sentByUserId: props.sentByUserId,
+      flowExecutionKey,
+      scheduledAt: options?.scheduledAt,
+      thenSendFlow: props.thenSendFlow,
+      branchedNodeId: props.branchedNodeId,
     })
   } catch (error) {
     if (props.metadata?.type === BROADCAST_PAYLOAD_TYPE) {
-      const broadcastMeta = props.metadata as BroadcastMetadataPayload
+      const broadcastMeta = props.metadata
       await db
         .update(contactsOnBroadcastsModel)
         .set({ failedAt: new Date() })
@@ -250,6 +481,87 @@ export const runFlowNode = async (props: IntegrationJobRunFlowNode["data"]) => {
 
 export async function runStepsAndQuickReplies(
   props: ExecuteStepsAndQuickRepliesProps,
+) {
+  const chain = createContinuationChain(props.thenSendFlow)
+  const result = await runNodeSteps(props, chain)
+  await chain.finish()
+  return result
+}
+
+/**
+ * How a node's step is delivered. A node authored for SMS (`chooseChannel` =
+ * `sms`) texts the contact even when the run is on another channel (a
+ * Messenger flow); every other node uses the run's own contact inbox.
+ *
+ * - The contact has its own SMS contact inbox: the step runs on it, like any
+ *   SMS conversation.
+ * - Otherwise the step stays on the run's contact inbox and carries
+ *   `smsDirect`: the text goes to the contact's phone number from the
+ *   workspace SMS number, and no SMS contact inbox is created. Replies to such
+ *   a text do not reach this run, so only Send Text is delivered this way.
+ *
+ * `null` means the step is skipped (no phone, no connected SMS number, or a
+ * step that cannot go direct); it is never sent on the run's channel. Only
+ * message steps move: actions and the node's continuation stay on the run's
+ * contact inbox.
+ */
+async function resolveStepDelivery(
+  props: ExecuteStepsAndQuickRepliesProps,
+  step: BaseStepSchema,
+): Promise<{
+  contactInbox: ContactInboxModel
+  smsDirect?: SmsDirectDelivery
+} | null> {
+  const beforeStep = props.details.beforeStep
+  const nodeChannel =
+    beforeStep?.stepType === stepTypes.enum.chooseChannel &&
+    "channel" in beforeStep
+      ? beforeStep.channel
+      : undefined
+  if (
+    nodeChannel !== channelTypes.enum.sms ||
+    props.contactInbox.channel === channelTypes.enum.sms ||
+    !MESSAGE_PRODUCING_STEP_TYPES.has(step.stepType)
+  ) {
+    return { contactInbox: props.contactInbox }
+  }
+  const logContext = {
+    conversationId: props.conversation.id,
+    flowId: props.flowVersion.flowId,
+    nodeId: props.targetNodeId,
+    stepId: step.id,
+    stepType: step.stepType,
+  }
+  const target = await resolveSmsDeliveryTarget({
+    workspaceId: props.conversation.workspaceId,
+    contactId: props.conversation.contactId,
+  })
+  if (!target) {
+    logger.warn(
+      logContext,
+      "SMS node has no phone number or SMS number to send through; skipping the step",
+    )
+    return null
+  }
+  if (target.kind === "contactInbox") {
+    return { contactInbox: target.contactInbox }
+  }
+  if (step.stepType !== stepTypes.enum.sendText) {
+    logger.warn(
+      logContext,
+      "Only Send Text can be texted to a contact without an SMS conversation; skipping the step",
+    )
+    return null
+  }
+  return {
+    contactInbox: props.contactInbox,
+    smsDirect: { inboxId: target.inboxId, to: target.to },
+  }
+}
+
+async function runNodeSteps(
+  props: ExecuteStepsAndQuickRepliesProps,
+  chain: ContinuationChain,
 ) {
   const {
     details,
@@ -331,18 +643,63 @@ export async function runStepsAndQuickReplies(
     }
   }
 
+  // A real node entry (not a mid-node re-dispatch) is the one point every entry
+  // path funnels through, so it records both "ran this flow" and "entered this
+  // node". Written before any step handler runs: a failure throws and the job
+  // retries before anything is sent, and the activity key makes the retry (or a
+  // second entry) a no-op.
+  if (!props.startFromStepId && props.targetNodeId) {
+    const occurredAt = new Date()
+    await contactActivityService.record({
+      entries: [
+        {
+          activityType: "flowExecuted",
+          contactId: props.conversation.contactId,
+          occurredAt,
+          referenceId: flowVersion.flowId,
+          referenceType: "flow",
+        },
+        {
+          activityType: "flowNodeExecuted",
+          contactId: props.conversation.contactId,
+          occurredAt,
+          parentReferenceId: flowVersion.flowId,
+          referenceId: props.targetNodeId,
+          referenceType: "flowNode",
+        },
+      ],
+      workspaceId: props.conversation.workspaceId,
+    })
+  }
+
+  if (targetType === "node" && !props.startFromStepId && props.targetNodeId) {
+    await clearQuickReplyPendingOnFlowEntry({
+      workspaceId: props.conversation.workspaceId,
+      conversation: props.conversation,
+      contactInboxId: props.contactInbox.id,
+      flowId: flowVersion.flowId,
+    })
+  }
+
   // run before step
   // Skip startAnotherNode beforeStep for buttons/quickReplies: the edge-following below
   // already navigates to the same target node, so running beforeStep would execute it twice.
+  // An openMiniApp beforeStep only says which Mini App the link opened; by the
+  // time this runs (on submit) there is nothing left for it to do.
   const skipBeforeStep =
     (targetType === "button" || targetType === "quickReply") &&
-    details.beforeStep?.stepType === stepTypes.enum.startAnotherNode
+    (details.beforeStep?.stepType === stepTypes.enum.startAnotherNode ||
+      details.beforeStep?.stepType === stepTypes.enum.openMiniApp)
 
-  // Tracks whether the comment-anchored private-reply send is still available
-  // to be claimed by the first message-producing step. Forwarded across every
-  // re-enqueued sendFlow job below until a step consumes it (see
+  // Tracks the comment anchor's state. A `private` anchor is claimed by the
+  // first message-producing step and continues marked `spent`; a `public` one
+  // is never claimed and stays fully available for every step of the run.
+  // Forwarded across every re-enqueued sendFlow job below (see
   // `executeMultipleStepsGenerator`'s `MESSAGE_PRODUCING_STEP_TYPES` check).
   let remainingAnchor = props.commentAnchor
+  // Node an earlier step of this node already branched to (carried across this
+  // node's step jobs); the Continue edge must not send it again.
+  let branchTargetNodeId = props.branchedNodeId
 
   if (details.beforeStep && !props.startFromStepId && !skipBeforeStep) {
     const beforeResult = await executeMultipleSteps({
@@ -372,54 +729,113 @@ export async function runStepsAndQuickReplies(
     }
 
     const currentStep = details.steps[startIdx]
-    const result = await executeMultipleSteps({
-      ...props,
-      nodeVisits,
-      commentAnchor: remainingAnchor,
-      quickReplies:
-        quickReplyCarrier?.id === currentStep.id ? quickReplies : undefined,
-      steps: [currentStep],
-    })
+    const isContinuingBranchStep = CONTINUES_AFTER_BRANCH_STEP_TYPES.has(
+      currentStep.stepType,
+    )
+    const delivery = await resolveStepDelivery(props, currentStep)
+    const result = delivery
+      ? await executeMultipleSteps(
+          {
+            ...props,
+            contactInbox: delivery.contactInbox,
+            ...(delivery.smsDirect ? { smsDirect: delivery.smsDirect } : {}),
+            nodeVisits,
+            commentAnchor: remainingAnchor,
+            quickReplies:
+              quickReplyCarrier?.id === currentStep.id
+                ? quickReplies
+                : undefined,
+            steps: [currentStep],
+            precedesStepQuestion: details.steps
+              .slice(startIdx + 1)
+              .some((s) => s.stepType === stepTypes.enum.getUserData),
+          },
+          isContinuingBranchStep
+            ? { shouldDeferContinuingBranch: true }
+            : // A branch that ends this node's run carries the pending continuation.
+              { thenSendFlow: props.thenSendFlow },
+        )
+      : undefined
     remainingAnchor = result?.commentAnchor
+    branchTargetNodeId = result?.branchTargetNodeId ?? branchTargetNodeId
+    if (result?.delayNextMs) {
+      chain.delayNext(result.delayNextMs)
+    }
+    if (result?.deferredBranch) {
+      chain.deferBranch(result.deferredBranch)
+    }
+
+    if (
+      targetType === "node" &&
+      quickReplies.length > 0 &&
+      quickReplyCarrier?.id === currentStep.id &&
+      result?.status !== "wait" &&
+      result?.status !== "retry"
+    ) {
+      await armQuickReplySettings({
+        workspaceId: props.conversation.workspaceId,
+        conversation: props.conversation,
+        contactInboxId: props.contactInbox.id,
+        flowId: flowVersion.flowId,
+        flowVersionId: props.useLatestFlowVersion ? null : flowVersion.id,
+        nodeId: targetId,
+        details,
+        metadata: props.metadata,
+        sendFrom: props.sendFrom,
+      })
+    }
 
     if (result?.status === "wait" || result?.status === "retry") {
       return result
     }
 
-    if (result?.branched) {
+    // A branching step normally ends the node's run at its branch, and that
+    // branch took the pending continuation along. These steps branch AND let
+    // the flow continue past them (their next step, or the node's Continue
+    // edge): the continuation is attached to the branch, so it runs once the
+    // branch's chain stops, the branch's messages first.
+    if (result?.branched && !isContinuingBranchStep) {
+      chain.takeThen()
       return
     }
 
     const nextIdx = startIdx + 1
     if (nextIdx < details.steps.length) {
       const nextStep = details.steps[nextIdx]
-      await integrationQueue.add(IntegrationJobAction.sendFlow, {
-        type: IntegrationJobAction.sendFlow,
-        data: {
-          conversationId: props.conversation.id,
-          contactInboxId: props.contactInbox.id,
-          flowId: flowVersion.flowId,
-          flowVersionId: props.useLatestFlowVersion
-            ? undefined
-            : flowVersion.id,
-          nodeId: props.targetNodeId,
-          targetType:
-            targetType === "button" || targetType === "quickReply"
-              ? targetType
-              : undefined,
-          targetId:
-            targetType === "button" || targetType === "quickReply"
-              ? targetId
-              : undefined,
-          startFromStepId: nextStep.id,
-          metadata: props.metadata,
-          appointmentId: props.appointmentId,
-          trackingContext: props.trackingContext,
-          sendFrom: props.sendFrom,
-          nodeVisits,
-          commentAnchor: remainingAnchor,
-          origin: webhookChannelOrigin(),
-        },
+      await chain.enqueue({
+        conversationId: props.conversation.id,
+        contactInboxId: props.contactInbox.id,
+        flowId: flowVersion.flowId,
+        flowVersionId: props.useLatestFlowVersion ? undefined : flowVersion.id,
+        nodeId: props.targetNodeId,
+        targetType:
+          targetType === "button" || targetType === "quickReply"
+            ? targetType
+            : undefined,
+        targetId:
+          targetType === "button" || targetType === "quickReply"
+            ? targetId
+            : undefined,
+        startFromStepId: nextStep.id,
+        branchedNodeId: branchTargetNodeId,
+        metadata: props.metadata,
+        isBulkBroadcast: props.isBulkBroadcast,
+        appointmentId: props.appointmentId,
+        trackingContext: props.trackingContext,
+        sendFrom: props.sendFrom,
+        sentByUserId: props.sentByUserId,
+        nodeVisits,
+        triggerMessageId: props.triggerMessageId,
+        triggerMessageCreatedAt: props.triggerMessageCreatedAt,
+        startedByContactMessage: props.startedByContactMessage,
+        commentAnchor: remainingAnchor,
+        // The continuation keeps the parent's key: a retried parent enqueues a
+        // second continuation with another job id, and the conversion step
+        // derives its event-mode occurrence from this key.
+        flowExecutionKey: isDurableFlowExecutionKey(props.flowExecutionKey)
+          ? props.flowExecutionKey
+          : undefined,
+        origin: webhookChannelOrigin(),
       })
       return
     }
@@ -445,12 +861,17 @@ export async function runStepsAndQuickReplies(
   // following it would fire a node the button no longer targets on top of the
   // action it actually has.
   //
+  // An `openMiniApp` button is the exception: it keeps its action when an
+  // edge is drawn from it, and only reaches this point once the contact has
+  // submitted the Mini App, so its edge is where the flow continues.
+  //
   // `targetType === "step"` keeps never following an edge, as before.
   const followsEdgeToNextNode =
     targetType === "node" ||
     ((targetType === "button" || targetType === "quickReply") &&
       (details.beforeStep == null ||
-        details.beforeStep.stepType === stepTypes.enum.startAnotherNode))
+        details.beforeStep.stepType === stepTypes.enum.startAnotherNode ||
+        details.beforeStep.stepType === stepTypes.enum.openMiniApp))
 
   let relatedEdge: EdgeSchema | null | undefined = null
   if (followsEdgeToNextNode) {
@@ -465,35 +886,47 @@ export async function runStepsAndQuickReplies(
   const nextNode = (flowVersion.nodes as unknown as FlowNode[]).find(
     (node) => node.id === relatedEdge.target,
   )
+  // A branch and Continue wired to the same node must send that node once.
+  if (nextNode && nextNode.id === branchTargetNodeId) {
+    return
+  }
   if (nextNode) {
-    await integrationQueue.add(IntegrationJobAction.sendFlow, {
-      type: IntegrationJobAction.sendFlow,
-      data: {
-        conversationId: props.conversation.id,
-        contactInboxId: props.contactInbox.id,
-        flowId: flowVersion.flowId,
-        flowVersionId: props.useLatestFlowVersion ? undefined : flowVersion.id,
-        nodeId: nextNode.id,
-        metadata: props.metadata,
-        appointmentId: props.appointmentId,
-        trackingContext: props.trackingContext,
-        sendFrom: props.sendFrom,
-        nodeVisits,
-        commentAnchor: remainingAnchor,
-        origin: webhookChannelOrigin(),
-      },
+    await chain.enqueue({
+      conversationId: props.conversation.id,
+      contactInboxId: props.contactInbox.id,
+      flowId: flowVersion.flowId,
+      flowVersionId: props.useLatestFlowVersion ? undefined : flowVersion.id,
+      nodeId: nextNode.id,
+      metadata: props.metadata,
+      isBulkBroadcast: props.isBulkBroadcast,
+      appointmentId: props.appointmentId,
+      trackingContext: props.trackingContext,
+      sendFrom: props.sendFrom,
+      sentByUserId: props.sentByUserId,
+      nodeVisits,
+      triggerMessageId: props.triggerMessageId,
+      triggerMessageCreatedAt: props.triggerMessageCreatedAt,
+      startedByContactMessage: props.startedByContactMessage,
+      commentAnchor: remainingAnchor,
+      origin: webhookChannelOrigin(),
     })
   }
 }
 
-export async function executeMultipleSteps(props: ExecuteMultipleStepsProps) {
-  const gen = executeMultipleStepsGenerator(props)
-  let lastResult:
-    | (ExecuteStepResult & {
-        branched: boolean
-        commentAnchor?: CommentAnchor
-      })
-    | undefined
+type ExecuteMultipleStepsResult = ExecuteStepResult & {
+  branched: boolean
+  branchTargetNodeId?: string
+  /** Set only with `shouldDeferContinuingBranch`: the caller enqueues it. */
+  deferredBranch?: DeferredBranchJob
+  commentAnchor?: CommentAnchor
+}
+
+export async function executeMultipleSteps(
+  props: ExecuteMultipleStepsProps,
+  options: ExecuteMultipleStepsOptions = {},
+): Promise<ExecuteMultipleStepsResult | undefined> {
+  const gen = executeMultipleStepsGenerator(props, options)
+  let lastResult: ExecuteMultipleStepsResult | undefined
 
   for await (const result of gen) {
     logger.debug({ result }, "execute multiple steps result")
@@ -507,10 +940,13 @@ export async function executeMultipleSteps(props: ExecuteMultipleStepsProps) {
 
 async function* executeMultipleStepsGenerator(
   props: ExecuteMultipleStepsProps,
-) {
+  options: ExecuteMultipleStepsOptions,
+): AsyncGenerator<ExecuteMultipleStepsResult> {
   const { steps, commentAnchor, ...rest } = props
-  // Consumed by the first message-producing step in this run (however many
-  // jobs/nodes it takes to reach one) — see MESSAGE_PRODUCING_STEP_TYPES.
+  // A `private` anchor is claimed by the first message-producing step in this
+  // run (however many jobs/nodes it takes to reach one) — see
+  // MESSAGE_PRODUCING_STEP_TYPES — and then continues as `spent`. A `public`
+  // one is never claimed: see the guard below.
   let anchorAvailable = commentAnchor
 
   for (const step of steps) {
@@ -527,22 +963,64 @@ async function* executeMultipleStepsGenerator(
     const isMessageProducingStep = MESSAGE_PRODUCING_STEP_TYPES.has(
       step.stepType as StepType,
     )
-    const stepAnchor = isMessageProducingStep ? anchorAvailable : undefined
-    if (isMessageProducingStep) {
-      anchorAvailable = undefined
-    }
 
+    // Every step receives the anchor, not only a message-producing one: a
+    // routing step (condition, split traffic, a node jump, a success/error
+    // branch, a heavy step's continuation) dispatches the next node itself
+    // and must carry the anchor on. Handing it `undefined` made a public-reply
+    // flow that starts with a Condition send its reply as a plain DM, which
+    // the channel refused and nothing recorded. Only a message-producing step
+    // or a hand-off step (`ANCHOR_HANDOFF_STEP_TYPES`) marks a private one
+    // spent (below); any other step leaves it for the next message.
     const rawResult = await flowStepHandlers[step.stepType as StepType]?.({
       ...rest,
-      commentAnchor: stepAnchor,
+      commentAnchor: anchorAvailable,
       step: stepWithNodeId,
     })
 
     // void handlers are treated as implicit success (fire-and-forget, no routing)
     const result = rawResult ?? { status: "success" as const, result: null }
 
+    // Only a `private` anchor is one-shot: Meta allows a single
+    // comment_id-anchored DM per comment (a second one fails with "The comment
+    // is invalid for a private reply"), so the first message-producing step
+    // claims it and everything after takes the normal window-gated path.
+    // `POST /{comment-id}/replies` (public) can be called repeatedly, and
+    // dropping the anchor after the first step silently rerouted every later
+    // step of a public-reply flow into a normal DM — which a comment does not
+    // open a messaging window for, so the send was rejected and swallowed by
+    // `sendFlowStep`'s catch. Do not "restore" this to consume both channels.
+    //
+    // A spent `private` anchor keeps travelling rather than being dropped: the
+    // channel handler needs it to know this run started from a comment, so a
+    // follow-up outside the contact's 24-hour window fails with a readable
+    // reason instead of an opaque Send API rejection.
+    //
+    // The claim happens HERE, after the handler has run, and never on an
+    // `error` result. Claiming up-front burned the comment's single anchored DM
+    // on a step that ended up sending nothing: a handler can fail before its
+    // send (`getUserData` writes its challenge row first, and that DB write can
+    // fail), and since `getUserData` declares only `[success, skip]` states an
+    // error does not branch — so the loop moved on to the next step with a
+    // spent anchor and the guard rejected a follow-up for a private reply that
+    // was never actually sent. Must stay after the `await` above; the branch
+    // dispatch below reads `anchorAvailable`.
+    const handedAnchorOff = ANCHOR_HANDOFF_STEP_TYPES.has(
+      step.stepType as StepType,
+    )
+    if (
+      (isMessageProducingStep || handedAnchorOff) &&
+      result.status !== "error" &&
+      anchorAvailable?.replyChannel === "private" &&
+      !anchorAvailable.spent
+    ) {
+      anchorAvailable = { ...anchorAvailable, spent: true }
+    }
+
     // Route to a connected node based on the step's outcome state
     let branched = false
+    let branchTargetNodeId: string | undefined
+    let deferredBranch: DeferredBranchJob | undefined
     if (
       ROUTING_STATUSES.has(result.status as StepRoutingStatus) &&
       stepWithNodeId.states &&
@@ -557,7 +1035,7 @@ async function* executeMultipleStepsGenerator(
           targetState.id,
         )
         if (connectedNodeId) {
-          await integrationQueue.add(IntegrationJobAction.sendFlow, {
+          const job: IntegrationJobRunFlowNode = {
             type: IntegrationJobAction.sendFlow,
             data: {
               conversationId: props.conversation.id,
@@ -568,21 +1046,91 @@ async function* executeMultipleStepsGenerator(
                 : props.flowVersion.id,
               nodeId: connectedNodeId,
               metadata: props.metadata,
+              isBulkBroadcast: props.isBulkBroadcast,
               appointmentId: props.appointmentId,
               trackingContext: props.trackingContext,
               sendFrom: props.sendFrom,
+              sentByUserId: props.sentByUserId,
               nodeVisits: props.nodeVisits,
+              triggerMessageId: props.triggerMessageId,
+              triggerMessageCreatedAt: props.triggerMessageCreatedAt,
+              startedByContactMessage: props.startedByContactMessage,
               commentAnchor: anchorAvailable,
+              flowExecutionKey: isDurableFlowExecutionKey(
+                props.flowExecutionKey,
+              )
+                ? props.flowExecutionKey
+                : undefined,
               origin: webhookChannelOrigin(),
+              thenSendFlow: options.thenSendFlow,
             },
+          }
+          const jobId = getStateContinuationJobId({
+            flowExecutionKey: props.flowExecutionKey,
+            nodeVisits: props.nodeVisits,
+            sourceStepId: stepWithNodeId.id,
+            stateId: targetState.id,
+            targetNodeId: connectedNodeId,
           })
+          if (
+            options.shouldDeferContinuingBranch &&
+            CONTINUES_AFTER_BRANCH_STEP_TYPES.has(step.stepType)
+          ) {
+            deferredBranch = { job, jobId }
+          } else if (jobId) {
+            await integrationQueue.add(IntegrationJobAction.sendFlow, job, {
+              jobId,
+              ...flowContinuationJobOptions(props.metadata),
+            })
+          } else {
+            await integrationQueue.add(
+              IntegrationJobAction.sendFlow,
+              job,
+              flowContinuationJobOptions(props.metadata),
+            )
+          }
           branched = true
+          branchTargetNodeId = connectedNodeId
         }
       }
     }
 
-    yield { ...result, branched, commentAnchor: anchorAvailable }
+    yield {
+      ...result,
+      branched,
+      branchTargetNodeId,
+      deferredBranch,
+      commentAnchor: anchorAvailable,
+    }
   }
+}
+
+/**
+ * A poll tap whose stored payload can no longer be found (card too old, rows
+ * pruned) must not be a silent no-op: show the Polls list so the contact can
+ * pick a poll again.
+ */
+async function recoverUnresolvedPollTap(props: {
+  buttonId: string
+  contactInbox: ContactInboxModel
+  conversation: ConversationModel
+}): Promise<{ handled: true; shouldEnqueueAutomatedResponse: false }> {
+  const { buttonId, contactInbox, conversation } = props
+  logger.warn(
+    {
+      workspaceId: conversation.workspaceId,
+      conversationId: conversation.id,
+      buttonId,
+      reason: "poll_tap_unresolved",
+    },
+    "[poll] poll button payload could not be resolved, sending the Polls list",
+  )
+  await handlePollTap({
+    payload: { type: "poll_list" },
+    conversation,
+    contactInbox,
+  })
+  return { handled: true, shouldEnqueueAutomatedResponse: false }
 }
 
 async function tryRunRichButtonFallback(props: {
@@ -610,17 +1158,24 @@ async function tryRunRichButtonFallback(props: {
     )
   }
 
+  const isPollContext = flowContextId === POLL_FLOW_CONTEXT_ID
   const messageRepository = await createMessageRepository()
   const richResponse = await messageRepository.findRichResponseByButton({
     buttonId,
     contactInboxId: contactInbox.id,
     conversationId: conversation.id,
     messageId,
+    // Poll cards stay votable far longer than the default 7-day lookback.
+    sinceTime: isPollContext
+      ? new Date(Date.now() - POLL_RICH_RESPONSE_LOOKBACK_MS)
+      : undefined,
     workspaceId: conversation.workspaceId,
   })
 
   if (!richResponse) {
-    return { handled: false }
+    return isPollContext
+      ? await recoverUnresolvedPollTap({ buttonId, contactInbox, conversation })
+      : { handled: false }
   }
 
   const entry = richResponse.buttonPayloads[buttonId]
@@ -636,7 +1191,9 @@ async function tryRunRichButtonFallback(props: {
       },
       "[rich-response] rich button payload not found",
     )
-    return { handled: false }
+    return isPollContext
+      ? await recoverUnresolvedPollTap({ buttonId, contactInbox, conversation })
+      : { handled: false }
   }
 
   const parsedPayload = richButtonPayloadSchema.safeParse(entry.payload)
@@ -662,10 +1219,24 @@ async function tryRunRichButtonFallback(props: {
     return { handled: true, shouldEnqueueAutomatedResponse: true }
   }
 
+  const tapPayload = parsedPayload.data
+  if (
+    tapPayload.type === "poll_open" ||
+    tapPayload.type === "poll_vote" ||
+    tapPayload.type === "poll_list"
+  ) {
+    await handlePollTap({
+      payload: tapPayload,
+      conversation,
+      contactInbox,
+    })
+    return { handled: true, shouldEnqueueAutomatedResponse: false }
+  }
+
   await executeRichActions(
-    parsedPayload.data.type === "send_flow"
-      ? [{ action: "send_flow", flow_id: parsedPayload.data.flowId }]
-      : parsedPayload.data.actions,
+    tapPayload.type === "send_flow"
+      ? [{ action: "send_flow", flow_id: tapPayload.flowId }]
+      : tapPayload.actions,
     {
       workspaceId: conversation.workspaceId,
       conversationId: conversation.id,
@@ -710,12 +1281,30 @@ const flowActionClickTypes = {
 async function runFlowAction(
   data: IntegrationJobSendFlowPostback["data"],
   handler: FlowActionHandler,
+  options?: FlowExecutionOptions,
 ) {
   const { conversation, contactInbox } =
     await detectConversationAndContactInbox({
       conversationId: data.conversationId,
       contactInboxId: data.contactInboxId,
     })
+  if (isReviewConversationRefused(conversation, "runFlowAction")) {
+    return
+  }
+  // Every tap ends a pending quick reply retry, whatever it then resolves to.
+  await clearQuickReplyChallengeOnTap({
+    workspaceId: conversation.workspaceId,
+    conversation,
+  })
+  await clearVoiceStepChallengeOnTap({
+    workspaceId: conversation.workspaceId,
+    channel: contactInbox.channel,
+    conversation,
+  })
+  const flowExecutionKey = resolveFlowExecutionKey(options, {
+    ...createFlowActionWarningContext(data),
+    handler: handler.name,
+  })
 
   // Bare flow IDs (Messenger ad payloads) are only honored for Messenger
   // conversations. The channel is read from the persisted contactInbox, not
@@ -731,6 +1320,28 @@ async function runFlowAction(
     )
     return
   }
+
+  // The payload the contact ACTUALLY tapped, as minted by the channel's own
+  // encoder. `rawAction` is the decisive field: attribution missing here was
+  // never encoded into the button, so the search moves to the send side rather
+  // than to the click path. Pair it with the encoder diagnostic in
+  // `getButtonTemplate` to tell "never encoded" from "encoded and lost".
+  logDiagnostic(
+    logger,
+    () => ({
+      handler: handler.name,
+      rawAction: data.action,
+      flowId: parsedAction.flowId,
+      buttonId: parsedAction.buttonId ?? null,
+      contactInboxId: contactInbox.id,
+      payloadContactInboxId: parsedAction.contactInboxId ?? null,
+      commentAutomationId: parsedAction.commentAutomationId ?? null,
+      broadcastId: parsedAction.broadcastId ?? null,
+      sequenceStepId: parsedAction.sequenceStepId ?? null,
+      channel: contactInbox.channel,
+    }),
+    `${handler.name}: decoded action payload`,
+  )
 
   const { buttonId } = parsedAction
   if (!buttonId) {
@@ -753,12 +1364,16 @@ async function runFlowAction(
       }
       throw error
     }
-    await runFlowNode({
-      conversationId: data.conversationId,
-      contactInboxId: data.contactInboxId,
-      flowId: parsedAction.flowId,
-      flowVersionId: parsedAction.flowVersionId,
-    })
+    await runFlowNode(
+      {
+        conversationId: data.conversationId,
+        contactInboxId: data.contactInboxId,
+        flowId: parsedAction.flowId,
+        flowVersionId: parsedAction.flowVersionId,
+        nodeId: parsedAction.nodeId,
+      },
+      { flowExecutionKey, scheduledAt: options?.scheduledAt },
+    )
     return
   }
 
@@ -823,6 +1438,7 @@ async function runFlowAction(
         buttonId,
         flowId: parsedAction.flowId,
         flowVersionId: flowVersion.id,
+        commentAutomationId: parsedAction.commentAutomationId ?? null,
       },
       `${handler.name}: action matches no button or quick reply, skipping`,
     )
@@ -841,6 +1457,8 @@ async function runFlowAction(
         contactInbox,
         step: whatsappFlowStep,
         flowResponse: waFlowResponse,
+        flowFiles: data.payload?.flowFiles,
+        messageId: data.messageId,
       })
     }
   }
@@ -860,6 +1478,7 @@ async function runFlowAction(
         buttonId,
         broadcastId: parsedAction.broadcastId,
         sequenceStepId: parsedAction.sequenceStepId ?? "",
+        commentAutomationId: parsedAction.commentAutomationId,
         clickType: flowActionClickTypes[target.targetType],
       },
       occurredAt: new Date(),
@@ -880,12 +1499,19 @@ async function runFlowAction(
       ctx: {
         variables: initVariables(),
       },
+      // A tap is the contact's message; a delivery-status webhook is not.
+      startedByContactMessage:
+        data.webhookType !== IntegrationJobAction.messageStatus,
+      flowExecutionKey,
+      scheduledAt: options?.scheduledAt,
     })
     if (data.messageId) {
       emit("analytics:dashboard", {
         eventType: "message:bot_received",
         workspaceId: conversation.workspaceId,
         conversationId: conversation.id,
+        channel: contactInbox.channel,
+        inboxId: contactInbox.inboxId,
         messageId: data.messageId,
         occurredAt: new Date(),
         hasResponse: true,
@@ -910,6 +1536,8 @@ async function runFlowAction(
         eventType: "message:bot_received",
         workspaceId: conversation.workspaceId,
         conversationId: conversation.id,
+        channel: contactInbox.channel,
+        inboxId: contactInbox.inboxId,
         messageId: data.messageId,
         occurredAt: new Date(),
         hasResponse: false,
@@ -933,12 +1561,16 @@ async function runFlowAction(
   }
 }
 
-export function runFlowPostback(data: IntegrationJobSendFlowPostback["data"]) {
-  return runFlowAction(data, flowActionHandlers.postback)
+export function runFlowPostback(
+  data: IntegrationJobSendFlowPostback["data"],
+  options?: FlowExecutionOptions,
+) {
+  return runFlowAction(data, flowActionHandlers.postback, options)
 }
 
 export function runFlowQuickReply(
   data: IntegrationJobSendFlowQuickReply["data"],
+  options?: FlowExecutionOptions,
 ) {
-  return runFlowAction(data, flowActionHandlers.quickReply)
+  return runFlowAction(data, flowActionHandlers.quickReply, options)
 }

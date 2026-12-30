@@ -1,0 +1,1783 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "31be9278-7dc3-438c-a09e-ccf0461696c1",
+  "prevIds": [
+    "409e3a98-ff4b-44cd-8aa0-a619878587f2"
+  ],
+  "footprints": [
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "public",
+        "ConnectSession"
+      ],
+      "writes": [
+        "s|tbl|public.ConnectSession",
+        "n|tbl|public.ConnectSession",
+        "e|tbl|public.ConnectSession",
+        "n|rel|public.ConnectSession",
+        "n|type|public.ConnectSession",
+        "n|rel|public.ConnectSession_pkey"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "public",
+        "Connection"
+      ],
+      "writes": [
+        "s|tbl|public.Connection",
+        "n|tbl|public.Connection",
+        "e|tbl|public.Connection",
+        "n|rel|public.Connection",
+        "n|type|public.Connection",
+        "n|rel|public.Connection_pkey"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "drop_table",
+      "statementTarget": [
+        "table",
+        "public",
+        "FacebookMarketingMessageAudience"
+      ],
+      "writes": [
+        "s|tbl|public.FacebookMarketingMessageAudience",
+        "n|tbl|public.FacebookMarketingMessageAudience",
+        "e|tbl|public.FacebookMarketingMessageAudience",
+        "n|rel|public.FacebookMarketingMessageAudience",
+        "n|type|public.FacebookMarketingMessageAudience"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "Reflink",
+        "widgetAuthorizedDomains"
+      ],
+      "writes": [
+        "s|col|public.Reflink.widgetAuthorizedDomains",
+        "n|col|public.Reflink.widgetAuthorizedDomains",
+        "e|col|public.Reflink.widgetAuthorizedDomains"
+      ],
+      "reads": [
+        "n|tbl|public.Reflink",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "Reflink",
+        "widgetHiddenInboxIds"
+      ],
+      "writes": [
+        "s|col|public.Reflink.widgetHiddenInboxIds",
+        "n|col|public.Reflink.widgetHiddenInboxIds",
+        "e|col|public.Reflink.widgetHiddenInboxIds"
+      ],
+      "reads": [
+        "n|tbl|public.Reflink",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "ConnectSession",
+        "ConnectSession_workspaceId_idx"
+      ],
+      "writes": [
+        "s|idx|public.ConnectSession_workspaceId_idx",
+        "n|idx|public.ConnectSession_workspaceId_idx",
+        "e|idx|public.ConnectSession_workspaceId_idx",
+        "n|rel|public.ConnectSession_workspaceId_idx"
+      ],
+      "reads": [
+        "n|tbl|public.ConnectSession",
+        "n|sch|public",
+        "n|col|public.ConnectSession.workspaceId"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "ConnectSession",
+        "ConnectSession_expiresAt_idx"
+      ],
+      "writes": [
+        "s|idx|public.ConnectSession_expiresAt_idx",
+        "n|idx|public.ConnectSession_expiresAt_idx",
+        "e|idx|public.ConnectSession_expiresAt_idx",
+        "n|rel|public.ConnectSession_expiresAt_idx"
+      ],
+      "reads": [
+        "n|tbl|public.ConnectSession",
+        "n|sch|public",
+        "n|col|public.ConnectSession.expiresAt"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "ConnectSession",
+        "ConnectSession_consumedAt_idx"
+      ],
+      "writes": [
+        "s|idx|public.ConnectSession_consumedAt_idx",
+        "n|idx|public.ConnectSession_consumedAt_idx",
+        "e|idx|public.ConnectSession_consumedAt_idx",
+        "n|rel|public.ConnectSession_consumedAt_idx"
+      ],
+      "reads": [
+        "n|tbl|public.ConnectSession",
+        "n|sch|public",
+        "n|col|public.ConnectSession.consumedAt"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "ConnectSession",
+        "ConnectSession_stateNonceHash_key"
+      ],
+      "writes": [
+        "s|idx|public.ConnectSession_stateNonceHash_key",
+        "n|idx|public.ConnectSession_stateNonceHash_key",
+        "e|idx|public.ConnectSession_stateNonceHash_key",
+        "n|rel|public.ConnectSession_stateNonceHash_key"
+      ],
+      "reads": [
+        "n|tbl|public.ConnectSession",
+        "n|sch|public",
+        "n|col|public.ConnectSession.stateNonceHash"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "Connection",
+        "Connection_workspaceId_provider_sourceId_key"
+      ],
+      "writes": [
+        "s|idx|public.Connection_workspaceId_provider_sourceId_key",
+        "n|idx|public.Connection_workspaceId_provider_sourceId_key",
+        "e|idx|public.Connection_workspaceId_provider_sourceId_key",
+        "n|rel|public.Connection_workspaceId_provider_sourceId_key"
+      ],
+      "reads": [
+        "n|tbl|public.Connection",
+        "n|sch|public",
+        "n|col|public.Connection.workspaceId",
+        "n|col|public.Connection.provider",
+        "n|col|public.Connection.sourceId"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "Connection",
+        "Connection_provider_sourceId_idx"
+      ],
+      "writes": [
+        "s|idx|public.Connection_provider_sourceId_idx",
+        "n|idx|public.Connection_provider_sourceId_idx",
+        "e|idx|public.Connection_provider_sourceId_idx",
+        "n|rel|public.Connection_provider_sourceId_idx"
+      ],
+      "reads": [
+        "n|tbl|public.Connection",
+        "n|sch|public",
+        "n|col|public.Connection.provider",
+        "n|col|public.Connection.sourceId"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "Connection",
+        "Connection_inboxId_key"
+      ],
+      "writes": [
+        "s|idx|public.Connection_inboxId_key",
+        "n|idx|public.Connection_inboxId_key",
+        "e|idx|public.Connection_inboxId_key",
+        "n|rel|public.Connection_inboxId_key"
+      ],
+      "reads": [
+        "n|tbl|public.Connection",
+        "n|sch|public",
+        "n|col|public.Connection.inboxId"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "Connection",
+        "Connection_integrationId_key"
+      ],
+      "writes": [
+        "s|idx|public.Connection_integrationId_key",
+        "n|idx|public.Connection_integrationId_key",
+        "e|idx|public.Connection_integrationId_key",
+        "n|rel|public.Connection_integrationId_key"
+      ],
+      "reads": [
+        "n|tbl|public.Connection",
+        "n|sch|public",
+        "n|col|public.Connection.integrationId"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "ConnectSession"
+      ],
+      "writes": [
+        "s|fk|public.ConnectSession.ConnectSession_workspaceId_Workspace_id_fkey",
+        "n|fk|public.ConnectSession.ConnectSession_workspaceId_Workspace_id_fkey",
+        "e|fk|public.ConnectSession.ConnectSession_workspaceId_Workspace_id_fkey",
+        "n|con|public.ConnectSession.ConnectSession_workspaceId_Workspace_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.ConnectSession",
+        "n|sch|public",
+        "n|tbl|public.Workspace",
+        "n|sch|public",
+        "n|col|public.ConnectSession.workspaceId",
+        "n|col|public.Workspace.id",
+        "e|uniqueness|public.Workspace.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "ConnectSession"
+      ],
+      "writes": [
+        "s|fk|public.ConnectSession.ConnectSession_targetConnectionId_Connection_id_fkey",
+        "n|fk|public.ConnectSession.ConnectSession_targetConnectionId_Connection_id_fkey",
+        "e|fk|public.ConnectSession.ConnectSession_targetConnectionId_Connection_id_fkey",
+        "n|con|public.ConnectSession.ConnectSession_targetConnectionId_Connection_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.ConnectSession",
+        "n|sch|public",
+        "n|tbl|public.Connection",
+        "n|sch|public",
+        "n|col|public.ConnectSession.targetConnectionId",
+        "n|col|public.Connection.id",
+        "e|uniqueness|public.Connection.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "ConnectSession"
+      ],
+      "writes": [
+        "s|fk|public.ConnectSession.ConnectSession_actorUserId_User_id_fkey",
+        "n|fk|public.ConnectSession.ConnectSession_actorUserId_User_id_fkey",
+        "e|fk|public.ConnectSession.ConnectSession_actorUserId_User_id_fkey",
+        "n|con|public.ConnectSession.ConnectSession_actorUserId_User_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.ConnectSession",
+        "n|sch|public",
+        "n|tbl|public.User",
+        "n|sch|public",
+        "n|col|public.ConnectSession.actorUserId",
+        "n|col|public.User.id",
+        "e|uniqueness|public.User.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "ConnectSession"
+      ],
+      "writes": [
+        "s|fk|public.ConnectSession.ConnectSession_actorTokenId_WorkspaceApiToken_id_fkey",
+        "n|fk|public.ConnectSession.ConnectSession_actorTokenId_WorkspaceApiToken_id_fkey",
+        "e|fk|public.ConnectSession.ConnectSession_actorTokenId_WorkspaceApiToken_id_fkey",
+        "n|con|public.ConnectSession.ConnectSession_actorTokenId_WorkspaceApiToken_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.ConnectSession",
+        "n|sch|public",
+        "n|tbl|public.WorkspaceApiToken",
+        "n|sch|public",
+        "n|col|public.ConnectSession.actorTokenId",
+        "n|col|public.WorkspaceApiToken.id",
+        "e|uniqueness|public.WorkspaceApiToken.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "Connection"
+      ],
+      "writes": [
+        "s|fk|public.Connection.Connection_workspaceId_Workspace_id_fkey",
+        "n|fk|public.Connection.Connection_workspaceId_Workspace_id_fkey",
+        "e|fk|public.Connection.Connection_workspaceId_Workspace_id_fkey",
+        "n|con|public.Connection.Connection_workspaceId_Workspace_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.Connection",
+        "n|sch|public",
+        "n|tbl|public.Workspace",
+        "n|sch|public",
+        "n|col|public.Connection.workspaceId",
+        "n|col|public.Workspace.id",
+        "e|uniqueness|public.Workspace.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "Connection"
+      ],
+      "writes": [
+        "s|fk|public.Connection.Connection_inboxId_Inbox_id_fkey",
+        "n|fk|public.Connection.Connection_inboxId_Inbox_id_fkey",
+        "e|fk|public.Connection.Connection_inboxId_Inbox_id_fkey",
+        "n|con|public.Connection.Connection_inboxId_Inbox_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.Connection",
+        "n|sch|public",
+        "n|tbl|public.Inbox",
+        "n|sch|public",
+        "n|col|public.Connection.inboxId",
+        "n|col|public.Inbox.id",
+        "e|uniqueness|public.Inbox.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "Connection"
+      ],
+      "writes": [
+        "s|fk|public.Connection.Connection_integrationId_Integration_id_fkey",
+        "n|fk|public.Connection.Connection_integrationId_Integration_id_fkey",
+        "e|fk|public.Connection.Connection_integrationId_Integration_id_fkey",
+        "n|con|public.Connection.Connection_integrationId_Integration_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.Connection",
+        "n|sch|public",
+        "n|tbl|public.Integration",
+        "n|sch|public",
+        "n|col|public.Connection.integrationId",
+        "n|col|public.Integration.id",
+        "e|uniqueness|public.Integration.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "Connection"
+      ],
+      "writes": [
+        "s|fk|public.Connection.Connection_createdBy_User_id_fkey",
+        "n|fk|public.Connection.Connection_createdBy_User_id_fkey",
+        "e|fk|public.Connection.Connection_createdBy_User_id_fkey",
+        "n|con|public.Connection.Connection_createdBy_User_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.Connection",
+        "n|sch|public",
+        "n|tbl|public.User",
+        "n|sch|public",
+        "n|col|public.Connection.createdBy",
+        "n|col|public.User.id",
+        "e|uniqueness|public.User.id"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "name": "ConnectSession",
+        "isRlsEnabled": false,
+        "entityType": "tables"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "name": "Connection",
+        "isRlsEnabled": false,
+        "entityType": "tables"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "ConnectSession",
+        "name": "id",
+        "type": "bigint",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "ConnectSession",
+        "name": "createdAt",
+        "type": "timestamp(6) with time zone",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "now()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "ConnectSession",
+        "name": "updatedAt",
+        "type": "timestamp(6) with time zone",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "now()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "ConnectSession",
+        "name": "workspaceId",
+        "type": "bigint",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "ConnectSession",
+        "name": "provider",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "ConnectSession",
+        "name": "purpose",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "ConnectSession",
+        "name": "targetConnectionId",
+        "type": "bigint",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "ConnectSession",
+        "name": "actorUserId",
+        "type": "bigint",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "ConnectSession",
+        "name": "actorTokenId",
+        "type": "bigint",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "ConnectSession",
+        "name": "platformOwnerId",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "ConnectSession",
+        "name": "originHost",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "ConnectSession",
+        "name": "returnUrl",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "ConnectSession",
+        "name": "stateNonceHash",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "ConnectSession",
+        "name": "status",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "'pending'",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "ConnectSession",
+        "name": "step",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "'authorize'",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "ConnectSession",
+        "name": "nextAction",
+        "type": "jsonb",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "ConnectSession",
+        "name": "encryptedAuth",
+        "type": "jsonb",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "ConnectSession",
+        "name": "targets",
+        "type": "jsonb",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "'[]'",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "ConnectSession",
+        "name": "targetClaims",
+        "type": "jsonb",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "'{}'",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "ConnectSession",
+        "name": "resultConnectionIds",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 1,
+        "default": "ARRAY[]",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "ConnectSession",
+        "name": "results",
+        "type": "jsonb",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "'[]'",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "ConnectSession",
+        "name": "errorCode",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "ConnectSession",
+        "name": "expiresAt",
+        "type": "timestamp(6) with time zone",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "ConnectSession",
+        "name": "consumedAt",
+        "type": "timestamp(6) with time zone",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "Connection",
+        "name": "id",
+        "type": "bigint",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "Connection",
+        "name": "createdAt",
+        "type": "timestamp(6) with time zone",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "now()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "Connection",
+        "name": "updatedAt",
+        "type": "timestamp(6) with time zone",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "now()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "Connection",
+        "name": "workspaceId",
+        "type": "bigint",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "Connection",
+        "name": "provider",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "Connection",
+        "name": "kind",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "Connection",
+        "name": "channel",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "Connection",
+        "name": "inboxId",
+        "type": "bigint",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "Connection",
+        "name": "integrationId",
+        "type": "bigint",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "Connection",
+        "name": "sourceId",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "Connection",
+        "name": "displayName",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "Connection",
+        "name": "status",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "'connected'",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "Connection",
+        "name": "statusReason",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "Connection",
+        "name": "lastError",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "Connection",
+        "name": "authExpiresAt",
+        "type": "timestamp(6) with time zone",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "Connection",
+        "name": "createdBy",
+        "type": "bigint",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "Connection",
+        "name": "connectedAt",
+        "type": "timestamp(6) with time zone",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "Connection",
+        "name": "disconnectedAt",
+        "type": "timestamp(6) with time zone",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "Reflink",
+        "name": "widgetAuthorizedDomains",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 1,
+        "default": "ARRAY[]",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "Reflink",
+        "name": "widgetHiddenInboxIds",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 1,
+        "default": "ARRAY[]",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "ConnectSession",
+        "name": "ConnectSession_workspaceId_idx",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "workspaceId",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "ConnectSession",
+        "name": "ConnectSession_expiresAt_idx",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "expiresAt",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "ConnectSession",
+        "name": "ConnectSession_consumedAt_idx",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "consumedAt",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": "\"consumedAt\" IS NOT NULL",
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "ConnectSession",
+        "name": "ConnectSession_stateNonceHash_key",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "stateNonceHash",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": true,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "Connection",
+        "name": "Connection_workspaceId_provider_sourceId_key",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "workspaceId",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "provider",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "sourceId",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": true,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "Connection",
+        "name": "Connection_provider_sourceId_idx",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "provider",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "sourceId",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "Connection",
+        "name": "Connection_inboxId_key",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "inboxId",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": true,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "Connection",
+        "name": "Connection_integrationId_key",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "integrationId",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": true,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "ConnectSession",
+        "name": "ConnectSession_workspaceId_Workspace_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "workspaceId"
+        ],
+        "schemaTo": "public",
+        "tableTo": "Workspace",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "CASCADE",
+        "onDelete": "CASCADE",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "ConnectSession",
+        "name": "ConnectSession_targetConnectionId_Connection_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "targetConnectionId"
+        ],
+        "schemaTo": "public",
+        "tableTo": "Connection",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "CASCADE",
+        "onDelete": "CASCADE",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "ConnectSession",
+        "name": "ConnectSession_actorUserId_User_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "actorUserId"
+        ],
+        "schemaTo": "public",
+        "tableTo": "User",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "CASCADE",
+        "onDelete": "SET NULL",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "ConnectSession",
+        "name": "ConnectSession_actorTokenId_WorkspaceApiToken_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "actorTokenId"
+        ],
+        "schemaTo": "public",
+        "tableTo": "WorkspaceApiToken",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "CASCADE",
+        "onDelete": "SET NULL",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "Connection",
+        "name": "Connection_workspaceId_Workspace_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "workspaceId"
+        ],
+        "schemaTo": "public",
+        "tableTo": "Workspace",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "CASCADE",
+        "onDelete": "CASCADE",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "Connection",
+        "name": "Connection_inboxId_Inbox_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "inboxId"
+        ],
+        "schemaTo": "public",
+        "tableTo": "Inbox",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "CASCADE",
+        "onDelete": "CASCADE",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "Connection",
+        "name": "Connection_integrationId_Integration_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "integrationId"
+        ],
+        "schemaTo": "public",
+        "tableTo": "Integration",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "CASCADE",
+        "onDelete": "CASCADE",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "Connection",
+        "name": "Connection_createdBy_User_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "createdBy"
+        ],
+        "schemaTo": "public",
+        "tableTo": "User",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "CASCADE",
+        "onDelete": "SET NULL",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "ConnectSession",
+        "name": "ConnectSession_pkey",
+        "columns": [
+          "id"
+        ],
+        "nameExplicit": false,
+        "entityType": "pks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "Connection",
+        "name": "Connection_pkey",
+        "columns": [
+          "id"
+        ],
+        "nameExplicit": false,
+        "entityType": "pks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "ConnectSession",
+        "name": "ConnectSession_actor_at_most_one",
+        "value": "((\"actorUserId\" IS NOT NULL)::int + (\"actorTokenId\" IS NOT NULL)::int) <= 1",
+        "entityType": "checks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "ConnectSession",
+        "name": "ConnectSession_status_check",
+        "value": "\"status\" IN ('pending', 'authorized', 'awaiting_selection', 'completed', 'failed', 'expired', 'cancelled')",
+        "entityType": "checks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "ConnectSession",
+        "name": "ConnectSession_purpose_check",
+        "value": "\"purpose\" IN ('connect', 'reconnect', 'facebook_ads', 'messaging_ads', 'lead_ads', 'meta_catalog')",
+        "entityType": "checks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "ConnectSession",
+        "name": "ConnectSession_errorCode_check",
+        "value": "\"errorCode\" IN ('state_mismatch', 'expired', 'provider_denied', 'exchange_failed', 'provider_error', 'no_candidates', 'already_connected', 'quota_exceeded', 'trial_expired', 'internal_error')",
+        "entityType": "checks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "ConnectSession",
+        "name": "ConnectSession_errorCode_terminal_failure_check",
+        "value": "\"errorCode\" IS NULL OR \"status\" IN ('failed', 'expired', 'cancelled')",
+        "entityType": "checks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "ConnectSession",
+        "name": "ConnectSession_terminal_consumedAt_check",
+        "value": "(\"status\" IN ('completed', 'failed', 'expired', 'cancelled')) = (\"consumedAt\" IS NOT NULL)",
+        "entityType": "checks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "ConnectSession",
+        "name": "ConnectSession_terminal_clears_encryptedAuth_check",
+        "value": "\"status\" NOT IN ('completed', 'failed', 'expired', 'cancelled') OR \"encryptedAuth\" IS NULL",
+        "entityType": "checks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "ConnectSession",
+        "name": "ConnectSession_active_reconnect_requires_target_check",
+        "value": "\"purpose\" <> 'reconnect' OR \"status\" IN ('completed', 'failed', 'expired', 'cancelled') OR \"targetConnectionId\" IS NOT NULL",
+        "entityType": "checks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "Connection",
+        "name": "Connection_kind_relation_check",
+        "value": "(\n        (\"kind\" = 'channel' AND \"inboxId\" IS NOT NULL AND \"channel\" IS NOT NULL)\n        OR\n        (\"kind\" = 'integration' AND \"inboxId\" IS NULL AND \"channel\" IS NULL AND \"integrationId\" IS NOT NULL)\n      )",
+        "entityType": "checks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "Connection",
+        "name": "Connection_inbox_integration_exclusive_check",
+        "value": "NOT (\"inboxId\" IS NOT NULL AND \"integrationId\" IS NOT NULL)",
+        "entityType": "checks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "Connection",
+        "name": "Connection_kind_check",
+        "value": "\"kind\" IN ('channel', 'integration')",
+        "entityType": "checks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "Connection",
+        "name": "Connection_status_check",
+        "value": "\"status\" IN ('connected', 'degraded', 'needs_reauth', 'paused', 'disconnected')",
+        "entityType": "checks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "Connection",
+        "name": "Connection_statusReason_check",
+        "value": "\"statusReason\" IN ('manual', 'workspace_purge', 'trial_expired', 'tenant_suspended', 'token_revoked', 'provider_revoked', 'refresh_failed', 'verify_failed', 'quota_exceeded', 'orphaned_webhook')",
+        "entityType": "checks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "Connection",
+        "name": "Connection_status_reason_check",
+        "value": "(\"status\" = 'connected') = (\"statusReason\" IS NULL)",
+        "entityType": "checks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "Connection",
+        "name": "Connection_disconnectedAt_check",
+        "value": "(\"status\" = 'disconnected') = (\"disconnectedAt\" IS NOT NULL)",
+        "entityType": "checks"
+      }
+    },
+    {
+      "op": "drop",
+      "key": "tables\u0000[\"public\",\"FacebookMarketingMessageAudience\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"FacebookMarketingMessageAudience\",\"id\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"FacebookMarketingMessageAudience\",\"createdAt\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"FacebookMarketingMessageAudience\",\"updatedAt\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"FacebookMarketingMessageAudience\",\"workspaceId\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"FacebookMarketingMessageAudience\",\"customAudienceId\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"FacebookMarketingMessageAudience\",\"adAccountId\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"FacebookMarketingMessageAudience\",\"pageId\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"FacebookMarketingMessageAudience\",\"name\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"FacebookMarketingMessageAudience\",\"description\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"FacebookMarketingMessageAudience\",\"rowsUploaded\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"FacebookMarketingMessageAudience\",\"readyAt\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"FacebookMarketingMessageAudience\",\"facebookUserId\"]"
+    },
+    {
+      "op": "drop",
+      "key": "indexes\u0000[\"public\",\"FacebookMarketingMessageAudience_workspaceId_idx\"]"
+    },
+    {
+      "op": "drop",
+      "key": "indexes\u0000[\"public\",\"FacebookMarketingMessageAudience_customAudienceId_key\"]"
+    },
+    {
+      "op": "drop",
+      "key": "fks\u0000[\"public\",\"FacebookMarketingMessageAudience\",\"FacebookMarketingMessageAudience_workspaceId_Workspace_id_fkey\"]"
+    },
+    {
+      "op": "drop",
+      "key": "pks\u0000[\"public\",\"FacebookMarketingMessageAudience\",\"FacebookMarketingMessageAudience_pkey\"]"
+    }
+  ]
+}

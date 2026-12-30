@@ -1,34 +1,14 @@
+#!/usr/bin/env node
 import type { Argv } from "yargs"
 import yargs from "yargs"
 import { hideBin } from "yargs/helpers"
 import packageJson from "../package.json"
+import { collectCliParams, registerActionArgs } from "./command-args"
 import { setConfig } from "./commands/config"
-import type { ConfigOptions } from "./config"
+import type { CliConfig, ConfigOptions } from "./config"
 import { getConfig } from "./config"
 import { executeDynamicCommand } from "./dynamic-executor"
 import { type DynamicTool, loadOpenApiSpecForCli } from "./openapi-loader"
-
-const registerActionArgs = (actionCli: Argv, tool: DynamicTool): Argv => {
-  // Positional path params are declared in the command string itself,
-  // so we only register them here via .positional() for description/type.
-  let next = actionCli
-  for (const name of tool.pathParamNames) {
-    next = next.positional(name, {
-      describe: name,
-      type: "string",
-      demandOption: true,
-    })
-  }
-  for (const name of [...tool.queryParamNames, ...tool.bodyParamNames]) {
-    const required = tool.inputSchema.required?.includes(name) ?? false
-    next = next.option(name, {
-      describe: name,
-      type: "string",
-      demandOption: required,
-    })
-  }
-  return next
-}
 
 const buildActionCommandString = (
   action: string,
@@ -39,20 +19,9 @@ const buildActionCommandString = (
 }
 
 const buildActionHandler =
-  (tool: DynamicTool, config: { apiKey: string; apiUrl: string }) =>
+  (tool: DynamicTool, config: CliConfig) =>
   async (argv: Record<string, unknown>): Promise<void> => {
-    const params: Record<string, string> = {}
-    for (const name of [
-      ...tool.pathParamNames,
-      ...tool.queryParamNames,
-      ...tool.bodyParamNames,
-    ]) {
-      const value = argv[name]
-      if (typeof value === "string") {
-        params[name] = value
-      }
-    }
-    await executeDynamicCommand(tool, params, config)
+    await executeDynamicCommand(tool, collectCliParams(tool, argv), config)
   }
 
 type ActionEntry = { tool: DynamicTool; name: string }
@@ -64,7 +33,7 @@ type GroupEntry = {
 const registerActionsOnCli = (
   groupCli: Argv,
   actions: Record<string, ActionEntry>,
-  config: { apiKey: string; apiUrl: string },
+  config: CliConfig,
 ): void => {
   for (const [actionName, { tool, name }] of Object.entries(actions)) {
     const commandStr = buildActionCommandString(actionName, tool)
@@ -82,7 +51,7 @@ const registerGroupCommand = (
   cli: ReturnType<typeof yargs>,
   groupName: string,
   group: GroupEntry,
-  config: { apiKey: string; apiUrl: string },
+  config: CliConfig,
 ): void => {
   cli.command(groupName, `${groupName} commands`, (groupCli: Argv) => {
     registerActionsOnCli(groupCli, group.actions, config)
@@ -117,6 +86,11 @@ const registerConfigCommand = (cli: ReturnType<typeof yargs>): void => {
               })
               .option("apiUrl", {
                 describe: "ChatbotX API URL",
+                type: "string",
+              })
+              .option("workspace", {
+                describe:
+                  "Workspace id sent as x-workspace-id (account API tokens)",
                 type: "string",
               })
               .option("allowSelfSignedCert", {
@@ -186,6 +160,12 @@ const main = async (): Promise<void> => {
       type: "string",
       global: true,
     })
+    .option("workspace", {
+      describe:
+        "Workspace id sent as x-workspace-id; needed when authenticating with an account API token (global)",
+      type: "string",
+      global: true,
+    })
     .option("allowSelfSignedCert", {
       describe: "Disable TLS cert validation (local dev only)",
       type: "boolean",
@@ -204,19 +184,34 @@ const main = async (): Promise<void> => {
   // that would intercept --help and exit before commands are registered.
   const rawArgs = process.argv.slice(2)
   const readFlag = (name: string): string | undefined => {
+    const prefix = `--${name}=`
+    const inline = rawArgs.find((arg) => arg.startsWith(prefix))
+    if (inline !== undefined) {
+      return inline.slice(prefix.length)
+    }
     const idx = rawArgs.indexOf(`--${name}`)
     return idx !== -1 && idx + 1 < rawArgs.length ? rawArgs[idx + 1] : undefined
   }
   const configOverrides: ConfigOptions = {
     apiKey: readFlag("apiKey"),
     apiUrl: readFlag("apiUrl"),
+    workspaceId: readFlag("workspace"),
   }
   const forceRefresh = rawArgs.includes("--refresh-spec")
 
-  let config: { apiKey: string; apiUrl: string }
+  let config: CliConfig
   try {
     config = getConfig(configOverrides)
-  } catch {
+  } catch (err) {
+    // Only an unset key/url is "not configured yet"; anything else (such as a
+    // malformed workspace id) must reach the user instead of vanishing.
+    if (!(err instanceof Error && err.message.startsWith("Missing API"))) {
+      process.stderr.write(
+        `${err instanceof Error ? err.message : String(err)}\n`,
+      )
+      process.exitCode = 1
+      return
+    }
     // Config not set yet — only config command will work
     await cli
       .demandCommand(1, "You need at least one command")
@@ -239,7 +234,7 @@ const main = async (): Promise<void> => {
     .demandCommand(1, "You need at least one command")
     .help()
     .alias("h", "help")
-    .version("0.1.0")
+    .version(packageJson.version)
     .alias("v", "version")
     .parseAsync()
 }

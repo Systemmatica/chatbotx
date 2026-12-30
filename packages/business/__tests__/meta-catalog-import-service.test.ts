@@ -5,8 +5,11 @@ const mocks = vi.hoisted(() => ({
   findByImportIdentifiers: vi.fn(),
   findByRetailerIds: vi.fn(),
   linkImported: vi.fn(),
+  listLockedIds: vi.fn(),
   lockCatalogAssignments: vi.fn(),
   resolveCategoryPaths: vi.fn(),
+  resolveVendorNames: vi.fn(),
+  storeImages: vi.fn(),
   transaction: vi.fn(),
   updateProduct: vi.fn(),
 }))
@@ -34,6 +37,10 @@ vi.mock("@chatbotx.io/database/repositories", () => ({
   },
 }))
 
+vi.mock("../src/template/installed-resource.service", () => ({
+  listLockedIds: (...args: unknown[]) => mocks.listLockedIds(...args),
+}))
+
 vi.mock("../src/product-category", () => ({
   getProductCategoryPathKey: (path: {
     categoryName: string
@@ -43,6 +50,16 @@ vi.mock("../src/product-category", () => ({
   productCategoryService: {
     resolvePaths: (...args: unknown[]) => mocks.resolveCategoryPaths(...args),
   },
+}))
+
+vi.mock("../src/vendor/service", () => ({
+  vendorService: {
+    resolveByNames: (...args: unknown[]) => mocks.resolveVendorNames(...args),
+  },
+}))
+
+vi.mock("../src/meta-catalog/product-images", () => ({
+  storeMetaHostedImages: (...args: unknown[]) => mocks.storeImages(...args),
 }))
 
 const { metaCatalogImportService } = await import(
@@ -63,7 +80,7 @@ const createProduct = (retailerId: string, categoryName?: string) => ({
   inventoryQuantity: 0,
   inventoryPolicy: "dont_track" as const,
   images: undefined,
-  isActive: true,
+  status: "active",
 })
 
 beforeEach(() => {
@@ -72,8 +89,13 @@ beforeEach(() => {
   mocks.findByImportIdentifiers.mockResolvedValue([])
   mocks.lockCatalogAssignments.mockResolvedValue(undefined)
   mocks.resolveCategoryPaths.mockResolvedValue(new Map())
+  mocks.resolveVendorNames.mockResolvedValue(new Map())
   mocks.createFromImport.mockResolvedValue([])
+  mocks.listLockedIds.mockResolvedValue([])
   mocks.updateProduct.mockResolvedValue({ id: "updated-product" })
+  mocks.storeImages.mockImplementation(
+    async (_workspaceId: string, products: unknown[]) => products,
+  )
   mocks.transaction.mockImplementation(
     async (callback: (client: typeof transactionClient) => unknown) =>
       await callback(transactionClient),
@@ -81,6 +103,46 @@ beforeEach(() => {
 })
 
 describe("metaCatalogImportService", () => {
+  test("saves the stored copies of the pictures, copied before the transaction opens", async () => {
+    const stored = [{ type: "link", url: "https://files.example.com/a" }]
+    mocks.findByRetailerIds.mockResolvedValue([
+      { productId: "product-existing", retailerId: "existing" },
+    ])
+    mocks.storeImages.mockImplementation(
+      (_workspaceId: string, products: object[]) => {
+        expect(mocks.transaction).not.toHaveBeenCalled()
+        return Promise.resolve(
+          products.map((product) => ({ ...product, images: stored })),
+        )
+      },
+    )
+
+    await metaCatalogImportService.importPage({
+      catalogId: "catalog-1",
+      integrationMetaCatalogId: "connection-1",
+      products: [createProduct("existing")],
+      workspaceId: "workspace-1",
+    })
+
+    expect(mocks.updateProduct.mock.calls[0]?.[0].values.images).toEqual(stored)
+  })
+
+  test("skips a template-locked product instead of updating it", async () => {
+    mocks.findByRetailerIds.mockResolvedValue([
+      { retailerId: "existing", productId: "product-existing" },
+    ])
+    mocks.listLockedIds.mockResolvedValue(["product-existing"])
+
+    await metaCatalogImportService.importPage({
+      workspaceId: "workspace-1",
+      integrationMetaCatalogId: "connection-1",
+      catalogId: "catalog-1",
+      products: [createProduct("existing")],
+    })
+
+    expect(mocks.updateProduct).not.toHaveBeenCalled()
+  })
+
   test("updates a linked product once when its retailer ID is repeated in a page", async () => {
     mocks.findByRetailerIds.mockResolvedValue([
       { retailerId: "existing", productId: "product-existing" },
@@ -133,6 +195,8 @@ describe("metaCatalogImportService", () => {
       ]),
     )
 
+    mocks.resolveVendorNames.mockResolvedValue(new Map([["test2", "vendor-1"]]))
+
     await metaCatalogImportService.importPage({
       workspaceId: "workspace-1",
       integrationMetaCatalogId: "connection-1",
@@ -154,7 +218,7 @@ describe("metaCatalogImportService", () => {
           inventoryPolicy: "track",
           allowOutOfStockPurchase: true,
           images: [{ url: "https://example.com/komi-298.jpg", type: "link" }],
-          isActive: false,
+          status: "draft",
         },
       ],
     })
@@ -172,14 +236,14 @@ describe("metaCatalogImportService", () => {
           inventoryPolicy: "track",
           inventoryQuantity: 0,
           allowOutOfStockPurchase: true,
-          isActive: false,
+          status: "draft",
           longDescription: "Long description from Meta",
           name: "Robot hút bụi KOMI 298",
           price: 1_025_000,
           productUrl: "https://example.com/komi-298",
           shortDescription: "Updated from Meta",
           tags: ["featured", "robot"],
-          vendor: "Test2",
+          vendorId: "vendor-1",
         },
       },
       transactionClient,
@@ -349,7 +413,7 @@ describe("metaCatalogImportService", () => {
           ...createProduct("existing"),
           price: undefined,
           discount: undefined,
-          isActive: undefined,
+          status: undefined,
         },
       ],
     })
@@ -359,7 +423,7 @@ describe("metaCatalogImportService", () => {
         values: expect.not.objectContaining({
           price: expect.anything(),
           discount: expect.anything(),
-          isActive: expect.anything(),
+          status: expect.anything(),
         }),
       }),
       transactionClient,
@@ -396,7 +460,7 @@ describe("metaCatalogImportService", () => {
           longDescription: null,
           categoryId: null,
           subcategoryId: null,
-          vendor: null,
+          vendorId: null,
         }),
       }),
       transactionClient,

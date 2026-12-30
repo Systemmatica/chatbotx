@@ -1,25 +1,30 @@
 "use client"
 
-import { useTranslations } from "next-intl"
+import type { ChannelType } from "@chatbotx.io/database/partials"
+import { useLocale, useTranslations } from "next-intl"
+import { useWorkspaceTimezone } from "@/features/workspaces/provider/workspace-display-settings-provider"
 import {
   type ContactFilterCondition,
   type ContactFilterCriteria,
   countContactFilterLeafConditions,
   isContactFilterGroupItem,
-} from "../schemas"
+} from "../schema"
 import {
+  formatClickedAdSelectorLabel,
   formatCtwaRetargetChipLabel,
-  formatFieldConditionValue,
-  getConditionOptions,
-  getFieldConfigs,
+  formatFilterConditionValue,
 } from "./contact-filter-config"
+import { pipelineItemConfigName } from "./pipeline-item-filter-config"
+import { useContactFilterConfigs } from "./use-contact-filter-configs"
 
 type ContactFilterSummaryProps = {
   contactFilter?: ContactFilterCriteria | null
+  inboxChannel?: ChannelType
 }
 
 export function ContactFilterSummary({
   contactFilter,
+  inboxChannel,
 }: ContactFilterSummaryProps) {
   const t = useTranslations()
 
@@ -31,20 +36,28 @@ export function ContactFilterSummary({
     )
   }
 
-  const configs = getFieldConfigs({
-    t,
-    tagOptions: [],
-    inboxOptions: [],
-    customFields: [],
-    flowVersionOptions: [],
-    broadcastOptions: [],
-    sequenceOptions: [],
-    reflinkOptions: [],
-    assigneeOptions: [],
-  })
-  const operatorLabelByValue = new Map(
-    getConditionOptions(t).map((option) => [option.value, option.label]),
+  return (
+    <ContactFilterSummaryList
+      contactFilter={contactFilter}
+      inboxChannel={inboxChannel}
+    />
   )
+}
+
+// Split out so option queries only mount when there are conditions to label.
+function ContactFilterSummaryList({
+  contactFilter,
+  inboxChannel,
+}: ContactFilterSummaryProps & { contactFilter: ContactFilterCriteria }) {
+  const t = useTranslations()
+  const locale = useLocale()
+  const timeZone = useWorkspaceTimezone()
+  const { configs, operatorLabelByValue } = useContactFilterConfigs(
+    inboxChannel,
+    false,
+    contactFilter.conditions,
+  )
+
   const operatorLabel =
     contactFilter.operator === "and"
       ? t("condition.operator.and")
@@ -70,14 +83,38 @@ export function ContactFilterSummary({
       )
     }
 
+    if ("adClick" in condition && condition.adClick) {
+      const { adClick } = condition
+      return (
+        <div
+          className="rounded-md border bg-background px-3 py-2 text-sm"
+          key={`clickedAd:${adClick.network}:${adClick.adKey ?? "unknown"}:${adClick.campaignId === undefined ? "any" : (adClick.campaignId ?? "none")}:${adClick.from}:${adClick.to}:${adClick.channel ?? ""}:${adClick.inboxIds?.join(",") ?? ""}`}
+        >
+          {formatClickedAdSelectorLabel(adClick, t, locale, timeZone)}
+        </div>
+      )
+    }
+
     const isCustomField = condition.field === "customField"
+    const isBotField = condition.field === "botField"
     const isCouponTopic = condition.field === "couponTopic"
+    const isLeaderboardScore = condition.field === "leaderboardScore"
+    const isPipelineItem = condition.field === "pipelineItem"
     const fieldConfig = configs.find((config) => {
       if (isCustomField && "customFieldId" in condition) {
         return String(config.customFieldId) === String(condition.customFieldId)
       }
+      if (isBotField && "botFieldId" in condition) {
+        return String(config.botFieldId) === String(condition.botFieldId)
+      }
       if (isCouponTopic && "topicId" in condition) {
         return String(config.topicId) === String(condition.topicId)
+      }
+      if (isLeaderboardScore && "leaderboardId" in condition) {
+        return String(config.leaderboardId) === String(condition.leaderboardId)
+      }
+      if (isPipelineItem && "attribute" in condition) {
+        return config.name === pipelineItemConfigName(condition)
       }
       return config.name === condition.field
     })
@@ -87,22 +124,40 @@ export function ContactFilterSummary({
         if (isCustomField) {
           return t("fields.customField.label")
         }
+        if (isBotField) {
+          return t("fields.botField.label")
+        }
         if (isCouponTopic) {
           return t("condition.fields.couponTopic")
+        }
+        if (isLeaderboardScore) {
+          return t("condition.fields.leaderboardScore")
+        }
+        if (isPipelineItem) {
+          // No config matched: its pipeline was deleted or is not visible.
+          return "pipelineId" in condition && condition.pipelineId
+            ? `${t("condition.fields.pipelineItem")} · ${t("trigger.conditions.unavailablePipeline")}`
+            : t("condition.fields.pipelineItem")
         }
         return t(`condition.fields.${condition.field}`)
       })()
     const conditionOperator =
-      operatorLabelByValue.get(condition.operator) ?? condition.operator
-    const valueDisplay = formatFieldConditionValue(
-      fieldConfig,
+      fieldConfig?.operatorLabels?.[condition.operator] ??
+      operatorLabelByValue.get(condition.operator) ??
+      condition.operator
+    const valueDisplay = formatFilterConditionValue(
       "value" in condition ? condition.value : undefined,
+      fieldConfig,
+      t,
     )
     const conditionKey = [
       keyPrefix,
       condition.field,
       "customFieldId" in condition ? condition.customFieldId : "",
+      "botFieldId" in condition ? condition.botFieldId : "",
       "topicId" in condition ? condition.topicId : "",
+      "attribute" in condition ? condition.attribute : "",
+      "pipelineId" in condition ? condition.pipelineId : "",
       condition.operator,
       valueDisplay,
     ].join(":")

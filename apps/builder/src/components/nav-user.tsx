@@ -24,8 +24,10 @@ import {
   BellRingIcon,
   CreditCard,
   Crown,
+  Package,
   Settings2,
   ShieldCheck,
+  UserCog,
 } from "lucide-react"
 import Link from "next/link"
 import { useTranslations } from "next-intl"
@@ -34,16 +36,16 @@ import { UpgradePlanDialog } from "@/enterprise/features/billing/upgrade-plan-di
 import { isCloud } from "@/env"
 import { SignOut } from "@/features/auth/sign-out"
 import { StaffNotificationsDialog } from "@/features/staff-notifications/components/staff-notifications-dialog"
-import { EditProfileDialog } from "@/features/workspaces/components/edit-profile-dialog"
 import { RefreshAllChannelTokensButton } from "@/features/workspaces/components/refresh-all-channel-tokens-button"
 import { useUserAvatarUrl } from "@/lib/auth/avatar"
+import { useBillingEnabled } from "./billing-enabled-provider"
 import { LangSelector } from "./lang-selector"
 import { ThemeSwitcher } from "./theme-switcher"
 
 export function NavUser({
   user,
+  canAccessManage,
   isSuperAdmin,
-  isPlatformAdmin,
   planName,
   workspaceId,
   staffNotificationsAvailable = false,
@@ -53,8 +55,8 @@ export function NavUser({
     email: string
     avatar: string
   }
+  canAccessManage?: boolean
   isSuperAdmin?: boolean
-  isPlatformAdmin?: boolean
   planName?: string | null
   workspaceId?: string
   /** The platform Telegram notifier bot is configured (server env). */
@@ -68,11 +70,12 @@ export function NavUser({
     staffNotificationsAvailable && workspaceId,
   )
   const avatarUrl = useUserAvatarUrl(user.avatar)
+  const billingEnabled = useBillingEnabled()
 
   return (
     <SidebarMenu>
       <SidebarMenuItem>
-        {isCloud() && (
+        {billingEnabled && (
           <UpgradePlanDialog onOpenChange={setUpgradeOpen} open={upgradeOpen} />
         )}
         {showStaffNotifications && workspaceId && (
@@ -111,34 +114,45 @@ export function NavUser({
             sideOffset={4}
           >
             <DropdownMenuGroup>
-              <DropdownMenuLabel className="p-0 font-normal">
-                <div className="flex items-center gap-2 px-1 py-1.5 text-start text-sm">
-                  <Avatar className="h-8 w-8 rounded-lg">
-                    <AvatarImage alt={user.name} src={avatarUrl ?? ""} />
-                    <AvatarFallback className="rounded-lg">
-                      {user.name.slice(0, 2) || "  "}
-                    </AvatarFallback>
-                  </Avatar>
-                  <div className="grid flex-1 text-start text-sm leading-tight">
-                    <span className="truncate font-semibold">{user.name}</span>
-                    <span className="truncate text-muted-foreground text-xs">
-                      {user.email}
-                    </span>
-                  </div>
-                  <EditProfileDialog
-                    className="ms-auto shrink-0"
-                    user={{
-                      name: user.name,
-                      email: user.email,
-                      image: user.avatar,
-                    }}
-                  />
-                </div>
-              </DropdownMenuLabel>
+              <DropdownMenuItem
+                className="h-auto p-0 font-normal"
+                render={
+                  <Link
+                    className="flex items-center gap-2 px-1 py-1.5 text-start text-sm"
+                    href="/account"
+                  >
+                    <Avatar className="h-8 w-8 rounded-lg">
+                      <AvatarImage alt={user.name} src={avatarUrl ?? ""} />
+                      <AvatarFallback className="rounded-lg">
+                        {user.name.slice(0, 2) || "  "}
+                      </AvatarFallback>
+                    </Avatar>
+                    <div className="grid flex-1 text-start text-sm leading-tight">
+                      <span className="truncate font-semibold">
+                        {user.name}
+                      </span>
+                      <span className="truncate text-muted-foreground text-xs">
+                        {user.email}
+                      </span>
+                    </div>
+                  </Link>
+                }
+              />
             </DropdownMenuGroup>
             <DropdownMenuSeparator />
-            {/* Plan + upgrade is cloud-only; self-hosted editions get everything free. */}
-            {isCloud() && (
+            <DropdownMenuGroup>
+              <DropdownMenuItem
+                render={
+                  <Link href="/account">
+                    <UserCog className="me-2 h-4 w-4" />
+                    {t("account.title")}
+                  </Link>
+                }
+              />
+            </DropdownMenuGroup>
+            <DropdownMenuSeparator />
+            {/* Plan + upgrade only where the deployment bills its users. */}
+            {billingEnabled && (
               <>
                 <DropdownMenuGroup>
                   <DropdownMenuLabel className="font-normal text-muted-foreground text-xs">
@@ -159,10 +173,10 @@ export function NavUser({
                   </DropdownMenuItem>
                   <DropdownMenuItem
                     render={
-                      <Link href="/portal/billing">
+                      <a href="/portal/billing">
                         <CreditCard className="me-2 h-4 w-4" />
                         {t("billing.title")}
-                      </Link>
+                      </a>
                     }
                   />
                 </DropdownMenuGroup>
@@ -200,19 +214,7 @@ export function NavUser({
                 <ThemeSwitcher />
               </DropdownMenuItem>
             </DropdownMenuGroup>
-            <DropdownMenuSeparator />
-            {/* <DropdownMenuGroup>
-              <DropdownMenuItem>
-                <BadgeCheck />
-                Account
-              </DropdownMenuItem>
-              <DropdownMenuItem>
-                <Bell />
-                Notifications
-              </DropdownMenuItem>
-            </DropdownMenuGroup>
-            <DropdownMenuSeparator /> */}
-            {(isSuperAdmin || isPlatformAdmin) && (
+            {(isSuperAdmin || canAccessManage) && (
               <>
                 <DropdownMenuGroup>
                   {isSuperAdmin && (
@@ -225,7 +227,19 @@ export function NavUser({
                       }
                     />
                   )}
-                  {isCloud() && isPlatformAdmin && (
+                  {/* Self-hosted enterprise admin: jump to the plans portal (another
+                      Next.js zone, so a plain anchor). */}
+                  {isSuperAdmin && billingEnabled && !isCloud() && (
+                    <DropdownMenuItem
+                      render={
+                        <a href="/portal">
+                          <Package className="h-4 w-4" />
+                          {t("manageSidebar.portalBilling")}
+                        </a>
+                      }
+                    />
+                  )}
+                  {isCloud() && canAccessManage && (
                     <DropdownMenuItem
                       render={
                         <Link href="/manage">

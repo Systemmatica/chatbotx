@@ -1,13 +1,12 @@
 "use server"
 
-import { and, db, eq, inArray } from "@chatbotx.io/database/client"
-import { reflinkModel } from "@chatbotx.io/database/schema"
+import { reflinkService } from "@chatbotx.io/business"
 import {
   type BulkUpdateIdsRequest,
   bulkUpdateIdsRequest,
   type WorkspaceIdRequestParams,
   workspaceIdrequestParams,
-} from "@/features/common/schemas"
+} from "@/features/common/schema"
 import { workspaceActionClient } from "@/lib/safe-action"
 
 export const deleteReflinksAction = workspaceActionClient
@@ -21,25 +20,6 @@ export const deleteReflinksAction = workspaceActionClient
       bindArgsParsedInputs: WorkspaceIdRequestParams
       parsedInput: BulkUpdateIdsRequest
     }) => {
-      await deleteReflinks(workspaceId, parsedInput.ids)
+      await reflinkService.deleteMany({ workspaceId, ids: parsedInput.ids })
     },
   )
-
-/** Deletes ref links of a workspace; returns the ids actually deleted. */
-export const deleteReflinks = async (
-  workspaceId: string,
-  ids: string[],
-): Promise<string[]> => {
-  const deleted = await db
-    .delete(reflinkModel)
-    .where(
-      and(
-        eq(reflinkModel.workspaceId, workspaceId),
-        eq(reflinkModel.type, "refLink"),
-        inArray(reflinkModel.id, ids),
-      ),
-    )
-    .returning({ id: reflinkModel.id })
-
-  return deleted.map((row) => row.id)
-}

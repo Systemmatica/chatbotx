@@ -1,0 +1,414 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "eeb60640-ce2b-43d1-aa90-59e544d63dc2",
+  "prevIds": [
+    "7debbd4e-649d-4b1f-86a5-aa17a941d411"
+  ],
+  "footprints": [
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "public",
+        "ResponseSlaPolicy"
+      ],
+      "writes": [
+        "s|tbl|public.ResponseSlaPolicy",
+        "n|tbl|public.ResponseSlaPolicy",
+        "e|tbl|public.ResponseSlaPolicy",
+        "n|rel|public.ResponseSlaPolicy",
+        "n|type|public.ResponseSlaPolicy",
+        "n|rel|public.ResponseSlaPolicy_pkey",
+        "n|rel|public.ResponseSlaPolicy_workspaceId_key"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "AnalyticsAgentResponseEvent",
+        "slaTargetSeconds"
+      ],
+      "writes": [
+        "s|col|public.AnalyticsAgentResponseEvent.slaTargetSeconds",
+        "n|col|public.AnalyticsAgentResponseEvent.slaTargetSeconds",
+        "e|col|public.AnalyticsAgentResponseEvent.slaTargetSeconds"
+      ],
+      "reads": [
+        "n|tbl|public.AnalyticsAgentResponseEvent",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "AnalyticsAgentResponseEvent",
+        "slaMet"
+      ],
+      "writes": [
+        "s|col|public.AnalyticsAgentResponseEvent.slaMet",
+        "n|col|public.AnalyticsAgentResponseEvent.slaMet",
+        "e|col|public.AnalyticsAgentResponseEvent.slaMet"
+      ],
+      "reads": [
+        "n|tbl|public.AnalyticsAgentResponseEvent",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "Conversation",
+        "responseDueAt"
+      ],
+      "writes": [
+        "s|col|public.Conversation.responseDueAt",
+        "n|col|public.Conversation.responseDueAt",
+        "e|col|public.Conversation.responseDueAt"
+      ],
+      "reads": [
+        "n|tbl|public.Conversation",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "Conversation",
+        "responseSlaBreachingAt"
+      ],
+      "writes": [
+        "s|col|public.Conversation.responseSlaBreachingAt",
+        "n|col|public.Conversation.responseSlaBreachingAt",
+        "e|col|public.Conversation.responseSlaBreachingAt"
+      ],
+      "reads": [
+        "n|tbl|public.Conversation",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "Conversation",
+        "responseSlaTargetSeconds"
+      ],
+      "writes": [
+        "s|col|public.Conversation.responseSlaTargetSeconds",
+        "n|col|public.Conversation.responseSlaTargetSeconds",
+        "e|col|public.Conversation.responseSlaTargetSeconds"
+      ],
+      "reads": [
+        "n|tbl|public.Conversation",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "ResponseSlaPolicy"
+      ],
+      "writes": [
+        "s|fk|public.ResponseSlaPolicy.ResponseSlaPolicy_workspaceId_Workspace_id_fkey",
+        "n|fk|public.ResponseSlaPolicy.ResponseSlaPolicy_workspaceId_Workspace_id_fkey",
+        "e|fk|public.ResponseSlaPolicy.ResponseSlaPolicy_workspaceId_Workspace_id_fkey",
+        "n|con|public.ResponseSlaPolicy.ResponseSlaPolicy_workspaceId_Workspace_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.ResponseSlaPolicy",
+        "n|sch|public",
+        "n|tbl|public.Workspace",
+        "n|sch|public",
+        "n|col|public.ResponseSlaPolicy.workspaceId",
+        "n|col|public.Workspace.id",
+        "e|uniqueness|public.Workspace.id"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "name": "ResponseSlaPolicy",
+        "isRlsEnabled": false,
+        "entityType": "tables"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "AnalyticsAgentResponseEvent",
+        "name": "slaTargetSeconds",
+        "type": "integer",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "AnalyticsAgentResponseEvent",
+        "name": "slaMet",
+        "type": "boolean",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "Conversation",
+        "name": "responseDueAt",
+        "type": "timestamp(6) with time zone",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "Conversation",
+        "name": "responseSlaBreachingAt",
+        "type": "timestamp(6) with time zone",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "Conversation",
+        "name": "responseSlaTargetSeconds",
+        "type": "integer",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "ResponseSlaPolicy",
+        "name": "id",
+        "type": "bigint",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "ResponseSlaPolicy",
+        "name": "createdAt",
+        "type": "timestamp(6) with time zone",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "now()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "ResponseSlaPolicy",
+        "name": "updatedAt",
+        "type": "timestamp(6) with time zone",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "now()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "ResponseSlaPolicy",
+        "name": "workspaceId",
+        "type": "bigint",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "ResponseSlaPolicy",
+        "name": "firstResponseTargetSeconds",
+        "type": "integer",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "ResponseSlaPolicy",
+        "name": "nextResponseTargetSeconds",
+        "type": "integer",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "ResponseSlaPolicy",
+        "name": "breachingThresholdPercent",
+        "type": "integer",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "25",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "ResponseSlaPolicy",
+        "name": "ResponseSlaPolicy_workspaceId_Workspace_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "workspaceId"
+        ],
+        "schemaTo": "public",
+        "tableTo": "Workspace",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "CASCADE",
+        "onDelete": "CASCADE",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "ResponseSlaPolicy",
+        "name": "ResponseSlaPolicy_pkey",
+        "columns": [
+          "id"
+        ],
+        "nameExplicit": false,
+        "entityType": "pks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "ResponseSlaPolicy",
+        "name": "ResponseSlaPolicy_workspaceId_key",
+        "nameExplicit": true,
+        "columns": [
+          "workspaceId"
+        ],
+        "nullsNotDistinct": false,
+        "entityType": "uniques"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "ResponseSlaPolicy",
+        "name": "ResponseSlaPolicy_targets_check",
+        "value": "\"firstResponseTargetSeconds\" > 0 AND (\"nextResponseTargetSeconds\" IS NULL OR \"nextResponseTargetSeconds\" > 0)",
+        "entityType": "checks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "ResponseSlaPolicy",
+        "name": "ResponseSlaPolicy_threshold_check",
+        "value": "\"breachingThresholdPercent\" BETWEEN 1 AND 99",
+        "entityType": "checks"
+      }
+    }
+  ]
+}

@@ -9,11 +9,21 @@ export const WHATSAPP_BASE_SUBSCRIBED_FIELDS = [
   "history",
   "smb_app_state_sync",
   "smb_message_echoes",
+  "account_update",
 ] as const
 
 export const WHATSAPP_SUBSCRIBED_FIELDS = [
   ...WHATSAPP_BASE_SUBSCRIBED_FIELDS,
   "automatic_events",
+] as const
+
+/**
+ * Conversation Routing fields. Subscribing is inert until the business
+ * configures routing in Meta Business Suite.
+ */
+export const WHATSAPP_CONVERSATION_ROUTING_FIELDS = [
+  "messaging_handovers",
+  "standby",
 ] as const
 
 export function subscribeWebhook({
@@ -30,9 +40,12 @@ export function subscribeWebhook({
 
   return rescue(async () => {
     const json: Record<string, unknown> = {
-      subscribed_fields: includeAutomaticEvents
-        ? WHATSAPP_SUBSCRIBED_FIELDS
-        : WHATSAPP_BASE_SUBSCRIBED_FIELDS,
+      subscribed_fields: [
+        ...(includeAutomaticEvents
+          ? WHATSAPP_SUBSCRIBED_FIELDS
+          : WHATSAPP_BASE_SUBSCRIBED_FIELDS),
+        ...WHATSAPP_CONVERSATION_ROUTING_FIELDS,
+      ],
     }
 
     // Explicit per-integration callback (metadata.webhookUrl) wins; the env

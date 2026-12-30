@@ -19,5 +19,9 @@ export async function getUserLocale() {
 }
 
 export async function setUserLocale(locale: Locale) {
+  // Server actions are public endpoints: re-validate at runtime.
+  if (!isLocale(locale)) {
+    return
+  }
   ;(await cookies()).set(COOKIE_NAME, locale)
 }

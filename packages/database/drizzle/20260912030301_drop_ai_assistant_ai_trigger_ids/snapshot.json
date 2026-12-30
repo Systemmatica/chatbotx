@@ -1,0 +1,35 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "24977fb3-bcbe-458c-aa6f-5fddaa6aae8c",
+  "prevIds": [
+    "c5fe4b13-c96b-4a20-8a7d-5469937fbddb"
+  ],
+  "footprints": [
+    {
+      "statementType": "drop_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "AIAssistant",
+        "aiTriggerIds"
+      ],
+      "writes": [
+        "s|col|public.AIAssistant.aiTriggerIds",
+        "n|col|public.AIAssistant.aiTriggerIds",
+        "e|col|public.AIAssistant.aiTriggerIds"
+      ],
+      "reads": [
+        "n|tbl|public.AIAssistant",
+        "n|sch|public"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"AIAssistant\",\"aiTriggerIds\"]"
+    }
+  ]
+}

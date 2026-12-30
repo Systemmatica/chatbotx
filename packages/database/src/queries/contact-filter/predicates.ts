@@ -1,4 +1,4 @@
-import { type AnyColumn, type SQL, sql } from "drizzle-orm"
+import { type AnyColumn, and, inArray, type SQL, sql } from "drizzle-orm"
 import {
   type ContactInfoFilterValue,
   type ContactInfoType,
@@ -6,7 +6,11 @@ import {
   contactInfoTypes,
   operatorTypes,
 } from "../../partials"
-import { contactInboxModel, messageModel } from "../../schema"
+import {
+  contactInboxModel,
+  conversationModel,
+  messageModel,
+} from "../../schema"
 import { escapeLikePattern, likeContains } from "../../utils"
 import { contactInboxExists } from "./exists"
 import { filterValueToUtcInstantWindow } from "./timezone"
@@ -26,6 +30,39 @@ const COLUMN_NEGATION_OPERATORS = new Set<string>([
 
 export const contactInboxInteractedWithin24hSQL = (): SQL =>
   sql`${contactInboxModel.lastIncomingMessageAt} >= NOW() - INTERVAL '24 hours'`
+
+/**
+ * The contact inbox's contact has a DM conversation (`sourceId IS NULL`; a
+ * comment thread is keyed by its post id, so a contact that only commented
+ * has none).
+ */
+export const contactInboxHasDmSQL = (): SQL =>
+  sql`EXISTS (SELECT 1 FROM ${conversationModel} WHERE ${conversationModel.contactId} = ${contactInboxModel.contactId} AND ${conversationModel.sourceId} IS NULL)`
+
+export type ContactInboxScope = {
+  /** Contact must have a contact-inbox on one of these inboxes. Omit for any inbox. */
+  inboxIds?: string[]
+  /** Contact-inbox must have received a message in the last 24 hours. */
+  requireRecentInteraction?: boolean
+}
+
+const inboxIdsPredicate = (inboxIds: string[]): SQL =>
+  inboxIds.length > 0
+    ? inArray(contactInboxModel.inboxId, inboxIds)
+    : sql`false`
+
+/** Contacts having at least one contact-inbox that satisfies the scope. */
+export const buildContactInboxScopeWhere = (
+  scope: ContactInboxScope,
+): ContactWhere =>
+  contactInboxExists(
+    and(
+      scope.inboxIds ? inboxIdsPredicate(scope.inboxIds) : undefined,
+      scope.requireRecentInteraction
+        ? contactInboxInteractedWithin24hSQL()
+        : undefined,
+    ),
+  )
 
 export const buildRawColumnWhere = (
   columnName: string,
@@ -152,7 +189,7 @@ export function buildColumnWhere(
  * SQL expression), or `undefined` when the value/operator is unusable so the
  * caller can drop the condition instead of emitting a false predicate.
  */
-function resolveTimestamptzComparison(
+export function resolveTimestamptzComparison(
   operator: string,
   value: unknown,
   timezone: string,
@@ -245,12 +282,14 @@ export function buildLatestContactInboxNumberWhere(
   column: AnyColumn,
   operator: string,
   value: unknown,
+  channel?: string,
 ): ContactWhere {
   return buildLatestContactInboxAggregateWhere(
     column,
     operator,
     value,
     buildNumberAggregateComparison,
+    channel,
   )
 }
 
@@ -322,6 +361,7 @@ function buildLatestContactInboxAggregateWhere(
   operator: string,
   value: unknown,
   buildComparison: AggregateComparisonBuilder,
+  channel?: string,
 ): ContactWhere {
   const latestValue = sql.raw('"latestInteraction"."latest"')
   const comparison = buildComparison(operator, value, latestValue)
@@ -335,7 +375,7 @@ function buildLatestContactInboxAggregateWhere(
       FROM (
         SELECT MAX(${column}) AS "latest"
         FROM ${contactInboxModel}
-        WHERE ${contactInboxModel.contactId} = ${table.id}
+        WHERE ${contactInboxModel.contactId} = ${table.id}${channelPredicate(channel)}
       ) AS "latestInteraction"
       WHERE ${comparison}
     )`,
@@ -428,6 +468,24 @@ const parseContactInfoFilterValues = (
   return parsed.success ? [...new Set(parsed.data)] : []
 }
 
+/**
+ * One contact column's presence (`present`) or its complement, through the
+ * same {@link contactInfoPresenceSQL} the `hasContactInfo` filter uses. Not
+ * `isEmpty`, which means "neither phone nor email". The expression is never
+ * NULL, so the negation needs no NULL branch.
+ */
+export function buildContactInfoPresenceWhere(
+  infoType: ContactInfoType,
+  present: boolean,
+): ContactWhere {
+  return {
+    RAW: (table: RawTable): SQL =>
+      present
+        ? contactInfoPresenceSQL(table, infoType)
+        : sql`NOT ${contactInfoPresenceSQL(table, infoType)}`,
+  }
+}
+
 export function buildHasContactInfoWhere(
   operator: string,
   value: unknown,
@@ -504,6 +562,36 @@ export function buildExistsBooleanWhere(
   return exists(yesPredicate, isNo)
 }
 
+/** ` AND "ContactInbox"."channel" = <channel>` (bound, never inlined), or nothing without a channel. */
+function channelPredicate(channel: string | undefined): SQL {
+  return channel ? sql` AND ${contactInboxModel.channel} = ${channel}` : sql``
+}
+
+/**
+ * Boolean snapshot fields distinguish an explicit false value from no
+ * captured value. Unlike buildExistsBooleanWhere, `isEmpty` means no inbox
+ * has a value at all rather than "not true". With a `channel`, only that
+ * channel's inboxes count, for a field another channel's column writes share.
+ */
+export function buildContactInboxTriStateBooleanWhere(
+  column: AnyColumn,
+  operator: string,
+  value: unknown,
+  channel?: string,
+): ContactWhere {
+  const onChannel = channelPredicate(channel)
+  if (operator === operatorTypes.enum.eq && value === "true") {
+    return contactInboxExists(sql`${column} = true${onChannel}`)
+  }
+  if (operator === operatorTypes.enum.eq && value === "false") {
+    return contactInboxExists(sql`${column} = false${onChannel}`)
+  }
+  if (operator === operatorTypes.enum.isEmpty) {
+    return contactInboxExists(sql`${column} IS NOT NULL${onChannel}`, true)
+  }
+  return {}
+}
+
 export function buildLastCommentWhere(
   operator: string,
   value: unknown,
@@ -548,7 +636,7 @@ export function buildLastCommentWhere(
   return contactInboxExists(commentPredicate, shouldNegate)
 }
 
-function buildDatetimeAggregateComparison(
+export function buildDatetimeAggregateComparison(
   operator: string,
   value: unknown,
   latestValue: SQL,
@@ -566,7 +654,7 @@ function buildDatetimeAggregateComparison(
   return resolveTimestamptzComparison(operator, value, timezone)?.(latestValue)
 }
 
-function buildNumberAggregateComparison(
+export function buildNumberAggregateComparison(
   operator: string,
   value: unknown,
   latestValue: SQL,

@@ -1,0 +1,1280 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "f5221104-75a1-41c6-9680-2e13ee68f614",
+  "prevIds": [
+    "b7bc6f4f-5914-435a-acf0-530c1f6a1de6"
+  ],
+  "footprints": [
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "public",
+        "SavedReplyImage"
+      ],
+      "writes": [
+        "s|tbl|public.SavedReplyImage",
+        "n|tbl|public.SavedReplyImage",
+        "e|tbl|public.SavedReplyImage",
+        "n|rel|public.SavedReplyImage",
+        "n|type|public.SavedReplyImage",
+        "n|rel|public.SavedReplyImage_pkey"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "drop_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "FacebookMarketingMessage"
+      ],
+      "writes": [
+        "s|fk|public.FacebookMarketingMessage.FacebookMarketingMessage_3m4P7t9wgiEX_fkey",
+        "n|fk|public.FacebookMarketingMessage.FacebookMarketingMessage_3m4P7t9wgiEX_fkey",
+        "e|fk|public.FacebookMarketingMessage.FacebookMarketingMessage_3m4P7t9wgiEX_fkey",
+        "n|con|public.FacebookMarketingMessage.FacebookMarketingMessage_3m4P7t9wgiEX_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.FacebookMarketingMessage",
+        "n|sch|public",
+        "e|col|public.FacebookMarketingMessage.audienceId"
+      ]
+    },
+    {
+      "statementType": "drop_table",
+      "statementTarget": [
+        "table",
+        "public",
+        "FacebookMarketingMessageAudience"
+      ],
+      "writes": [
+        "s|tbl|public.FacebookMarketingMessageAudience",
+        "n|tbl|public.FacebookMarketingMessageAudience",
+        "e|tbl|public.FacebookMarketingMessageAudience",
+        "n|rel|public.FacebookMarketingMessageAudience",
+        "n|type|public.FacebookMarketingMessageAudience"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "drop_table",
+      "statementTarget": [
+        "table",
+        "public",
+        "FacebookMarketingMessageRecipient"
+      ],
+      "writes": [
+        "s|tbl|public.FacebookMarketingMessageRecipient",
+        "n|tbl|public.FacebookMarketingMessageRecipient",
+        "e|tbl|public.FacebookMarketingMessageRecipient",
+        "n|rel|public.FacebookMarketingMessageRecipient",
+        "n|type|public.FacebookMarketingMessageRecipient"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "drop_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "FacebookMarketingMessage",
+        "FacebookMarketingMessage_audienceId_idx"
+      ],
+      "writes": [
+        "s|idx|public.FacebookMarketingMessage_audienceId_idx",
+        "n|idx|public.FacebookMarketingMessage_audienceId_idx",
+        "e|idx|public.FacebookMarketingMessage_audienceId_idx",
+        "n|rel|public.FacebookMarketingMessage_audienceId_idx"
+      ],
+      "reads": [
+        "e|tbl|public.FacebookMarketingMessage",
+        "n|sch|public",
+        "e|col|public.FacebookMarketingMessage.audienceId"
+      ],
+      "sharedWrites": []
+    },
+    {
+      "statementType": "drop_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "FacebookMarketingMessage",
+        "FacebookMarketingMessage_status_startsAt_idx"
+      ],
+      "writes": [
+        "s|idx|public.FacebookMarketingMessage_status_startsAt_idx",
+        "n|idx|public.FacebookMarketingMessage_status_startsAt_idx",
+        "e|idx|public.FacebookMarketingMessage_status_startsAt_idx",
+        "n|rel|public.FacebookMarketingMessage_status_startsAt_idx"
+      ],
+      "reads": [
+        "e|tbl|public.FacebookMarketingMessage",
+        "n|sch|public",
+        "e|col|public.FacebookMarketingMessage.status",
+        "e|col|public.FacebookMarketingMessage.startsAt"
+      ],
+      "sharedWrites": []
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "AnalyticsBotMessageEvent",
+        "inboxId"
+      ],
+      "writes": [
+        "s|col|public.AnalyticsBotMessageEvent.inboxId",
+        "n|col|public.AnalyticsBotMessageEvent.inboxId",
+        "e|col|public.AnalyticsBotMessageEvent.inboxId"
+      ],
+      "reads": [
+        "n|tbl|public.AnalyticsBotMessageEvent",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "AnalyticsContactEvent",
+        "inboxId"
+      ],
+      "writes": [
+        "s|col|public.AnalyticsContactEvent.inboxId",
+        "n|col|public.AnalyticsContactEvent.inboxId",
+        "e|col|public.AnalyticsContactEvent.inboxId"
+      ],
+      "reads": [
+        "n|tbl|public.AnalyticsContactEvent",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "AnalyticsContactEvent",
+        "language"
+      ],
+      "writes": [
+        "s|col|public.AnalyticsContactEvent.language",
+        "n|col|public.AnalyticsContactEvent.language",
+        "e|col|public.AnalyticsContactEvent.language"
+      ],
+      "reads": [
+        "n|tbl|public.AnalyticsContactEvent",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "AnalyticsConversationEvent",
+        "inboxId"
+      ],
+      "writes": [
+        "s|col|public.AnalyticsConversationEvent.inboxId",
+        "n|col|public.AnalyticsConversationEvent.inboxId",
+        "e|col|public.AnalyticsConversationEvent.inboxId"
+      ],
+      "reads": [
+        "n|tbl|public.AnalyticsConversationEvent",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "AnalyticsMessageEvent",
+        "inboxId"
+      ],
+      "writes": [
+        "s|col|public.AnalyticsMessageEvent.inboxId",
+        "n|col|public.AnalyticsMessageEvent.inboxId",
+        "e|col|public.AnalyticsMessageEvent.inboxId"
+      ],
+      "reads": [
+        "n|tbl|public.AnalyticsMessageEvent",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "drop_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "FacebookMarketingMessage",
+        "targetType"
+      ],
+      "writes": [
+        "s|col|public.FacebookMarketingMessage.targetType",
+        "n|col|public.FacebookMarketingMessage.targetType",
+        "e|col|public.FacebookMarketingMessage.targetType"
+      ],
+      "reads": [
+        "n|tbl|public.FacebookMarketingMessage",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "drop_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "FacebookMarketingMessage",
+        "audienceId"
+      ],
+      "writes": [
+        "s|col|public.FacebookMarketingMessage.audienceId",
+        "n|col|public.FacebookMarketingMessage.audienceId",
+        "e|col|public.FacebookMarketingMessage.audienceId"
+      ],
+      "reads": [
+        "n|tbl|public.FacebookMarketingMessage",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "drop_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "FacebookMarketingMessage",
+        "status"
+      ],
+      "writes": [
+        "s|col|public.FacebookMarketingMessage.status",
+        "n|col|public.FacebookMarketingMessage.status",
+        "e|col|public.FacebookMarketingMessage.status"
+      ],
+      "reads": [
+        "n|tbl|public.FacebookMarketingMessage",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "drop_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "FacebookMarketingMessage",
+        "statusReason"
+      ],
+      "writes": [
+        "s|col|public.FacebookMarketingMessage.statusReason",
+        "n|col|public.FacebookMarketingMessage.statusReason",
+        "e|col|public.FacebookMarketingMessage.statusReason"
+      ],
+      "reads": [
+        "n|tbl|public.FacebookMarketingMessage",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "drop_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "FacebookMarketingMessage",
+        "statusErrorCode"
+      ],
+      "writes": [
+        "s|col|public.FacebookMarketingMessage.statusErrorCode",
+        "n|col|public.FacebookMarketingMessage.statusErrorCode",
+        "e|col|public.FacebookMarketingMessage.statusErrorCode"
+      ],
+      "reads": [
+        "n|tbl|public.FacebookMarketingMessage",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "drop_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "FacebookMarketingMessage",
+        "statusErrorMessage"
+      ],
+      "writes": [
+        "s|col|public.FacebookMarketingMessage.statusErrorMessage",
+        "n|col|public.FacebookMarketingMessage.statusErrorMessage",
+        "e|col|public.FacebookMarketingMessage.statusErrorMessage"
+      ],
+      "reads": [
+        "n|tbl|public.FacebookMarketingMessage",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "drop_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "FacebookMarketingMessage",
+        "startsAt"
+      ],
+      "writes": [
+        "s|col|public.FacebookMarketingMessage.startsAt",
+        "n|col|public.FacebookMarketingMessage.startsAt",
+        "e|col|public.FacebookMarketingMessage.startsAt"
+      ],
+      "reads": [
+        "n|tbl|public.FacebookMarketingMessage",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "drop_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "FacebookMarketingMessage",
+        "startedAt"
+      ],
+      "writes": [
+        "s|col|public.FacebookMarketingMessage.startedAt",
+        "n|col|public.FacebookMarketingMessage.startedAt",
+        "e|col|public.FacebookMarketingMessage.startedAt"
+      ],
+      "reads": [
+        "n|tbl|public.FacebookMarketingMessage",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "drop_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "FacebookMarketingMessage",
+        "firstSentAt"
+      ],
+      "writes": [
+        "s|col|public.FacebookMarketingMessage.firstSentAt",
+        "n|col|public.FacebookMarketingMessage.firstSentAt",
+        "e|col|public.FacebookMarketingMessage.firstSentAt"
+      ],
+      "reads": [
+        "n|tbl|public.FacebookMarketingMessage",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "drop_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "FacebookMarketingMessage",
+        "completedAt"
+      ],
+      "writes": [
+        "s|col|public.FacebookMarketingMessage.completedAt",
+        "n|col|public.FacebookMarketingMessage.completedAt",
+        "e|col|public.FacebookMarketingMessage.completedAt"
+      ],
+      "reads": [
+        "n|tbl|public.FacebookMarketingMessage",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "drop_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "FacebookMarketingMessage",
+        "nextDayAt"
+      ],
+      "writes": [
+        "s|col|public.FacebookMarketingMessage.nextDayAt",
+        "n|col|public.FacebookMarketingMessage.nextDayAt",
+        "e|col|public.FacebookMarketingMessage.nextDayAt"
+      ],
+      "reads": [
+        "n|tbl|public.FacebookMarketingMessage",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "drop_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "FacebookMarketingMessage",
+        "metaEndsAt"
+      ],
+      "writes": [
+        "s|col|public.FacebookMarketingMessage.metaEndsAt",
+        "n|col|public.FacebookMarketingMessage.metaEndsAt",
+        "e|col|public.FacebookMarketingMessage.metaEndsAt"
+      ],
+      "reads": [
+        "n|tbl|public.FacebookMarketingMessage",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "drop_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "FacebookMarketingMessage",
+        "timezoneName"
+      ],
+      "writes": [
+        "s|col|public.FacebookMarketingMessage.timezoneName",
+        "n|col|public.FacebookMarketingMessage.timezoneName",
+        "e|col|public.FacebookMarketingMessage.timezoneName"
+      ],
+      "reads": [
+        "n|tbl|public.FacebookMarketingMessage",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "drop_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "FacebookMarketingMessage",
+        "adSetId"
+      ],
+      "writes": [
+        "s|col|public.FacebookMarketingMessage.adSetId",
+        "n|col|public.FacebookMarketingMessage.adSetId",
+        "e|col|public.FacebookMarketingMessage.adSetId"
+      ],
+      "reads": [
+        "n|tbl|public.FacebookMarketingMessage",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "drop_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "FacebookMarketingMessage",
+        "tokenCount"
+      ],
+      "writes": [
+        "s|col|public.FacebookMarketingMessage.tokenCount",
+        "n|col|public.FacebookMarketingMessage.tokenCount",
+        "e|col|public.FacebookMarketingMessage.tokenCount"
+      ],
+      "reads": [
+        "n|tbl|public.FacebookMarketingMessage",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "drop_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "FacebookMarketingMessage",
+        "dayTarget"
+      ],
+      "writes": [
+        "s|col|public.FacebookMarketingMessage.dayTarget",
+        "n|col|public.FacebookMarketingMessage.dayTarget",
+        "e|col|public.FacebookMarketingMessage.dayTarget"
+      ],
+      "reads": [
+        "n|tbl|public.FacebookMarketingMessage",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "drop_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "FacebookMarketingMessage",
+        "daySent"
+      ],
+      "writes": [
+        "s|col|public.FacebookMarketingMessage.daySent",
+        "n|col|public.FacebookMarketingMessage.daySent",
+        "e|col|public.FacebookMarketingMessage.daySent"
+      ],
+      "reads": [
+        "n|tbl|public.FacebookMarketingMessage",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "drop_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "FacebookMarketingMessage",
+        "resumeCount"
+      ],
+      "writes": [
+        "s|col|public.FacebookMarketingMessage.resumeCount",
+        "n|col|public.FacebookMarketingMessage.resumeCount",
+        "e|col|public.FacebookMarketingMessage.resumeCount"
+      ],
+      "reads": [
+        "n|tbl|public.FacebookMarketingMessage",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "SavedReplyImage",
+        "SavedReplyImage_savedReplyId_idx"
+      ],
+      "writes": [
+        "s|idx|public.SavedReplyImage_savedReplyId_idx",
+        "n|idx|public.SavedReplyImage_savedReplyId_idx",
+        "e|idx|public.SavedReplyImage_savedReplyId_idx",
+        "n|rel|public.SavedReplyImage_savedReplyId_idx"
+      ],
+      "reads": [
+        "n|tbl|public.SavedReplyImage",
+        "n|sch|public",
+        "n|col|public.SavedReplyImage.savedReplyId"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "SavedReplyImage",
+        "SavedReplyImage_mediaLibraryFileId_idx"
+      ],
+      "writes": [
+        "s|idx|public.SavedReplyImage_mediaLibraryFileId_idx",
+        "n|idx|public.SavedReplyImage_mediaLibraryFileId_idx",
+        "e|idx|public.SavedReplyImage_mediaLibraryFileId_idx",
+        "n|rel|public.SavedReplyImage_mediaLibraryFileId_idx"
+      ],
+      "reads": [
+        "n|tbl|public.SavedReplyImage",
+        "n|sch|public",
+        "n|col|public.SavedReplyImage.mediaLibraryFileId"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "SavedReplyImage",
+        "SavedReplyImage_savedReplyId_mediaLibraryFileId_key"
+      ],
+      "writes": [
+        "s|idx|public.SavedReplyImage_savedReplyId_mediaLibraryFileId_key",
+        "n|idx|public.SavedReplyImage_savedReplyId_mediaLibraryFileId_key",
+        "e|idx|public.SavedReplyImage_savedReplyId_mediaLibraryFileId_key",
+        "n|rel|public.SavedReplyImage_savedReplyId_mediaLibraryFileId_key"
+      ],
+      "reads": [
+        "n|tbl|public.SavedReplyImage",
+        "n|sch|public",
+        "n|col|public.SavedReplyImage.savedReplyId",
+        "n|col|public.SavedReplyImage.mediaLibraryFileId"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "SavedReplyImage"
+      ],
+      "writes": [
+        "s|fk|public.SavedReplyImage.SavedReplyImage_savedReplyId_SavedReply_id_fkey",
+        "n|fk|public.SavedReplyImage.SavedReplyImage_savedReplyId_SavedReply_id_fkey",
+        "e|fk|public.SavedReplyImage.SavedReplyImage_savedReplyId_SavedReply_id_fkey",
+        "n|con|public.SavedReplyImage.SavedReplyImage_savedReplyId_SavedReply_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.SavedReplyImage",
+        "n|sch|public",
+        "n|tbl|public.SavedReply",
+        "n|sch|public",
+        "n|col|public.SavedReplyImage.savedReplyId",
+        "n|col|public.SavedReply.id",
+        "e|uniqueness|public.SavedReply.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "SavedReplyImage"
+      ],
+      "writes": [
+        "s|fk|public.SavedReplyImage.SavedReplyImage_mediaLibraryFileId_MediaLibraryFile_id_fkey",
+        "n|fk|public.SavedReplyImage.SavedReplyImage_mediaLibraryFileId_MediaLibraryFile_id_fkey",
+        "e|fk|public.SavedReplyImage.SavedReplyImage_mediaLibraryFileId_MediaLibraryFile_id_fkey",
+        "n|con|public.SavedReplyImage.SavedReplyImage_mediaLibraryFileId_MediaLibraryFile_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.SavedReplyImage",
+        "n|sch|public",
+        "n|tbl|public.MediaLibraryFile",
+        "n|sch|public",
+        "n|col|public.SavedReplyImage.mediaLibraryFileId",
+        "n|col|public.MediaLibraryFile.id",
+        "e|uniqueness|public.MediaLibraryFile.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "SavedReplyImage"
+      ],
+      "writes": [
+        "s|fk|public.SavedReplyImage.SavedReplyImage_workspaceId_Workspace_id_fkey",
+        "n|fk|public.SavedReplyImage.SavedReplyImage_workspaceId_Workspace_id_fkey",
+        "e|fk|public.SavedReplyImage.SavedReplyImage_workspaceId_Workspace_id_fkey",
+        "n|con|public.SavedReplyImage.SavedReplyImage_workspaceId_Workspace_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.SavedReplyImage",
+        "n|sch|public",
+        "n|tbl|public.Workspace",
+        "n|sch|public",
+        "n|col|public.SavedReplyImage.workspaceId",
+        "n|col|public.Workspace.id",
+        "e|uniqueness|public.Workspace.id"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "name": "SavedReplyImage",
+        "isRlsEnabled": false,
+        "entityType": "tables"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "AnalyticsBotMessageEvent",
+        "name": "inboxId",
+        "type": "bigint",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "AnalyticsContactEvent",
+        "name": "inboxId",
+        "type": "bigint",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "AnalyticsContactEvent",
+        "name": "language",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "AnalyticsConversationEvent",
+        "name": "inboxId",
+        "type": "bigint",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "AnalyticsMessageEvent",
+        "name": "inboxId",
+        "type": "bigint",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "SavedReplyImage",
+        "name": "id",
+        "type": "bigint",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "SavedReplyImage",
+        "name": "createdAt",
+        "type": "timestamp(6) with time zone",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "now()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "SavedReplyImage",
+        "name": "updatedAt",
+        "type": "timestamp(6) with time zone",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "now()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "SavedReplyImage",
+        "name": "savedReplyId",
+        "type": "bigint",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "SavedReplyImage",
+        "name": "mediaLibraryFileId",
+        "type": "bigint",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "SavedReplyImage",
+        "name": "workspaceId",
+        "type": "bigint",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "SavedReplyImage",
+        "name": "position",
+        "type": "integer",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "SavedReplyImage",
+        "name": "SavedReplyImage_savedReplyId_idx",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "savedReplyId",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "SavedReplyImage",
+        "name": "SavedReplyImage_mediaLibraryFileId_idx",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "mediaLibraryFileId",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "SavedReplyImage",
+        "name": "SavedReplyImage_savedReplyId_mediaLibraryFileId_key",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "savedReplyId",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "mediaLibraryFileId",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": true,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "SavedReplyImage",
+        "name": "SavedReplyImage_savedReplyId_SavedReply_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "savedReplyId"
+        ],
+        "schemaTo": "public",
+        "tableTo": "SavedReply",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "CASCADE",
+        "onDelete": "CASCADE",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "SavedReplyImage",
+        "name": "SavedReplyImage_mediaLibraryFileId_MediaLibraryFile_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "mediaLibraryFileId"
+        ],
+        "schemaTo": "public",
+        "tableTo": "MediaLibraryFile",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "CASCADE",
+        "onDelete": "CASCADE",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "SavedReplyImage",
+        "name": "SavedReplyImage_workspaceId_Workspace_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "workspaceId"
+        ],
+        "schemaTo": "public",
+        "tableTo": "Workspace",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "CASCADE",
+        "onDelete": "CASCADE",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "SavedReplyImage",
+        "name": "SavedReplyImage_pkey",
+        "columns": [
+          "id"
+        ],
+        "nameExplicit": false,
+        "entityType": "pks"
+      }
+    },
+    {
+      "op": "drop",
+      "key": "tables\u0000[\"public\",\"FacebookMarketingMessageAudience\"]"
+    },
+    {
+      "op": "drop",
+      "key": "tables\u0000[\"public\",\"FacebookMarketingMessageRecipient\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"FacebookMarketingMessage\",\"targetType\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"FacebookMarketingMessage\",\"audienceId\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"FacebookMarketingMessage\",\"status\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"FacebookMarketingMessage\",\"statusReason\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"FacebookMarketingMessage\",\"statusErrorCode\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"FacebookMarketingMessage\",\"statusErrorMessage\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"FacebookMarketingMessage\",\"startsAt\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"FacebookMarketingMessage\",\"startedAt\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"FacebookMarketingMessage\",\"firstSentAt\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"FacebookMarketingMessage\",\"completedAt\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"FacebookMarketingMessage\",\"nextDayAt\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"FacebookMarketingMessage\",\"metaEndsAt\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"FacebookMarketingMessage\",\"timezoneName\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"FacebookMarketingMessage\",\"adSetId\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"FacebookMarketingMessage\",\"tokenCount\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"FacebookMarketingMessage\",\"dayTarget\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"FacebookMarketingMessage\",\"daySent\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"FacebookMarketingMessage\",\"resumeCount\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"FacebookMarketingMessageAudience\",\"id\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"FacebookMarketingMessageAudience\",\"createdAt\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"FacebookMarketingMessageAudience\",\"updatedAt\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"FacebookMarketingMessageAudience\",\"workspaceId\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"FacebookMarketingMessageAudience\",\"customAudienceId\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"FacebookMarketingMessageAudience\",\"adAccountId\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"FacebookMarketingMessageAudience\",\"pageId\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"FacebookMarketingMessageAudience\",\"name\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"FacebookMarketingMessageAudience\",\"description\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"FacebookMarketingMessageAudience\",\"rowsUploaded\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"FacebookMarketingMessageAudience\",\"readyAt\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"FacebookMarketingMessageAudience\",\"facebookUserId\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"FacebookMarketingMessageRecipient\",\"id\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"FacebookMarketingMessageRecipient\",\"createdAt\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"FacebookMarketingMessageRecipient\",\"updatedAt\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"FacebookMarketingMessageRecipient\",\"workspaceId\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"FacebookMarketingMessageRecipient\",\"campaignRowId\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"FacebookMarketingMessageRecipient\",\"subscriptionToken\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"FacebookMarketingMessageRecipient\",\"psid\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"FacebookMarketingMessageRecipient\",\"mid\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"FacebookMarketingMessageRecipient\",\"trackingId\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"FacebookMarketingMessageRecipient\",\"status\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"FacebookMarketingMessageRecipient\",\"attempts\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"FacebookMarketingMessageRecipient\",\"nextAttemptAt\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"FacebookMarketingMessageRecipient\",\"nextEligibleAt\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"FacebookMarketingMessageRecipient\",\"sentAt\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"FacebookMarketingMessageRecipient\",\"deliveredAt\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"FacebookMarketingMessageRecipient\",\"failedAt\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"FacebookMarketingMessageRecipient\",\"errorCode\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"FacebookMarketingMessageRecipient\",\"errorMessage\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"FacebookMarketingMessageRecipient\",\"errorSource\"]"
+    },
+    {
+      "op": "drop",
+      "key": "indexes\u0000[\"public\",\"FacebookMarketingMessage_audienceId_idx\"]"
+    },
+    {
+      "op": "drop",
+      "key": "indexes\u0000[\"public\",\"FacebookMarketingMessage_status_startsAt_idx\"]"
+    },
+    {
+      "op": "drop",
+      "key": "indexes\u0000[\"public\",\"FacebookMarketingMessageAudience_workspaceId_idx\"]"
+    },
+    {
+      "op": "drop",
+      "key": "indexes\u0000[\"public\",\"FacebookMarketingMessageAudience_customAudienceId_key\"]"
+    },
+    {
+      "op": "drop",
+      "key": "indexes\u0000[\"public\",\"FacebookMarketingMessageRecipient_campaign_token_key\"]"
+    },
+    {
+      "op": "drop",
+      "key": "indexes\u0000[\"public\",\"FacebookMarketingMessageRecipient_trackingId_idx\"]"
+    },
+    {
+      "op": "drop",
+      "key": "indexes\u0000[\"public\",\"FacebookMarketingMessageRecipient_due_idx\"]"
+    },
+    {
+      "op": "drop",
+      "key": "fks\u0000[\"public\",\"FacebookMarketingMessage\",\"FacebookMarketingMessage_3m4P7t9wgiEX_fkey\"]"
+    },
+    {
+      "op": "drop",
+      "key": "fks\u0000[\"public\",\"FacebookMarketingMessageAudience\",\"FacebookMarketingMessageAudience_workspaceId_Workspace_id_fkey\"]"
+    },
+    {
+      "op": "drop",
+      "key": "fks\u0000[\"public\",\"FacebookMarketingMessageRecipient\",\"FacebookMarketingMessageRecipient_workspaceId_Workspace_id_fkey\"]"
+    },
+    {
+      "op": "drop",
+      "key": "fks\u0000[\"public\",\"FacebookMarketingMessageRecipient\",\"FacebookMarketingMessageRecipient_JpRpjGJ419Rs_fkey\"]"
+    },
+    {
+      "op": "drop",
+      "key": "pks\u0000[\"public\",\"FacebookMarketingMessageAudience\",\"FacebookMarketingMessageAudience_pkey\"]"
+    },
+    {
+      "op": "drop",
+      "key": "pks\u0000[\"public\",\"FacebookMarketingMessageRecipient\",\"FacebookMarketingMessageRecipient_pkey\"]"
+    }
+  ]
+}

@@ -8,7 +8,9 @@ const mocks = vi.hoisted(() => ({
     customFieldsMap: new Map(),
     workspace: null,
   })),
-  getSystemFieldValue: vi.fn(async () => null as string | null),
+  getSystemFieldValue: vi.fn(
+    async (_context: unknown, _key: string) => null as string | null,
+  ),
   resolveJavascriptInput: vi.fn(
     async () => new Map<string, string | number | boolean | null>(),
   ),
@@ -64,6 +66,7 @@ const createProps = () =>
       stepType: "executeJavascript",
       code: "return input.first_name",
       customFieldId: "field-1",
+      mapping: [],
       states: [],
     },
   }) as Parameters<typeof handleExecuteJavascript>[0]
@@ -84,6 +87,26 @@ beforeEach(() => {
 })
 
 describe("handleExecuteJavascript", () => {
+  test("loads the post-comment variables of the run's comment metadata, and none otherwise", async () => {
+    const postComment = {
+      channelPostId: "post-1",
+      commentMessageId: "message-1",
+      commentMessageCreatedAt: "2026-11-01T00:00:00.000Z",
+    }
+    await handleExecuteJavascript({
+      ...createProps(),
+      metadata: { type: "postComment", ...postComment },
+    } as Parameters<typeof handleExecuteJavascript>[0])
+    expect(mocks.getAll).toHaveBeenLastCalledWith(
+      expect.objectContaining({ postComment }),
+    )
+
+    await handleExecuteJavascript(createProps())
+    expect(mocks.getAll).toHaveBeenLastCalledWith(
+      expect.not.objectContaining({ postComment: expect.anything() }),
+    )
+  })
+
   test("rewrites step.code through interpolateIntoJavascript before sending it to the sandbox", async () => {
     const knownNames = new Map([["fullname upper", "MÁ CHÁN"]])
     const rewrittenCode =
@@ -106,9 +129,25 @@ describe("handleExecuteJavascript", () => {
     const call = mocks.executeAndMap.mock.calls[0]?.[0] as {
       code: string
       input: Record<string, unknown>
+      mapping: { jsonPath: string; outputFieldId: string }[]
     }
     // The sandbox receives the rewritten code, not the raw step.code.
     expect(call.code).toBe(rewrittenCode)
+    expect(call.mapping).toEqual([])
+  })
+
+  test("forwards the step JSON-path mapping to executeAndMap", async () => {
+    const props = createProps()
+    props.step.mapping = [
+      { jsonPath: "latitude", outputFieldId: "field-lat" },
+      { jsonPath: "longitude", outputFieldId: "field-lng" },
+    ]
+    await handleExecuteJavascript(props)
+
+    const call = mocks.executeAndMap.mock.calls[0]?.[0] as {
+      mapping: { jsonPath: string; outputFieldId: string }[]
+    }
+    expect(call.mapping).toEqual(props.step.mapping)
   })
 
   test("merges every resolved {{...}} name into the input object alongside the existing custom/system fields", async () => {
@@ -132,6 +171,30 @@ describe("handleExecuteJavascript", () => {
       input: Record<string, unknown>
     }
     expect(call.input["coupon:123"]).toBe("SAVE10")
+  })
+
+  test("builds the variable context with the inbox sender of the running flow", async () => {
+    await handleExecuteJavascript({ ...createProps(), sentByUserId: "user-1" })
+
+    expect(mocks.getAll).toHaveBeenCalledWith(
+      expect.objectContaining({ sentByUserId: "user-1" }),
+    )
+  })
+
+  test("does not eagerly resolve system fields that need their own database lookup", async () => {
+    // Those stay reachable through a {{key}} placeholder (resolveJavascriptInput
+    // resolves referenced names on demand); resolving them for every run would
+    // add a query per field to every JS step.
+    await handleExecuteJavascript(createProps())
+
+    const resolvedKeys = mocks.getSystemFieldValue.mock.calls.map(
+      ([, key]) => key,
+    )
+    expect(resolvedKeys).toContain("first_name")
+    expect(resolvedKeys).not.toContain("booking_id")
+    expect(resolvedKeys).not.toContain("last_points")
+    expect(resolvedKeys).not.toContain("last_text_input")
+    expect(resolvedKeys).not.toContain("page_api_key")
   })
 
   test("returns a success result on successful execution", async () => {

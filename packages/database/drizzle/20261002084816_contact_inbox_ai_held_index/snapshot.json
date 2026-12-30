@@ -1,0 +1,64 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "7e3d4c2e-9fa2-4a2b-9281-574e0f1035d1",
+  "prevIds": [
+    "635725bd-5dc5-4524-ae1e-92e41085cdc7"
+  ],
+  "footprints": [
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "ContactInbox",
+        "ContactInbox_inboxId_id_ai_held_idx"
+      ],
+      "writes": [
+        "s|idx|public.ContactInbox_inboxId_id_ai_held_idx",
+        "n|idx|public.ContactInbox_inboxId_id_ai_held_idx",
+        "e|idx|public.ContactInbox_inboxId_id_ai_held_idx",
+        "n|rel|public.ContactInbox_inboxId_id_ai_held_idx"
+      ],
+      "reads": [
+        "n|tbl|public.ContactInbox",
+        "n|sch|public",
+        "n|col|public.ContactInbox.inboxId",
+        "n|col|public.ContactInbox.id"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "ContactInbox",
+        "name": "ContactInbox_inboxId_id_ai_held_idx",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "inboxId",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": "\"threadControlState\" = 'standby' AND \"threadOwnerRole\" = 'ai_agent'",
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    }
+  ]
+}

@@ -5,7 +5,7 @@ import { useTranslations } from "next-intl"
 import { AppBreadcrumb } from "@/components/app-breadcrumb"
 import { FlowHubTabs } from "../components/flow-hub-tabs"
 import { PinFlowButton } from "../components/pin-flow-button"
-import type { FlowResource } from "../schemas/resource"
+import type { FlowResource } from "../schema/resource"
 import { FlowEditToolbar } from "./flow-edit-toolbar"
 
 export function FrameHeader({
@@ -14,12 +14,14 @@ export function FrameHeader({
   hasPublishedVersion,
   cancelAutosave,
   markSaved,
+  isTemplateLocked,
 }: {
   flow: FlowResource
   canRevertToPublished: boolean
   hasPublishedVersion: boolean
   cancelAutosave: (() => void) | null
   markSaved: ((nodes: Node[], edges: Edge[]) => void) | null
+  isTemplateLocked: boolean
 }) {
   const t = useTranslations()
 
@@ -44,14 +46,16 @@ export function FrameHeader({
       <FlowHubTabs flowId={flow.id} workspaceId={flow.workspaceId} />
       {/* <ThemeSwitcher /> */}
 
-      <FlowEditToolbar
-        cancelAutosave={cancelAutosave}
-        canRevertToPublished={canRevertToPublished}
-        flow={flow}
-        hasPublishedVersion={hasPublishedVersion}
-        markSaved={markSaved}
-        workspaceId={flow.workspaceId}
-      />
+      {isTemplateLocked ? null : (
+        <FlowEditToolbar
+          cancelAutosave={cancelAutosave}
+          canRevertToPublished={canRevertToPublished}
+          flow={flow}
+          hasPublishedVersion={hasPublishedVersion}
+          markSaved={markSaved}
+          workspaceId={flow.workspaceId}
+        />
+      )}
     </header>
   )
 }

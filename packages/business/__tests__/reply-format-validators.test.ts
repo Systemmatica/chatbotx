@@ -98,13 +98,49 @@ describe("replyFormatValidators", () => {
     ).toEqual(rejected("getUserData: invalid date"))
   })
 
-  test("accepts text and location formats as text passthrough", () => {
+  test("accepts text format as text passthrough", () => {
     expect(
       validateReplyInput(ReplyFormat.text, makeMessage({ text: "hello" })),
     ).toEqual(accepted("hello"))
+  })
+
+  test("accepts a location pin as latitude and longitude text", () => {
+    expect(
+      validateReplyInput(
+        ReplyFormat.location,
+        makeMessage({
+          contentType: "location",
+          contentAttributes: { latitude: 10.5, longitude: 106.75 },
+        }),
+      ),
+    ).toEqual(accepted("10.5,106.75", "location"))
+  })
+
+  test("accepts typed lat,lng coordinates for location format", () => {
+    expect(
+      validateReplyInput(
+        ReplyFormat.location,
+        makeMessage({ text: "10.5, 106.75" }),
+      ),
+    ).toEqual(accepted("10.5,106.75", "location"))
+  })
+
+  test("rejects free text that is not a location pin or coordinate pair", () => {
     expect(
       validateReplyInput(ReplyFormat.location, makeMessage({ text: "Hanoi" })),
-    ).toEqual(accepted("Hanoi"))
+    ).toEqual(rejected("getUserData: expected a location"))
+    expect(
+      validateReplyInput(
+        ReplyFormat.location,
+        makeMessage({ text: "Received location" }),
+      ),
+    ).toEqual(rejected("getUserData: expected a location"))
+  })
+
+  test("rejects out-of-range coordinate pairs", () => {
+    expect(
+      validateReplyInput(ReplyFormat.location, makeMessage({ text: "91,0" })),
+    ).toEqual(rejected("getUserData: invalid location"))
   })
 
   test("rejects attachment messages for text-based formats", () => {
@@ -139,6 +175,42 @@ describe("replyFormatValidators", () => {
     expect(validateReplyInput(ReplyFormat.location, makeMessage())).toEqual(
       rejected("getUserData: expected text input"),
     )
+  })
+
+  test("carries the attachment identity so a lazily-ingested file can be stored before it is used", () => {
+    const messageCreatedAt = new Date("2026-10-14T01:00:00.000Z")
+
+    expect(
+      validateReplyInput(
+        ReplyFormat.image,
+        makeMessage({
+          attachments: [
+            {
+              id: "att-1",
+              messageCreatedAt,
+              fileType: "image",
+              originPath: "https://cdn.example/photo.jpg",
+            },
+          ],
+        }),
+      ),
+    ).toEqual({
+      ok: true,
+      userInput: "https://cdn.example/photo.jpg",
+      kind: "attachment",
+      attachment: { id: "att-1", messageCreatedAt },
+    })
+  })
+
+  test("omits the attachment identity when the row does not provide one", () => {
+    expect(
+      validateReplyInput(
+        ReplyFormat.image,
+        makeMessage({
+          attachments: [{ fileType: "image", originPath: "/image.jpg" }],
+        }),
+      ),
+    ).toEqual({ ok: true, userInput: "/image.jpg", kind: "attachment" })
   })
 
   test("accepts image attachment only for image format and keeps text fallback", () => {

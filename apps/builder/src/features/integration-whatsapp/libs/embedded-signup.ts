@@ -15,12 +15,22 @@
 
 export const EMBEDDED_SIGNUP_FEATURE_TYPES = {
   WHATSAPP_BUSINESS_APP_ONBOARDING: "whatsapp_business_app_onboarding",
-  ONLY_WABA_SHARING: "only_waba_sharing",
 } as const
 
-const EMBEDDED_SIGNUP_FEATURES = {
-  MARKETING_MESSAGES_LITE: "marketing_messages_lite",
+/**
+ * Meta's `auth_type` values for the login dialog.
+ *
+ * Without one, the dialog does not re-ask for a permission the account did not
+ * grant last time — Meta returns a code carrying the permissions it already
+ * has. A reconnect whose whole purpose is to pick up a permission added to the
+ * Embedded Signup configuration therefore has to say so explicitly.
+ */
+export const FACEBOOK_AUTH_TYPES = {
+  REREQUEST: "rerequest",
 } as const
+
+export type FacebookAuthType =
+  (typeof FACEBOOK_AUTH_TYPES)[keyof typeof FACEBOOK_AUTH_TYPES]
 
 const FACEBOOK_DIALOG_BASE = "https://www.facebook.com"
 
@@ -38,18 +48,52 @@ export const WA_OAUTH_RESULT = "WA_OAUTH_RESULT" as const
 
 export type WhatsappOAuthRelayResult = {
   type: typeof WA_OAUTH_RESULT
-  status: "success" | "error"
+  /** `cancelled` = the user closed or declined the Meta dialog: not a failure. */
+  status: "success" | "cancelled" | "error"
   code?: string
 }
 
-/** State round-tripped through Facebook so the broker knows where to relay back. */
+/** What the callback tab relays and says about itself, under `whatsapp.*`. */
+export type WhatsappCallbackOutcome = {
+  result: WhatsappOAuthRelayResult
+  messageKey:
+    | "embeddedSignupDone"
+    | "embeddedSignupCancelled"
+    | "embeddedSignupFailed"
+}
+
+/**
+ * Turns Meta's `code`/`error` query into the relay payload and the text the
+ * callback tab shows. Only `access_denied` is a user cancellation; any other
+ * `error` (or no code at all) is a failure, and the tab must never claim
+ * "Signup complete" for either.
+ */
+export function whatsappCallbackOutcome(params: {
+  code: string | null
+  error: string | null
+}): WhatsappCallbackOutcome {
+  if (params.error === "access_denied") {
+    return {
+      result: { type: WA_OAUTH_RESULT, status: "cancelled" },
+      messageKey: "embeddedSignupCancelled",
+    }
+  }
+  if (params.code && !params.error) {
+    return {
+      result: { type: WA_OAUTH_RESULT, status: "success", code: params.code },
+      messageKey: "embeddedSignupDone",
+    }
+  }
+  return {
+    result: { type: WA_OAUTH_RESULT, status: "error" },
+    messageKey: "embeddedSignupFailed",
+  }
+}
+
+/** Legacy popup state from dialogs opened before connect sessions. */
 export type WhatsappOAuthState = {
   referer: string
   locale?: string
-}
-
-export function encodeOAuthState(state: WhatsappOAuthState): string {
-  return btoa(JSON.stringify(state))
 }
 
 export function decodeOAuthState(raw: string): WhatsappOAuthState | null {
@@ -69,7 +113,6 @@ export function decodeOAuthState(raw: string): WhatsappOAuthState | null {
 
 export type EmbeddedSignupIntent = {
   connectExisting: boolean
-  transferPhoneNumber: boolean
   /** Manual connect bypasses embedded signup entirely. */
   manualConnect?: boolean
 }
@@ -77,20 +120,14 @@ export type EmbeddedSignupIntent = {
 /**
  * Derive Meta's embedded-signup `featureType` from the user's intent.
  *
- * - Transferring a number hosted by another provider means the WABA already
- *   exists elsewhere, so Meta must open the existing-WABA sharing screen.
- * - Connecting an existing account means the number is live on the WhatsApp
- *   Business App, which is Meta's coexistence onboarding screen.
- *
- * When both are set the transfer wins — sharing a foreign WABA cannot also be a
- * coexist onboarding.
+ * Connecting an existing account means the number is live on the WhatsApp
+ * Business App, which is Meta's coexistence onboarding screen. (Transferring a
+ * number from another provider, `only_waba_sharing`, is no longer offered:
+ * Meta removes it after 2026-11-16.)
  */
 export function resolveEmbeddedSignupFeatureType(
   params: EmbeddedSignupIntent,
 ): string | undefined {
-  if (params.transferPhoneNumber) {
-    return EMBEDDED_SIGNUP_FEATURE_TYPES.ONLY_WABA_SHARING
-  }
   if (params.connectExisting) {
     return EMBEDDED_SIGNUP_FEATURE_TYPES.WHATSAPP_BUSINESS_APP_ONBOARDING
   }
@@ -116,19 +153,48 @@ export function isCoexistOnboardingIntent(
   )
 }
 
-/** The exact embedded-signup `extras` object Meta expects. */
-function buildEmbeddedSignupExtras(featureType?: string) {
-  return {
-    sessionInfoVersion: 3,
+/**
+ * Embedded Signup versions this app pins explicitly. Meta runs them side by
+ * side — "the versions are not exclusive, partners can gradually roll out a new
+ * version to reduce risk" — so one flow can move forward without dragging the
+ * others with it.
+ */
+export const EMBEDDED_SIGNUP_VERSIONS = {
+  V4: "v4",
+} as const
+
+export type EmbeddedSignupVersion =
+  (typeof EMBEDDED_SIGNUP_VERSIONS)[keyof typeof EMBEDDED_SIGNUP_VERSIONS]
+
+/**
+ * The version every dialog flow (connect, reconnect, CAPI) pins. Moving to a
+ * newer version is one new entry in `EMBEDDED_SIGNUP_EXTRAS_BUILDERS` plus
+ * changing this constant.
+ */
+export const DEFAULT_EMBEDDED_SIGNUP_VERSION = EMBEDDED_SIGNUP_VERSIONS.V4
+
+/**
+ * `extras` is version-specific, so each version owns its builder instead of one
+ * function accumulating conditionals.
+ *
+ * v4 carries no `sessionInfoVersion` (v3 onward returns session info for every
+ * flow) and no `marketing_messages_lite` feature (it is a Login Configuration
+ * product there).
+ */
+const EMBEDDED_SIGNUP_EXTRAS_BUILDERS = {
+  [EMBEDDED_SIGNUP_VERSIONS.V4]: (featureType?: string) => ({
     setup: {},
-    features: [EMBEDDED_SIGNUP_FEATURES.MARKETING_MESSAGES_LITE],
+    version: EMBEDDED_SIGNUP_VERSIONS.V4,
     ...(featureType ? { featureType } : {}),
-  }
-}
+  }),
+} satisfies Record<
+  EmbeddedSignupVersion,
+  (featureType?: string) => Record<string, unknown>
+>
 
 export type FacebookOAuthDialogParams = {
-  /** The reseller origin the callback relays the result back to. */
-  resellerOrigin: string
+  /** The connect session's `{sessionId}.{nonce}` state. */
+  state: string
   /**
    * Absolute callback URL registered with Meta for this credential — the
    * broker callback for inherited/platform credentials, or the reseller's
@@ -141,15 +207,17 @@ export type FacebookOAuthDialogParams = {
   configId: string
   version: string
   connectExisting: boolean
-  transferPhoneNumber: boolean
-  locale?: string
+  /**
+   * Set on a reconnect, left off on a first connect: the first connect has
+   * nothing to re-ask for, and the dialog already shows every permission.
+   */
+  authType?: FacebookAuthType
 }
 
 /**
- * Build the absolute Facebook OAuth dialog URL to open in a popup.
+ * Build the absolute Facebook OAuth dialog URL the current tab navigates to.
  * `redirect_uri` is the caller-supplied, Meta-registered callback for this
- * credential; `state` carries the reseller origin so that callback route can
- * relay the `code` back to the right tab.
+ * credential; `state` names the connect session the callback completes.
  */
 export function buildFacebookOAuthDialogUrl(
   params: FacebookOAuthDialogParams,
@@ -159,22 +227,17 @@ export function buildFacebookOAuthDialogUrl(
   url.searchParams.set("config_id", params.configId)
   url.searchParams.set("redirect_uri", params.redirectUri)
   url.searchParams.set("response_type", "code")
-  url.searchParams.set(
-    "state",
-    encodeOAuthState({
-      referer: params.resellerOrigin,
-      locale: params.locale,
-    }),
-  )
+  if (params.authType) {
+    url.searchParams.set("auth_type", params.authType)
+  }
+  url.searchParams.set("state", params.state)
 
   const featureType = resolveEmbeddedSignupFeatureType({
     connectExisting: params.connectExisting,
-    transferPhoneNumber: params.transferPhoneNumber,
   })
-  url.searchParams.set(
-    "extras",
-    JSON.stringify(buildEmbeddedSignupExtras(featureType)),
-  )
+  const buildExtras =
+    EMBEDDED_SIGNUP_EXTRAS_BUILDERS[DEFAULT_EMBEDDED_SIGNUP_VERSION]
+  url.searchParams.set("extras", JSON.stringify(buildExtras(featureType)))
 
   return url.toString()
 }

@@ -17,18 +17,45 @@ import {
 import { Form } from "@chatbotx.io/ui/components/ui/form"
 import { zodResolver } from "@hookform/resolvers/zod"
 import { useHookFormAction } from "@next-safe-action/adapter-react-hook-form/hooks"
-import ky from "ky"
 import { Loader2Icon, MoveRightIcon, PlusIcon, TrashIcon } from "lucide-react"
 import { useTranslations } from "next-intl"
 import { useEffect, useMemo, useState } from "react"
 import { useFieldArray, useWatch } from "react-hook-form"
 import { toast } from "sonner"
+import { PlainTextEditorField } from "@/components/tiptap/plain-text-editor-field"
+import { useIsLocked } from "@/features/templates/components/lock-context"
+import { client } from "@/lib/orpc/orpc"
 import { createAIMcpServerAction } from "./actions/create-ai-mcp-server.action"
 import { updateAIMcpServerAction } from "./actions/update-ai-mcp-server.action"
-import { createAIMcpServerRequest } from "./schemas/action"
-import type { AIMcpServerResource } from "./schemas/resource"
+import {
+  createPrivateAIMcpServerRequest,
+  updatePrivateAIMcpServerRequest,
+} from "./schema/action"
+import type { AIMcpServerResource } from "./schema/resource"
 
 type ToolInfo = { name: string; description?: string }
+
+/** Stored secrets never reach the browser, so their inputs start blank. */
+const toBlankSecretAuth = (auth: AIMcpServerResource["auth"]) => {
+  if (auth.type === aiMcpServerAuthTypes.enum.token) {
+    return { type: auth.type, token: "" }
+  }
+  if (auth.type === aiMcpServerAuthTypes.enum.header) {
+    return {
+      type: auth.type,
+      headers: auth.headers.map(({ header }) => ({ header, value: "" })),
+    }
+  }
+  return { type: auth.type }
+}
+
+const webOriginOf = (url: string): string | undefined => {
+  if (!URL.canParse(url)) {
+    return
+  }
+  const { protocol, origin } = new URL(url)
+  return protocol === "http:" || protocol === "https:" ? origin : undefined
+}
 
 type AIMcpServersCreateProps = {
   workspaceId: string
@@ -48,6 +75,8 @@ export function AIMcpServersCreate({
   onOpenChange: setControlledOpen,
 }: AIMcpServersCreateProps) {
   const t = useTranslations()
+  const tLocked = useTranslations("templates.locked")
+  const isLocked = useIsLocked(mode === "edit" ? initialData?.id : undefined)
 
   const [isMcpServerValidating, setIsMcpServerValidating] =
     useState<boolean>(false)
@@ -81,8 +110,13 @@ export function AIMcpServersCreate({
       ? updateAIMcpServerAction.bind(null, workspaceId, initialData.id)
       : createAIMcpServerAction.bind(null, workspaceId)
 
+  const requestSchema =
+    mode === "edit"
+      ? updatePrivateAIMcpServerRequest
+      : createPrivateAIMcpServerRequest
+
   const { form, handleSubmitWithAction, resetFormAndAction } =
-    useHookFormAction(action, zodResolver(createAIMcpServerRequest), {
+    useHookFormAction(action, zodResolver(requestSchema), {
       formProps: {
         mode: "onChange",
         defaultValues: {
@@ -138,7 +172,7 @@ export function AIMcpServersCreate({
       form.reset({
         url: initialData.url,
         name: initialData.name,
-        auth: initialData.auth ?? { type: aiMcpServerAuthTypes.enum.none },
+        auth: toBlankSecretAuth(initialData.auth),
         availableTools,
         selectedTools,
       })
@@ -169,15 +203,15 @@ export function AIMcpServersCreate({
   const validateMcpServer = async () => {
     try {
       setIsMcpServerValidating(true)
-      const data = await ky
-        .post<Record<string, { description?: string }>>(
-          `/api/workspaces/${workspaceId}/ai-mcp-servers/validate`,
+      const data =
+        (await client.aiMcpServerAPIs.validateAIMcpServerAuthenticatedAPI(
           {
-            json: form.getValues(),
-            timeout: 15_000,
+            ...form.getValues(),
+            workspaceId,
+            id: mode === "edit" ? initialData?.id : undefined,
           },
-        )
-        .json()
+          { signal: AbortSignal.timeout(15_000) },
+        )) as Record<string, { description?: string }>
 
       const toolInfos = Object.keys(data).map((key) => ({
         name: key,
@@ -228,11 +262,27 @@ export function AIMcpServersCreate({
     name: "auth.type",
     control: form.control,
   })
+  const watchUrl = useWatch({ name: "url", control: form.control })
+  const watchHeaders = useWatch({ name: "auth.headers", control: form.control })
+  const storedOrigin =
+    mode === "edit" && initialData ? webOriginOf(initialData.url) : undefined
+  const keepsStoredSecret =
+    storedOrigin !== undefined &&
+    initialData?.auth.type === watchAuthType &&
+    webOriginOf(watchUrl) === storedOrigin
+  const keepSecretHint = keepsStoredSecret
+    ? t("fields.instagramLoginApp.appSecretDescription")
+    : undefined
+  const storedHeaderNames = new Set(
+    initialData?.auth.type === aiMcpServerAuthTypes.enum.header
+      ? initialData.auth.headers.map(({ header }) => header.toLowerCase())
+      : [],
+  )
 
   return (
     <Dialog onOpenChange={setIsOpen} open={isOpen}>
       {trigger}
-      <DialogContent className={"max-h-screen max-w-lg overflow-y-scroll"}>
+      <DialogContent className="max-h-[90vh] w-[92vw] overflow-y-auto sm:max-w-4xl">
         <DialogHeader>
           <DialogTitle>{title}</DialogTitle>
         </DialogHeader>
@@ -242,7 +292,18 @@ export function AIMcpServersCreate({
             className="flex flex-col space-y-6 py-4"
             onSubmit={handleSubmitWithAction}
           >
-            <InputField label={t("fields.name.label")} name="name" required />
+            {isLocked && (
+              <div
+                className="rounded-md border bg-muted px-4 py-2 text-muted-foreground text-sm"
+                data-testid="template-locked-banner"
+                role="status"
+              >
+                {tLocked("editorBanner")}
+              </div>
+            )}
+            <fieldset className="m-0 min-w-0 border-0 p-0" disabled={isLocked}>
+              <InputField label={t("fields.name.label")} name="name" required />
+            </fieldset>
             <InputField label={t("fields.url.label")} name="url" required />
             <SelectField
               label={t("fields.auth.label")}
@@ -251,10 +312,16 @@ export function AIMcpServersCreate({
               required
             />
             {watchAuthType === aiMcpServerAuthTypes.enum.token && (
-              <InputField
+              <PlainTextEditorField
+                botFieldsOnly
+                description={keepSecretHint}
+                editorClassName="tiptap-plain-text-inline"
+                includeBotFieldVariables
+                inline
                 label={t("fields.authToken.label")}
                 name="auth.token"
-                required
+                required={!keepsStoredSecret}
+                showEmojiPicker={false}
               />
             )}
             {watchAuthType === aiMcpServerAuthTypes.enum.header && fields && (
@@ -267,6 +334,14 @@ export function AIMcpServersCreate({
                     />
                     <MoveRightIcon className="size-10" />
                     <InputField
+                      description={
+                        storedHeaderNames.has(
+                          watchHeaders?.[index]?.header.trim().toLowerCase() ??
+                            "",
+                        )
+                          ? keepSecretHint
+                          : undefined
+                      }
                       name={`auth.headers.${index}.value`}
                       placeholder="Value"
                     />
@@ -289,7 +364,10 @@ export function AIMcpServersCreate({
               </div>
             )}
             {allTools.length > 0 && (
-              <div className="flex flex-col gap-4">
+              <fieldset
+                className="m-0 flex min-w-0 flex-col gap-4 border-0 p-0"
+                disabled={isLocked}
+              >
                 <div className="font-medium text-sm leading-none">
                   {t("aiMcpServers.tools.label")}
                 </div>
@@ -301,7 +379,7 @@ export function AIMcpServersCreate({
                     value: tool.name,
                   }))}
                 />
-              </div>
+              </fieldset>
             )}
             <DialogFooter className="gap-2 sm:space-x-0">
               <DialogClose

@@ -1,4 +1,5 @@
 import { createId, zodBigintAsString } from "@chatbotx.io/utils"
+import { TEXT_FORMATTING_DESCRIPTION } from "@chatbotx.io/utils/text-formatting"
 import { z } from "zod"
 import { baseStepSchema } from "./base"
 import { stepTypes } from "./step-action"
@@ -24,8 +25,15 @@ export type WhatsappOptionListItem = z.infer<
 >
 
 export const whatsappOptionListStepSchema = baseStepSchema.extend({
-  stepType: z.literal(stepTypes.enum.whatsappOptionList),
-  text: z.string().trim().min(1).max(WHATSAPP_OPTION_LIST_BODY_MAX),
+  stepType: z
+    .literal(stepTypes.enum.whatsappOptionList)
+    .describe('Step type discriminator: "whatsappOptionList".'),
+  text: z
+    .string()
+    .trim()
+    .min(1)
+    .max(WHATSAPP_OPTION_LIST_BODY_MAX)
+    .describe(`Message body. ${TEXT_FORMATTING_DESCRIPTION}`),
   buttonId: zodBigintAsString(),
   buttonLabel: z.string().trim().min(1).max(WHATSAPP_OPTION_LIST_BUTTON_MAX),
   options: z

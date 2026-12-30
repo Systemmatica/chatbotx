@@ -1,0 +1,206 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "32cd3f49-7409-4ae8-b818-a9a9ed014dff",
+  "prevIds": [
+    "33aa6972-b637-43ef-b7fe-758fbb0c6004"
+  ],
+  "footprints": [
+    {
+      "statementType": "drop_table",
+      "statementTarget": [
+        "table",
+        "public",
+        "WorkspaceApiToken"
+      ],
+      "writes": [
+        "s|tbl|public.WorkspaceApiToken",
+        "n|tbl|public.WorkspaceApiToken",
+        "e|tbl|public.WorkspaceApiToken",
+        "n|rel|public.WorkspaceApiToken",
+        "n|type|public.WorkspaceApiToken"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "Minigame",
+        "sharesCount"
+      ],
+      "writes": [
+        "s|col|public.Minigame.sharesCount",
+        "n|col|public.Minigame.sharesCount",
+        "e|col|public.Minigame.sharesCount"
+      ],
+      "reads": [
+        "n|tbl|public.Minigame",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "MinigameContact",
+        "sharesCount"
+      ],
+      "writes": [
+        "s|col|public.MinigameContact.sharesCount",
+        "n|col|public.MinigameContact.sharesCount",
+        "e|col|public.MinigameContact.sharesCount"
+      ],
+      "reads": [
+        "n|tbl|public.MinigameContact",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "Workspace",
+        "token"
+      ],
+      "writes": [
+        "s|col|public.Workspace.token",
+        "n|col|public.Workspace.token",
+        "e|col|public.Workspace.token"
+      ],
+      "reads": [
+        "n|tbl|public.Workspace",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "drop_enum",
+      "statementTarget": [
+        "enum",
+        "public",
+        "WorkspaceApiTokenPermission"
+      ],
+      "writes": [
+        "s|enum|public.WorkspaceApiTokenPermission",
+        "n|enum|public.WorkspaceApiTokenPermission",
+        "e|enum|public.WorkspaceApiTokenPermission",
+        "n|type|public.WorkspaceApiTokenPermission"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "Minigame",
+        "name": "sharesCount",
+        "type": "integer",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "0",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "MinigameContact",
+        "name": "sharesCount",
+        "type": "integer",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "0",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "Workspace",
+        "name": "token",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "drop",
+      "key": "tables\u0000[\"public\",\"WorkspaceApiToken\"]"
+    },
+    {
+      "op": "drop",
+      "key": "enums\u0000[\"public\",\"WorkspaceApiTokenPermission\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"WorkspaceApiToken\",\"id\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"WorkspaceApiToken\",\"createdAt\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"WorkspaceApiToken\",\"updatedAt\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"WorkspaceApiToken\",\"workspaceId\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"WorkspaceApiToken\",\"name\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"WorkspaceApiToken\",\"permission\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"WorkspaceApiToken\",\"tokenHash\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"WorkspaceApiToken\",\"tokenPrefix\"]"
+    },
+    {
+      "op": "drop",
+      "key": "indexes\u0000[\"public\",\"WorkspaceApiToken_workspaceId_idx\"]"
+    },
+    {
+      "op": "drop",
+      "key": "fks\u0000[\"public\",\"WorkspaceApiToken\",\"WorkspaceApiToken_workspaceId_Workspace_id_fkey\"]"
+    },
+    {
+      "op": "drop",
+      "key": "pks\u0000[\"public\",\"WorkspaceApiToken\",\"WorkspaceApiToken_pkey\"]"
+    },
+    {
+      "op": "drop",
+      "key": "uniques\u0000[\"public\",\"WorkspaceApiToken\",\"WorkspaceApiToken_tokenHash_key\"]"
+    }
+  ]
+}

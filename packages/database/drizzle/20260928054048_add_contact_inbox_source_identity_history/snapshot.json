@@ -1,0 +1,47 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "16fb8ce9-6cc8-4bf5-bf33-cf633e68e061",
+  "prevIds": [
+    "2930d13e-c48c-4d31-815c-40dcdb173464"
+  ],
+  "footprints": [
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "ContactInbox",
+        "sourceIdentityHistory"
+      ],
+      "writes": [
+        "s|col|public.ContactInbox.sourceIdentityHistory",
+        "n|col|public.ContactInbox.sourceIdentityHistory",
+        "e|col|public.ContactInbox.sourceIdentityHistory"
+      ],
+      "reads": [
+        "n|tbl|public.ContactInbox",
+        "n|sch|public"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "ContactInbox",
+        "name": "sourceIdentityHistory",
+        "type": "jsonb",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    }
+  ]
+}

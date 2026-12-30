@@ -1,15 +1,48 @@
-import { and, type DatabaseClient, db, eq } from "@chatbotx.io/database/client"
+import {
+  and,
+  type DatabaseClient,
+  db,
+  eq,
+  relationsFilterToSQL,
+} from "@chatbotx.io/database/client"
 import { workspaceMemberRoles } from "@chatbotx.io/database/partials"
+import {
+  type WorkspaceMemberPermissionsRow,
+  workspaceMemberRepository,
+} from "@chatbotx.io/database/repositories"
+import { userColumnsWithoutSecrets } from "@chatbotx.io/database/repositories/user-columns"
 import { workspaceMemberModel } from "@chatbotx.io/database/schema"
 import type {
   UserModel,
   WorkspaceMemberModel,
   WorkspaceModel,
 } from "@chatbotx.io/database/types"
+import {
+  getPaginationWithDefaults,
+  likeContains,
+} from "@chatbotx.io/database/utils"
 import { withCache } from "@chatbotx.io/redis"
 import { BaseService } from "../base.service"
+import { notFoundException } from "../errors"
 import { logger } from "../logger"
+import { tryRevokeWorkspaceMemberRealtimeConnections } from "../platform/realtime-broadcast"
+import { workingHoursCacheTag } from "../working-hours/cache-tag"
+import { workingHoursService } from "../working-hours/service"
 import { workspaceUsageService } from "../workspace-usage/service"
+
+type ListWorkspaceMembersInput = {
+  workspaceId: string
+  page?: number | null
+  perPage?: number | null
+  keyword?: string | null
+}
+
+type WorkspaceMemberListRow = WorkspaceMemberModel & { user: UserModel }
+
+type ListWorkspaceMembersResult = {
+  data: WorkspaceMemberListRow[]
+  pageCount: number
+}
 
 type WorkspaceMemberWithWorkspace = WorkspaceMemberModel & {
   workspace: WorkspaceModel
@@ -18,10 +51,45 @@ type WorkspaceMemberWithWorkspace = WorkspaceMemberModel & {
 export const workspaceMemberCacheTag = (userId: string) =>
   `users:${userId}:workspace-members`
 
+/**
+ * Version segment of the cache KEYS that hold a full Workspace row
+ * (`workspaceService.find`, `workspaceMemberService.listByUserId` and
+ * `workspaceApiTokenService.findWorkspaceByTokenHash`). Bump when
+ * the cached Workspace row shape changes, so a 24h entry cached before the
+ * change is not served. Tags stay unversioned.
+ */
+export const WORKSPACE_ROW_CACHE_VERSION = "v6"
+
+/** Tag of the cached workspace roster (`listByWorkspaceId` and the owner lookup). */
+export const workspaceRosterCacheTag = (workspaceId: string) =>
+  `workspaces:${workspaceId}:workspace-members`
+
+/**
+ * Every cache tag a member removal makes stale. `delete()` invalidates them
+ * after its own commit; a caller that passes its own `tx` must invalidate this
+ * same set after ITS commit (invalidating earlier would race the commit).
+ */
+export const workspaceMemberDeleteCacheTags = (
+  workspaceId: string,
+  userId: string | undefined,
+): string[] => [
+  workingHoursCacheTag(workspaceId),
+  workspaceRosterCacheTag(workspaceId),
+  ...(userId ? [workspaceMemberCacheTag(userId)] : []),
+]
+
 export class WorkspaceMemberService extends BaseService {
   async create(props: {
     tx?: DatabaseClient
     data: typeof workspaceMemberModel.$inferInsert
+    /**
+     * Count of `create` calls on this `tx` whose live `teamMembers` increment
+     * actually landed — a caller inserting more than one member on the same
+     * transaction (owner + N invited members) passes the same tracker object
+     * to every call so `compensateWorkspaceQuotaConsumption` can roll back
+     * the live counter by the right number if the transaction later fails.
+     */
+    teamMemberUsage?: { liveIncrementedCount: number }
   }): Promise<WorkspaceMemberModel> {
     const { tx = db, data } = props
     const [workspaceMember] = await tx
@@ -29,14 +97,26 @@ export class WorkspaceMemberService extends BaseService {
       .values(data)
       .returning()
 
-    await workspaceUsageService
-      .increment(data.workspaceId, "teamMembers")
-      .catch((err) => {
-        logger.warn(
-          { err, workspaceId: data.workspaceId },
-          "workspace usage team member increment failed",
-        )
-      })
+    if (props.tx) {
+      const liveIncremented = await workspaceUsageService.increment(
+        data.workspaceId,
+        "teamMembers",
+        1,
+        props.tx,
+      )
+      if (props.teamMemberUsage && liveIncremented) {
+        props.teamMemberUsage.liveIncrementedCount += 1
+      }
+    } else {
+      await workspaceUsageService
+        .increment(data.workspaceId, "teamMembers")
+        .catch((err) => {
+          logger.warn(
+            { err, workspaceId: data.workspaceId },
+            "workspace usage team member increment failed",
+          )
+        })
+    }
 
     return workspaceMember
   }
@@ -45,17 +125,41 @@ export class WorkspaceMemberService extends BaseService {
     id: string
     workspaceId: string
     tx?: DatabaseClient
-  }): Promise<void> {
+  }): Promise<{ revokeWarning: boolean }> {
     const { id, workspaceId, tx = db } = props
-    await tx
-      .delete(workspaceMemberModel)
-      .where(
-        and(
-          eq(workspaceMemberModel.id, id),
-          eq(workspaceMemberModel.workspaceId, workspaceId),
-        ),
-      )
+    const member = await tx.query.workspaceMemberModel.findFirst({
+      where: { id, workspaceId },
+      with: { user: { columns: userColumnsWithoutSecrets } },
+    })
+    const removeMember = async (client: DatabaseClient) => {
+      await client
+        .delete(workspaceMemberModel)
+        .where(
+          and(
+            eq(workspaceMemberModel.id, id),
+            eq(workspaceMemberModel.workspaceId, workspaceId),
+          ),
+        )
+      if (member) {
+        await workingHoursService.removeMembersForUsers({
+          workspaceId,
+          userIds: [member.userId],
+          tx: client,
+        })
+      }
+    }
+    if (props.tx) {
+      await removeMember(props.tx)
+      return { revokeWarning: false }
+    }
 
+    await db.transaction(removeMember)
+    await this.invalidateCacheTags(
+      workspaceMemberDeleteCacheTags(workspaceId, member?.userId),
+    )
+    if (!member) {
+      return { revokeWarning: false }
+    }
     await workspaceUsageService
       .decrement(workspaceId, "teamMembers")
       .catch((err) => {
@@ -64,6 +168,81 @@ export class WorkspaceMemberService extends BaseService {
           "workspace usage team member decrement failed",
         )
       })
+
+    await this.audit(
+      "delete",
+      `removed ${member.user.name ?? member.user.email} from workspace`,
+    )
+    const revokeWarning = !(await tryRevokeWorkspaceMemberRealtimeConnections({
+      workspaceId,
+      userId: member.userId,
+      reason: "deleted",
+      errorMessage: "Failed to revoke removed member realtime connections",
+    }))
+    return { revokeWarning }
+  }
+
+  /**
+   * Removes every membership of a user whose account is being deleted. The
+   * caller owns the transaction and must invoke the returned post-commit work
+   * only after that transaction succeeds.
+   */
+  async removeForAccountDeletion(props: {
+    tx: DatabaseClient
+    userId: string
+  }): Promise<Pick<WorkspaceMemberModel, "userId" | "workspaceId">[]> {
+    const members = await workspaceMemberRepository.deleteAllForUser(
+      props.userId,
+      props.tx,
+    )
+    for (const workspaceId of new Set(
+      members.map((member) => member.workspaceId),
+    )) {
+      await workingHoursService.removeMembersForUsers({
+        workspaceId,
+        userIds: [props.userId],
+        tx: props.tx,
+      })
+    }
+    return members
+  }
+
+  async finalizeAccountDeletionMembershipRemovals(
+    members: Pick<WorkspaceMemberModel, "userId" | "workspaceId">[],
+  ): Promise<void> {
+    const concurrency = 10
+    for (let index = 0; index < members.length; index += concurrency) {
+      const settled = await Promise.allSettled(
+        members.slice(index, index + concurrency).map(async (member) => {
+          await this.invalidateCacheTags(
+            workspaceMemberDeleteCacheTags(member.workspaceId, member.userId),
+          )
+          await workspaceUsageService
+            .decrement(member.workspaceId, "teamMembers")
+            .catch((err) => {
+              logger.warn(
+                { err, workspaceId: member.workspaceId },
+                "workspace usage team member decrement failed",
+              )
+            })
+          await tryRevokeWorkspaceMemberRealtimeConnections({
+            workspaceId: member.workspaceId,
+            userId: member.userId,
+            reason: "deleted",
+            errorMessage:
+              "Failed to revoke deleted account realtime connections",
+          })
+        }),
+      )
+      for (const result of settled) {
+        if (result.status === "rejected") {
+          logger.error(
+            { err: result.reason },
+            "account-deletion: membership cleanup failed",
+          )
+        }
+      }
+    }
   }
 
   async listByUserIdUncached(props: {
@@ -86,7 +265,7 @@ export class WorkspaceMemberService extends BaseService {
     tx?: DatabaseClient
     userId: string
   }): Promise<WorkspaceMemberWithWorkspace[]> {
-    const key = workspaceMemberCacheTag(props.userId)
+    const key = `${workspaceMemberCacheTag(props.userId)}:${WORKSPACE_ROW_CACHE_VERSION}`
     return await withCache(
       key,
       async () => await this.listByUserIdUncached(props),
@@ -122,12 +301,17 @@ export class WorkspaceMemberService extends BaseService {
       {
         tags: [
           `workspaces:${workspaceId}`,
-          `workspaces:${workspaceId}:workspace-members`,
+          workspaceRosterCacheTag(workspaceId),
         ],
       },
     )
   }
 
+  // Auth gate — membership must take effect immediately on removal, so this
+  // intentionally skips withCache (unlike the list methods above). Does not
+  // see platform-support access: that is a synthetic membership granted at
+  // the call site when `isSupportAccessEnabled(workspace) && isSuperAdmin`,
+  // never a real row here. See docs/support-access.md.
   async findMembership(props: {
     tx?: DatabaseClient
     workspaceId: string
@@ -140,8 +324,9 @@ export class WorkspaceMemberService extends BaseService {
     })
   }
 
-  // Auth gate — membership must take effect immediately on revoke, so this
-  // intentionally skips withCache (unlike the list methods above).
+  // Auth gate — membership must take effect immediately on removal, so this
+  // intentionally skips withCache (unlike the list methods above). See
+  // findMembership for the platform-support-access note.
   async isMember(props: {
     tx?: DatabaseClient
     workspaceId: string
@@ -179,7 +364,7 @@ export class WorkspaceMemberService extends BaseService {
     workspaceId: string
   }): Promise<(WorkspaceMemberModel & { user: UserModel })[]> {
     const { tx = db, workspaceId } = props
-    const key = `workspaces:${workspaceId}:workspace-members`
+    const key = workspaceRosterCacheTag(workspaceId)
 
     return await withCache(
       key,
@@ -187,17 +372,46 @@ export class WorkspaceMemberService extends BaseService {
         await tx.query.workspaceMemberModel.findMany({
           where: { workspaceId },
           with: {
-            user: true,
+            user: { columns: userColumnsWithoutSecrets },
           },
           orderBy: { createdAt: "asc" },
         }),
       {
         tags: [
           `workspaces:${workspaceId}`,
-          `workspaces:${workspaceId}:workspace-members`,
+          workspaceRosterCacheTag(workspaceId),
         ],
       },
     )
+  }
+
+  /**
+   * Bounded, uncached projection over WorkspaceMember.permissions for exactly
+   * userIds — the ring-target snapshot's permissions read, which only needs
+   * permissions for the already-bounded set of online user ids rather than the
+   * whole cached roster listByWorkspaceId loads.
+   */
+  async listPermissionsByUserIds(props: {
+    workspaceId: string
+    userIds: string[]
+    tx?: DatabaseClient
+  }): Promise<WorkspaceMemberPermissionsRow[]> {
+    return await workspaceMemberRepository.listPermissionsByUserIds(props)
+  }
+
+  /**
+   * Durable "last came online" stamp for reporting only — Redis stays the sole
+   * source of truth for live presence, so there's no matching "mark offline"
+   * write. Silent no-op for a synthetic platform-support session (no real
+   * WorkspaceMember row). Does not invalidate listByWorkspaceId's cache tag, so
+   * a cached roster read can briefly serve a stale onlineSince/updatedAt.
+   */
+  async markOnlineBulk(props: {
+    workspaceId: string
+    userIds: string[]
+    tx?: DatabaseClient
+  }): Promise<void> {
+    await workspaceMemberRepository.markOnlineBulk(props)
   }
 
   async findByWorkspaceIdAndUserId(input: {
@@ -228,9 +442,161 @@ export class WorkspaceMemberService extends BaseService {
         userId,
       },
       with: {
-        user: true,
+        user: { columns: userColumnsWithoutSecrets },
       },
     })
+  }
+
+  /**
+   * Bulk membership validation for round-robin allocation — returns just the
+   * user ids from `userIds` that are actually members of the workspace.
+   */
+  async listExistingUserIds(props: {
+    workspaceId: string
+    userIds: string[]
+    tx?: DatabaseClient
+  }): Promise<{ userId: string }[]> {
+    const { workspaceId, userIds, tx = db } = props
+    if (userIds.length === 0) {
+      return []
+    }
+    return await tx.query.workspaceMemberModel.findMany({
+      where: { workspaceId, userId: { in: userIds } },
+      columns: { userId: true },
+    })
+  }
+
+  async findByIdOrFail(input: {
+    tx?: DatabaseClient
+    id: string
+    workspaceId: string
+  }): Promise<WorkspaceMemberModel> {
+    const { tx = db, id, workspaceId } = input
+    const member = await tx.query.workspaceMemberModel.findFirst({
+      where: { id, workspaceId },
+    })
+    if (!member) {
+      throw notFoundException("Workspace member not found")
+    }
+    return member
+  }
+
+  async update(input: {
+    tx?: DatabaseClient
+    id: string
+    revokeRealtime?: boolean
+    workspaceId: string
+    data: Partial<typeof workspaceMemberModel.$inferInsert>
+  }): Promise<{ id: string; revokeWarning: boolean } | undefined> {
+    const { tx = db, id, workspaceId, data } = input
+    const updated = await tx
+      .update(workspaceMemberModel)
+      .set(data)
+      .where(
+        and(
+          eq(workspaceMemberModel.id, id),
+          eq(workspaceMemberModel.workspaceId, workspaceId),
+        ),
+      )
+      .returning({
+        id: workspaceMemberModel.id,
+        userId: workspaceMemberModel.userId,
+      })
+    const [row] = updated
+    if (!row) {
+      return
+    }
+
+    if (input.tx) {
+      return { id: row.id, revokeWarning: false }
+    }
+
+    await this.invalidateCacheTags([
+      workspaceMemberCacheTag(row.userId),
+      workspaceRosterCacheTag(workspaceId),
+    ])
+    if (!input.revokeRealtime) {
+      return { id: row.id, revokeWarning: false }
+    }
+
+    const revokeWarning = !(await tryRevokeWorkspaceMemberRealtimeConnections({
+      workspaceId,
+      userId: row.userId,
+      reason: "reauth",
+      errorMessage: "Failed to revoke workspace member realtime connections",
+    }))
+    return { id: row.id, revokeWarning }
+  }
+
+  async listPaginated(
+    input: ListWorkspaceMembersInput,
+  ): Promise<ListWorkspaceMembersResult> {
+    const pagination = getPaginationWithDefaults(input)
+
+    const where = {
+      workspaceId: input.workspaceId,
+      user: input.keyword
+        ? {
+            name: {
+              ilike: likeContains(input.keyword),
+            },
+          }
+        : undefined,
+    }
+
+    const [data, totalRows] = await Promise.all([
+      db.query.workspaceMemberModel.findMany({
+        ...pagination,
+        where,
+        with: {
+          user: { columns: userColumnsWithoutSecrets },
+        },
+      }),
+      db.$count(
+        workspaceMemberModel,
+        relationsFilterToSQL(workspaceMemberModel, where),
+      ),
+    ])
+    const pageCount = Math.ceil(totalRows / pagination.limit)
+
+    return { data, pageCount }
+  }
+
+  async findByIdWithUser(input: {
+    id: string
+    workspaceId: string
+  }): Promise<WorkspaceMemberListRow | undefined> {
+    return await db.query.workspaceMemberModel.findFirst({
+      where: {
+        id: input.id,
+        workspaceId: input.workspaceId,
+      },
+      with: {
+        user: { columns: userColumnsWithoutSecrets },
+      },
+    })
+  }
+
+  /** Members of the workspace among `userIds`; `id` is the user id. */
+  async listLabelsByUserIds(input: {
+    workspaceId: string
+    userIds: string[]
+  }): Promise<{ id: string; name: string }[]> {
+    if (input.userIds.length === 0) {
+      return []
+    }
+    const members = await db.query.workspaceMemberModel.findMany({
+      where: {
+        workspaceId: input.workspaceId,
+        userId: { in: input.userIds },
+      },
+      columns: { userId: true },
+      with: { user: { columns: { name: true } } },
+    })
+    return members.map((member) => ({
+      id: member.userId,
+      name: member.user?.name ?? "--",
+    }))
   }
 }
 

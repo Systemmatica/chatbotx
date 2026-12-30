@@ -7,50 +7,58 @@ type RouteConfig = {
   tags: string[]
 }
 
-type ListRulesInput = {
-  workspaceId: string
-  channel?: "whatsapp" | "facebook"
+type ProcedureHandler = (args: {
+  input: Record<string, unknown>
+}) => Promise<unknown>
+
+type WorkspaceMapper = (input: Record<string, unknown>) => string
+
+type EndpointState = {
+  routeConfig?: RouteConfig
+  middlewares: { middleware: unknown; workspaceMapper: WorkspaceMapper }[]
+  handler?: ProcedureHandler
 }
 
-type ProcedureHandler = (args: {
-  input: ListRulesInput
-}) => Promise<{ data: unknown[] }>
-
-type WorkspaceMapper = (input: ListRulesInput) => string
-
+// Each `adsAPI` endpoint starts its OWN chain via `authorizedAPI.route(...)`
+// — a shared mutable "procedure" singleton (as a naive mock would use) would
+// let a later-registered endpoint's `.handler()` silently overwrite an
+// earlier one's captured state. `route()` here opens a fresh chain/state per
+// call, keyed by path, so every endpoint's captured config survives the
+// whole module evaluating `adsAPI`.
 const { authorizedAPI, mocks, workspaceAuthorizedMidddleware } = vi.hoisted(
   () => {
-    const state: {
-      handler?: ProcedureHandler
-      middleware?: unknown
-      routeConfig?: RouteConfig
-      workspaceMapper?: WorkspaceMapper
-    } = {}
+    const endpoints = new Map<string, EndpointState>()
 
-    const procedure = {
+    function makeProcedure(state: EndpointState) {
+      const procedure = {
+        input: vi.fn(() => procedure),
+        use: vi.fn((middleware: unknown, mapper: WorkspaceMapper) => {
+          state.middlewares.push({ middleware, workspaceMapper: mapper })
+          return procedure
+        }),
+        output: vi.fn(() => procedure),
+        errors: vi.fn(() => procedure),
+        handler: vi.fn((handler: ProcedureHandler) => {
+          state.handler = handler
+          return { handler }
+        }),
+      }
+      return procedure
+    }
+
+    const authorizedAPIMock = {
       route: vi.fn((config: RouteConfig) => {
-        state.routeConfig = config
-        return procedure
-      }),
-      input: vi.fn(() => procedure),
-      use: vi.fn((middleware: unknown, mapper: WorkspaceMapper) => {
-        state.middleware = middleware
-        state.workspaceMapper = mapper
-        return procedure
-      }),
-      output: vi.fn(() => procedure),
-      handler: vi.fn((handler: ProcedureHandler) => {
-        state.handler = handler
-        return { handler }
+        const state: EndpointState = { middlewares: [], routeConfig: config }
+        endpoints.set(config.path, state)
+        return makeProcedure(state)
       }),
     }
 
     return {
-      authorizedAPI: procedure,
+      authorizedAPI: authorizedAPIMock,
       mocks: {
-        assertWorkspaceSuperAdmin: vi.fn(),
         listRules: vi.fn(),
-        state,
+        endpoints,
       },
       workspaceAuthorizedMidddleware: vi.fn(),
     }
@@ -61,19 +69,33 @@ vi.mock("@/orpc", () => ({ authorizedAPI }))
 
 vi.mock("@/middlewares/auth", () => ({
   workspaceAuthorizedMidddleware,
-}))
-
-vi.mock("@/lib/auth/assert-workspace-super-admin", () => ({
-  assertWorkspaceSuperAdmin: mocks.assertWorkspaceSuperAdmin,
+  workspaceAdsReadMiddleware: vi.fn(),
+  workspacePermissionMiddleware: (permission: string) => ({ permission }),
 }))
 
 vi.mock("@chatbotx.io/business", () => ({
   adsConversionService: {
     list: mocks.listRules,
   },
+  // The view-preferences procedures' schemas, registered with the router.
+  adsViewPreferenceService: {},
+  adsViewPreferencesSchema: {},
+  updateAdsViewPreferencesSchema: { and: () => ({}) },
 }))
 
-vi.mock("@/features/ads/schemas/conversion-rule", () => {
+vi.mock("@chatbotx.io/business/ads-entity-management", () => ({}))
+vi.mock("@chatbotx.io/business/ads-tracking-link", () => ({
+  adsTrackingLinkService: {},
+}))
+vi.mock("@chatbotx.io/business/ads-export", () => ({}))
+vi.mock("@chatbotx.io/business/ads-sync", () => ({ adsSyncService: {} }))
+
+vi.mock("@/features/ads/schema/public", () => ({
+  capiDeliverySummaryPublicResponse: {},
+  getCtwaFunnelPublicRequest: { and: () => ({}) },
+}))
+
+vi.mock("@/features/ads/schema/conversion-rule", () => {
   const passthroughSchema = {}
   return {
     listAdsConversionRulesRequest: passthroughSchema,
@@ -83,31 +105,36 @@ vi.mock("@/features/ads/schemas/conversion-rule", () => {
 
 import { adsAPI } from "@/features/ads/api"
 
-describe("adsAPI", () => {
+const listRulesPath = "/workspaces/{workspaceId}/ads/conversion-rules"
+
+describe("adsAPI.listRules", () => {
   test("registers listRules as an authenticated workspace-scoped endpoint", () => {
     expect(adsAPI).toHaveProperty("listRules")
-    expect(mocks.state.routeConfig).toEqual({
+    const state = mocks.endpoints.get(listRulesPath)
+    expect(state?.routeConfig).toEqual({
       method: "GET",
-      path: "/workspaces/{workspaceId}/ads/conversion-rules",
+      path: listRulesPath,
       summary: "List Ads conversion rules",
       tags: ["Ads"],
     })
-    expect(mocks.state.middleware).toBe(workspaceAuthorizedMidddleware)
-    expect(mocks.state.workspaceMapper?.({ workspaceId: "ws-1" })).toBe("ws-1")
+    expect(state?.middlewares.map(({ middleware }) => middleware)).toEqual([
+      workspaceAuthorizedMidddleware,
+      { permission: "ads" },
+    ])
+    for (const { workspaceMapper } of state?.middlewares ?? []) {
+      expect(workspaceMapper({ workspaceId: "ws-1" })).toBe("ws-1")
+    }
   })
 
-  test("rejects non-super-admin members before listing rules", async () => {
-    mocks.assertWorkspaceSuperAdmin.mockRejectedValueOnce(
-      new Error("errors.superAdminRequired"),
-    )
+  test("lists the workspace's rules once the permission gate has passed", async () => {
+    mocks.listRules.mockResolvedValueOnce([{ id: "rule-1" }])
+    const input = { workspaceId: "ws-1", channel: "whatsapp" }
 
-    await expect(
-      mocks.state.handler?.({
-        input: { workspaceId: "ws-1", channel: "whatsapp" },
-      }),
-    ).rejects.toThrow("errors.superAdminRequired")
+    const state = mocks.endpoints.get(listRulesPath)
 
-    expect(mocks.assertWorkspaceSuperAdmin).toHaveBeenCalledWith("ws-1")
-    expect(mocks.listRules).not.toHaveBeenCalled()
+    await expect(state?.handler?.({ input })).resolves.toEqual({
+      data: [{ id: "rule-1" }],
+    })
+    expect(mocks.listRules).toHaveBeenCalledWith(input)
   })
 })

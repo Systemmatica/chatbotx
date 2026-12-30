@@ -13,7 +13,7 @@ export function* convertFlowStepText(
   >[0],
 ) {
   const {
-    data: { step },
+    data: { step, contact },
   } = props
   // Legacy/plain ("v1"/absent) steps pass through unchanged; "v2" steps are
   // converted to WhatsApp's own markdown (*bold*, _italic_, ~strike~,
@@ -34,6 +34,7 @@ export function* convertFlowStepText(
     quickReplies: props.data.quickReplies,
     metadata: props.data.metadata,
     bodyText: text,
+    contactInboxId: contact.id,
   })) {
     yield message
   }

@@ -1,7 +1,7 @@
 "use server"
 
 import {
-  assertEnterpriseFeatures,
+  assertLicenseFeature,
   isPlatformAdmin,
   isSuperAdmin,
 } from "@chatbotx.io/business"
@@ -20,8 +20,10 @@ export const previewEmailTemplateAction = authActionClient
       ctx: { user: UserModel }
       parsedInput: { body: string }
     }) => {
-      await assertEnterpriseFeatures()
-      if (!(isSuperAdmin(ctx.user) || (await isPlatformAdmin(ctx.user)))) {
+      await assertLicenseFeature("customBranding")
+      if (
+        !((await isSuperAdmin(ctx.user)) || (await isPlatformAdmin(ctx.user)))
+      ) {
         throw new Error("Unauthorized")
       }
       return compileEmailPreview(parsedInput.body)

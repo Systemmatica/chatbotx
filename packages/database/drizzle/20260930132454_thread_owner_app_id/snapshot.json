@@ -1,0 +1,81 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "7c2b7ef9-73a2-4d8a-8d10-2a9a00a76345",
+  "prevIds": [
+    "b642f510-2516-4ea1-938a-8596250e49b4"
+  ],
+  "footprints": [
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "ContactInbox",
+        "threadOwnerAppId"
+      ],
+      "writes": [
+        "s|col|public.ContactInbox.threadOwnerAppId",
+        "n|col|public.ContactInbox.threadOwnerAppId",
+        "e|col|public.ContactInbox.threadOwnerAppId"
+      ],
+      "reads": [
+        "n|tbl|public.ContactInbox",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "ContactInbox",
+        "threadPreviousOwnerAppId"
+      ],
+      "writes": [
+        "s|col|public.ContactInbox.threadPreviousOwnerAppId",
+        "n|col|public.ContactInbox.threadPreviousOwnerAppId",
+        "e|col|public.ContactInbox.threadPreviousOwnerAppId"
+      ],
+      "reads": [
+        "n|tbl|public.ContactInbox",
+        "n|sch|public"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "ContactInbox",
+        "name": "threadOwnerAppId",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "ContactInbox",
+        "name": "threadPreviousOwnerAppId",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    }
+  ]
+}

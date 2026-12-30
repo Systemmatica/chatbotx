@@ -3,45 +3,46 @@
 import { beforeEach, describe, expect, test, vi } from "vitest"
 
 const {
-  mockDbDelete,
-  mockDbInsert,
-  mockDbUpdate,
+  mockAuditRecord,
+  mockBuildInviteUrl,
   mockFindOrFail,
+  mockFindByIdOrFail,
+  mockFindNameAndEmail,
   mockGetCurrentUserAndTargetWorkspace,
-  mockInsertReturning,
-  mockInsertValues,
+  mockInvitationCreate,
   mockInvalidateCacheByTags,
   mockIsCommunity,
   mockQuotaHasReachedLimit,
-  mockUpdateSet,
+  mockRevokeWorkspaceMemberConnections,
+  mockUpdateMember,
   mockWorkspaceFindById,
   mockWorkspaceMemberServiceDelete,
+  mockInvalidateMembershipCache,
+  mockDbInsert,
 } = vi.hoisted(() => {
   const mockInsertReturning = vi.fn()
   const mockInsertValues = vi.fn(() => ({ returning: mockInsertReturning }))
   const mockDbInsert = vi.fn(() => ({ values: mockInsertValues }))
-  const mockUpdateWhere = vi.fn()
-  const mockUpdateSet = vi.fn(() => ({ where: mockUpdateWhere }))
-  const mockDbUpdate = vi.fn(() => ({ set: mockUpdateSet }))
-  const mockDeleteWhere = vi.fn()
-  const mockDbDelete = vi.fn(() => ({ where: mockDeleteWhere }))
 
   return {
-    mockDbDelete,
+    mockAuditRecord: vi.fn(),
+    mockBuildInviteUrl: vi.fn(),
     mockDbInsert,
-    mockDbUpdate,
-    mockDeleteWhere,
     mockFindOrFail: vi.fn(),
+    mockFindByIdOrFail: vi.fn(),
+    mockFindNameAndEmail: vi.fn(),
     mockGetCurrentUserAndTargetWorkspace: vi.fn(),
     mockInsertReturning,
+    mockInvitationCreate: vi.fn(),
     mockWorkspaceMemberServiceDelete: vi.fn(),
     mockInsertValues,
     mockInvalidateCacheByTags: vi.fn(),
     mockIsCommunity: vi.fn(),
     mockQuotaHasReachedLimit: vi.fn(),
-    mockUpdateSet,
-    mockUpdateWhere,
+    mockRevokeWorkspaceMemberConnections: vi.fn().mockResolvedValue(true),
+    mockUpdateMember: vi.fn(),
     mockWorkspaceFindById: vi.fn(),
+    mockInvalidateMembershipCache: vi.fn(),
   }
 })
 
@@ -67,11 +68,23 @@ vi.mock("@/lib/auth/utils", () => ({
 vi.mock("@chatbotx.io/business", () => ({
   workspaceMemberCacheTag: (userId: string) =>
     `users:${userId}:workspace-members`,
+  invitationService: {
+    buildInviteUrl: mockBuildInviteUrl,
+    create: mockInvitationCreate,
+  },
   quotaEnforcementService: {
     hasReachedLimit: mockQuotaHasReachedLimit,
   },
+  tryRevokeWorkspaceMemberRealtimeConnections:
+    mockRevokeWorkspaceMemberConnections,
+  userService: {
+    findNameAndEmail: mockFindNameAndEmail,
+  },
   workspaceMemberService: {
     delete: mockWorkspaceMemberServiceDelete,
+    findByIdOrFail: mockFindByIdOrFail,
+    invalidateMembershipCache: mockInvalidateMembershipCache,
+    update: mockUpdateMember,
   },
   workspaceService: {
     findById: mockWorkspaceFindById,
@@ -80,9 +93,7 @@ vi.mock("@chatbotx.io/business", () => ({
 
 vi.mock("@chatbotx.io/database/client", () => ({
   db: {
-    delete: mockDbDelete,
     insert: mockDbInsert,
-    update: mockDbUpdate,
   },
   eq: (col: unknown, val: unknown) => ({ eq: [col, val] }),
   findOrFail: mockFindOrFail,
@@ -90,6 +101,10 @@ vi.mock("@chatbotx.io/database/client", () => ({
 
 vi.mock("@chatbotx.io/redis", () => ({
   invalidateCacheByTags: mockInvalidateCacheByTags,
+}))
+
+vi.mock("@chatbotx.io/business/audit", () => ({
+  auditService: { record: mockAuditRecord },
 }))
 
 vi.mock("@chatbotx.io/database/schema", () => ({
@@ -136,6 +151,10 @@ const granularPermissions = {
   emailAndPhone: false,
   broadcast: false,
   ecommerce: false,
+  triggers: false,
+  webhooks: false,
+  conversions: false,
+  ads: false,
 }
 
 const assignedOnlyPermissions = {
@@ -154,6 +173,9 @@ const updateInput = {
     notifyAdmin: true,
     newMessageToHuman: false,
     newOrder: false,
+    postFailed: false,
+    postNeedsReview: false,
+    publishConnection: false,
   },
   notificationChannels: {
     messenger: false,
@@ -180,7 +202,7 @@ function updateActionCtx(permissions = granularPermissions) {
 
 function getInsertedValues() {
   return (
-    mockInsertValues.mock.calls as unknown as [[{ permissions: unknown }]]
+    mockInvitationCreate.mock.calls as unknown as [[{ permissions: unknown }]]
   )[0][0]
 }
 
@@ -211,11 +233,16 @@ describe("inviteWorkspaceMemberAction", () => {
     mockWorkspaceFindById.mockResolvedValue({
       id: WORKSPACE_ID,
       ownerId: "owner-1",
+      tenantId: "tenant-1",
     })
     mockQuotaHasReachedLimit.mockResolvedValue(false)
-    mockInsertReturning.mockResolvedValue([
-      { id: "invitation-id", code: "invite-code" },
-    ])
+    mockInvitationCreate.mockResolvedValue({
+      id: "invitation-id",
+      code: "invite-code",
+    })
+    mockBuildInviteUrl.mockResolvedValue(
+      "https://app.chatbotx.test/invitations/invite-code",
+    )
     mockIsCommunity.mockReturnValue(false)
   })
 
@@ -231,7 +258,7 @@ describe("inviteWorkspaceMemberAction", () => {
     )
 
     expect(mockQuotaHasReachedLimit).not.toHaveBeenCalled()
-    expect(mockDbInsert).not.toHaveBeenCalled()
+    expect(mockInvitationCreate).not.toHaveBeenCalled()
   })
 
   test("forces full super-admin permissions for community invitations", async () => {
@@ -267,15 +294,51 @@ describe("inviteWorkspaceMemberAction", () => {
     const insertedValues = getInsertedValues()
     expect(insertedValues.permissions).toEqual(assignedOnlyPermissions)
   })
+
+  test("returns the invitation URL resolved by the invitation service", async () => {
+    mockCurrentMember()
+
+    await expect(
+      (inviteWorkspaceMemberAction as (props: unknown) => Promise<unknown>)(
+        actionCtx(),
+      ),
+    ).resolves.toEqual({
+      code: "invite-code",
+      id: "invitation-id",
+      inviteUrl: "https://app.chatbotx.test/invitations/invite-code",
+    })
+    expect(mockBuildInviteUrl).toHaveBeenCalledWith({
+      code: "invite-code",
+      workspace: {
+        id: WORKSPACE_ID,
+        ownerId: "owner-1",
+        tenantId: "tenant-1",
+      },
+    })
+  })
+
+  test("records an invite audit event labeled with the granted role", async () => {
+    mockCurrentMember()
+
+    await (inviteWorkspaceMemberAction as (props: unknown) => Promise<unknown>)(
+      actionCtx(),
+    )
+
+    expect(mockAuditRecord).toHaveBeenCalledWith({
+      action: "invite",
+      detail: "invited a new member",
+    })
+  })
 })
 
 describe("updateWorkspaceMemberAction", () => {
   beforeEach(() => {
     vi.clearAllMocks()
-    mockFindOrFail.mockResolvedValue({
+    mockFindByIdOrFail.mockResolvedValue({
       id: MEMBER_ID,
       userId: MEMBER_USER_ID,
       workspaceId: WORKSPACE_ID,
+      permissions: fullPermissions,
     })
     mockCurrentMember()
     mockWorkspaceFindById.mockResolvedValue({
@@ -283,18 +346,45 @@ describe("updateWorkspaceMemberAction", () => {
       ownerId: "owner-1",
     })
     mockIsCommunity.mockReturnValue(false)
+    mockFindNameAndEmail.mockResolvedValue({
+      name: "Target User",
+      email: "target@example.com",
+    })
+    mockUpdateMember.mockResolvedValue({
+      id: MEMBER_ID,
+      revokeWarning: false,
+    })
+  })
+
+  test("records a role_change audit event with the target member's name", async () => {
+    await (updateWorkspaceMemberAction as (props: unknown) => Promise<unknown>)(
+      updateActionCtx(),
+    )
+
+    expect(mockAuditRecord).toHaveBeenCalledWith({
+      action: "role_change",
+      detail: "changed role of Target User to member",
+    })
   })
 
   test("forces full super-admin permissions for community updates", async () => {
     mockIsCommunity.mockReturnValue(true)
+    mockFindByIdOrFail.mockResolvedValue({
+      id: MEMBER_ID,
+      userId: MEMBER_USER_ID,
+      workspaceId: WORKSPACE_ID,
+      permissions: normalizedGranularPermissions,
+    })
 
     await (updateWorkspaceMemberAction as (props: unknown) => Promise<unknown>)(
       updateActionCtx(),
     )
 
-    expect(mockUpdateSet).toHaveBeenCalledWith({
-      ...updateInput,
-      permissions: fullPermissions,
+    expect(mockUpdateMember).toHaveBeenCalledWith({
+      id: MEMBER_ID,
+      workspaceId: WORKSPACE_ID,
+      data: { ...updateInput, permissions: fullPermissions },
+      revokeRealtime: true,
     })
   })
 
@@ -303,9 +393,11 @@ describe("updateWorkspaceMemberAction", () => {
       updateActionCtx(),
     )
 
-    expect(mockUpdateSet).toHaveBeenCalledWith({
-      ...updateInput,
-      permissions: normalizedGranularPermissions,
+    expect(mockUpdateMember).toHaveBeenCalledWith({
+      id: MEMBER_ID,
+      workspaceId: WORKSPACE_ID,
+      data: { ...updateInput, permissions: normalizedGranularPermissions },
+      revokeRealtime: true,
     })
   })
 
@@ -314,20 +406,183 @@ describe("updateWorkspaceMemberAction", () => {
       updateActionCtx(assignedOnlyPermissions),
     )
 
-    expect(mockUpdateSet).toHaveBeenCalledWith({
-      ...updateInput,
-      permissions: assignedOnlyPermissions,
+    expect(mockUpdateMember).toHaveBeenCalledWith({
+      id: MEMBER_ID,
+      workspaceId: WORKSPACE_ID,
+      data: { ...updateInput, permissions: assignedOnlyPermissions },
+      revokeRealtime: true,
     })
   })
 
-  test("invalidates the member's cached workspace list after updating", async () => {
+  // Cache invalidation on a successful update now lives inside
+  // `workspaceMemberService.update` itself (see
+  // packages/business/__tests__/workspace-member.update.test.ts) — this
+  // action only has to call the service with the right id/workspaceId.
+  test("calls workspaceMemberService.update, which owns cache invalidation on success", async () => {
     await (updateWorkspaceMemberAction as (props: unknown) => Promise<unknown>)(
       updateActionCtx(),
     )
 
-    expect(mockInvalidateCacheByTags).toHaveBeenCalledWith([
-      `users:${MEMBER_USER_ID}:workspace-members`,
-    ])
+    expect(mockUpdateMember).toHaveBeenCalledWith({
+      id: MEMBER_ID,
+      workspaceId: WORKSPACE_ID,
+      data: { ...updateInput, permissions: normalizedGranularPermissions },
+      revokeRealtime: true,
+    })
+  })
+
+  test("a request without the post notification types keeps the stored ones", async () => {
+    const storedTypes = {
+      ...updateInput.notificationTypes,
+      notifyAdmin: false,
+      postFailed: true,
+      postNeedsReview: true,
+      publishConnection: true,
+    }
+    mockFindByIdOrFail.mockResolvedValue({
+      id: MEMBER_ID,
+      userId: MEMBER_USER_ID,
+      workspaceId: WORKSPACE_ID,
+      permissions: normalizedGranularPermissions,
+      notificationTypes: storedTypes,
+      notificationChannels: updateInput.notificationChannels,
+    })
+    const legacyTypes = {
+      notifyAdmin: true,
+      newMessageToHuman: false,
+      newOrder: false,
+    }
+
+    await (updateWorkspaceMemberAction as (props: unknown) => Promise<unknown>)(
+      {
+        bindArgsParsedInputs: [WORKSPACE_ID, MEMBER_ID],
+        parsedInput: { ...updateInput, notificationTypes: legacyTypes },
+      },
+    )
+
+    expect(mockUpdateMember).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          notificationTypes: {
+            ...legacyTypes,
+            postFailed: true,
+            postNeedsReview: true,
+            publishConnection: true,
+          },
+        }),
+      }),
+    )
+  })
+
+  test("skips DB update, cache invalidation, and audit when nothing changed", async () => {
+    mockFindByIdOrFail.mockResolvedValue({
+      id: MEMBER_ID,
+      userId: MEMBER_USER_ID,
+      workspaceId: WORKSPACE_ID,
+      permissions: normalizedGranularPermissions,
+      notificationTypes: updateInput.notificationTypes,
+      notificationChannels: updateInput.notificationChannels,
+    })
+
+    await (updateWorkspaceMemberAction as (props: unknown) => Promise<unknown>)(
+      updateActionCtx(),
+    )
+
+    expect(mockUpdateMember).not.toHaveBeenCalled()
+    expect(mockInvalidateCacheByTags).not.toHaveBeenCalled()
+    expect(mockFindNameAndEmail).not.toHaveBeenCalled()
+    expect(mockAuditRecord).not.toHaveBeenCalled()
+  })
+
+  test("still writes the update when only notification settings change, without auditing a role change", async () => {
+    mockFindByIdOrFail.mockResolvedValue({
+      id: MEMBER_ID,
+      userId: MEMBER_USER_ID,
+      workspaceId: WORKSPACE_ID,
+      // Same permissions as the submitted payload — only notification
+      // fields differ from what's stored.
+      permissions: normalizedGranularPermissions,
+      notificationTypes: {
+        notifyAdmin: false,
+        newMessageToHuman: false,
+        newOrder: false,
+        postFailed: false,
+        postNeedsReview: false,
+        publishConnection: false,
+      },
+      notificationChannels: {
+        messenger: false,
+        email: false,
+        telegram: false,
+        browser: false,
+      },
+    })
+
+    await (updateWorkspaceMemberAction as (props: unknown) => Promise<unknown>)(
+      updateActionCtx(),
+    )
+
+    expect(mockUpdateMember).toHaveBeenCalledWith({
+      id: MEMBER_ID,
+      workspaceId: WORKSPACE_ID,
+      data: { ...updateInput, permissions: normalizedGranularPermissions },
+      revokeRealtime: false,
+    })
+    // Permissions didn't actually change, so this must not be recorded as
+    // a "changed role" audit event.
+    expect(mockFindNameAndEmail).not.toHaveBeenCalled()
+    expect(mockAuditRecord).not.toHaveBeenCalled()
+  })
+
+  test("records role change for a real permission change", async () => {
+    await (updateWorkspaceMemberAction as (props: unknown) => Promise<unknown>)(
+      updateActionCtx(),
+    )
+
+    expect(mockUpdateMember).toHaveBeenCalledWith({
+      id: MEMBER_ID,
+      workspaceId: WORKSPACE_ID,
+      data: { ...updateInput, permissions: normalizedGranularPermissions },
+      revokeRealtime: true,
+    })
+    expect(mockAuditRecord).toHaveBeenCalledWith({
+      action: "role_change",
+      detail: "changed role of Target User to member",
+    })
+  })
+
+  test("skips cache invalidation and audit when update races a concurrent delete", async () => {
+    mockUpdateMember.mockResolvedValue(undefined)
+
+    await (updateWorkspaceMemberAction as (props: unknown) => Promise<unknown>)(
+      updateActionCtx(),
+    )
+
+    expect(mockUpdateMember).toHaveBeenCalled()
+    expect(mockInvalidateCacheByTags).not.toHaveBeenCalled()
+    expect(mockFindNameAndEmail).not.toHaveBeenCalled()
+    expect(mockAuditRecord).not.toHaveBeenCalled()
+  })
+
+  test("returns revokeWarning when permission reauthentication cannot close sockets", async () => {
+    mockUpdateMember.mockResolvedValueOnce({
+      id: MEMBER_ID,
+      revokeWarning: true,
+    })
+
+    await expect(
+      (updateWorkspaceMemberAction as (props: unknown) => Promise<unknown>)(
+        updateActionCtx(),
+      ),
+    ).resolves.toEqual({ revokeWarning: true })
+  })
+
+  test("returns no revokeWarning when permission reauthentication closes sockets", async () => {
+    await expect(
+      (updateWorkspaceMemberAction as (props: unknown) => Promise<unknown>)(
+        updateActionCtx(),
+      ),
+    ).resolves.toEqual({ revokeWarning: false })
   })
 })
 
@@ -340,17 +595,18 @@ function deleteActionCtx() {
 describe("deleteWorkspaceMemberAction", () => {
   beforeEach(() => {
     vi.clearAllMocks()
-    mockFindOrFail.mockResolvedValue({
+    mockFindByIdOrFail.mockResolvedValue({
       id: MEMBER_ID,
       userId: MEMBER_USER_ID,
       workspaceId: WORKSPACE_ID,
       role: "agent",
     })
     mockCurrentMember()
+    mockWorkspaceMemberServiceDelete.mockResolvedValue({ revokeWarning: false })
   })
 
   test("rejects deleting the workspace owner", async () => {
-    mockFindOrFail.mockResolvedValue({
+    mockFindByIdOrFail.mockResolvedValue({
       id: MEMBER_ID,
       userId: MEMBER_USER_ID,
       workspaceId: WORKSPACE_ID,
@@ -380,7 +636,7 @@ describe("deleteWorkspaceMemberAction", () => {
     expect(mockWorkspaceMemberServiceDelete).not.toHaveBeenCalled()
   })
 
-  test("invalidates the removed member's cached workspace list", async () => {
+  test("leaves cache invalidation of the removed member to the service", async () => {
     await (deleteWorkspaceMemberAction as (props: unknown) => Promise<unknown>)(
       deleteActionCtx(),
     )
@@ -389,9 +645,9 @@ describe("deleteWorkspaceMemberAction", () => {
       id: MEMBER_ID,
       workspaceId: WORKSPACE_ID,
     })
-    expect(mockInvalidateCacheByTags).toHaveBeenCalledWith([
-      `users:${MEMBER_USER_ID}:workspace-members`,
-    ])
+    // Cache invalidation (user, roster and schedule tags) is the service's job.
+    expect(mockInvalidateCacheByTags).not.toHaveBeenCalled()
+    expect(mockInvalidateMembershipCache).not.toHaveBeenCalled()
   })
 
   test("deletes the member without mutating team-member quota", async () => {
@@ -400,8 +656,32 @@ describe("deleteWorkspaceMemberAction", () => {
     )
 
     expect(mockWorkspaceMemberServiceDelete).toHaveBeenCalledOnce()
-    expect(mockInvalidateCacheByTags).toHaveBeenCalledWith([
-      `users:${MEMBER_USER_ID}:workspace-members`,
-    ])
+    // Cache invalidation (user, roster and schedule tags) is the service's job.
+    expect(mockInvalidateCacheByTags).not.toHaveBeenCalled()
+    expect(mockInvalidateMembershipCache).not.toHaveBeenCalled()
+  })
+
+  test("returns revokeWarning when a deleted member's socket revoke is deferred", async () => {
+    mockWorkspaceMemberServiceDelete.mockResolvedValueOnce({
+      revokeWarning: true,
+    })
+
+    await expect(
+      (deleteWorkspaceMemberAction as (props: unknown) => Promise<unknown>)(
+        deleteActionCtx(),
+      ),
+    ).resolves.toEqual({ revokeWarning: true })
+  })
+
+  test("returns no revokeWarning when a deleted member's sockets are closed", async () => {
+    mockWorkspaceMemberServiceDelete.mockResolvedValueOnce({
+      revokeWarning: false,
+    })
+
+    await expect(
+      (deleteWorkspaceMemberAction as (props: unknown) => Promise<unknown>)(
+        deleteActionCtx(),
+      ),
+    ).resolves.toEqual({ revokeWarning: false })
   })
 })

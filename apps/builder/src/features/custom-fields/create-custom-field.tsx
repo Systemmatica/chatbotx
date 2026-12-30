@@ -24,10 +24,11 @@ import { useRouter } from "next/navigation"
 import { useTranslations } from "next-intl"
 import { type ReactElement, useEffect, useMemo, useState } from "react"
 import { toast } from "sonner"
+import { useInvalidateCustomFields } from "@/features/custom-fields/provider/custom-field-hook"
 import { createCustomFieldAction } from "./actions/create-custom-field.action"
 import { CustomFieldIconField } from "./components/custom-field-icon-picker"
 import { CustomFieldOptionsField } from "./components/custom-field-options-editor"
-import { createCustomFieldFormRequest } from "./schemas/action"
+import { createCustomFieldFormRequest } from "./schema/action"
 
 type CreateCustomFieldDialogProps = {
   workspaceId: string
@@ -108,6 +109,7 @@ function CreateCustomFieldForm({
   onClose?: () => void
 }) {
   const t = useTranslations()
+  const invalidateCustomFields = useInvalidateCustomFields()
 
   const customFieldTypeOptions = useMemo(
     () => [
@@ -159,6 +161,7 @@ function CreateCustomFieldForm({
                 feature: t("fields.customField.label"),
               }),
             )
+            invalidateCustomFields()
 
             resetFormAndAction()
             onSuccess?.()

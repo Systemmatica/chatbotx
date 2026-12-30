@@ -1,7 +1,7 @@
 import { openaiCompatiblePresetConfigs } from "@chatbotx.io/ai"
 import type { AIAgentProviderModels } from "@chatbotx.io/database/partials"
 import { sortOpenaiCompatibleIntegrations } from "@/features/integration-openai-compatible/model-options"
-import type { IntegrationOpenaiCompatibleResource } from "@/features/integration-openai-compatible/schemas/resource"
+import type { IntegrationOpenaiCompatibleResource } from "@/features/integration-openai-compatible/schema/resource"
 
 export {
   getOpenaiCompatibleIntegrationLabel,
@@ -13,7 +13,7 @@ type OpenaiCompatibleAgentModel = Extract<
   { kind: "openaiCompatible" }
 >
 
-function isOpenaiCompatibleAgentModel(
+export function isOpenaiCompatibleAgentModel(
   model: AIAgentProviderModels[number],
 ): model is OpenaiCompatibleAgentModel {
   return "kind" in model && model.kind === "openaiCompatible"

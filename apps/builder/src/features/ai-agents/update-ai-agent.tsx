@@ -3,7 +3,9 @@
 import { aiChatProviders, openaiCompatiblePresetConfigs } from "@chatbotx.io/ai"
 import {
   type AIAgentProviderModels,
+  aiAgentActionRulesSchema,
   aiMessageRoles,
+  isAiPlatformModelConfig,
 } from "@chatbotx.io/database/partials"
 import type { AIAgentModel } from "@chatbotx.io/database/types"
 import { InputField } from "@chatbotx.io/ui/components/form/input-field"
@@ -35,7 +37,7 @@ import {
   XIcon,
 } from "lucide-react"
 import { useTranslations } from "next-intl"
-import { useEffect, useMemo } from "react"
+import { useEffect, useMemo, useRef } from "react"
 import { useFieldArray } from "react-hook-form"
 import { toast } from "sonner"
 import { PlainTextEditorField } from "@/components/tiptap/plain-text-editor-field"
@@ -44,20 +46,33 @@ import { getAiProviderLabelKey } from "@/features/ai-agents/lib/ai-provider-labe
 import {
   type UpdateAIAgentRequest,
   updateAIAgentRequest,
-} from "@/features/ai-agents/schemas/action"
+} from "@/features/ai-agents/schema/action"
+import type { AiPlatformStatusResource } from "@/features/ai-platform/schema/public"
 import { AIToolMultiSelect } from "@/features/ai-tools/components/ai-tool-multi-select"
-import type { IntegrationOpenaiCompatibleResource } from "@/features/integration-openai-compatible/schemas/resource"
+import type { IntegrationOpenaiCompatibleResource } from "@/features/integration-openai-compatible/schema/resource"
+import {
+  AIActionsField,
+  type AIAgentActionOptions,
+  normalizeAIAgentActionRulesForForm,
+} from "./components/ai-actions-field"
+import {
+  AiAgentPlatformModelField,
+  buildAgentPlatformModels,
+} from "./components/ai-platform-model-field"
 import { WebSearchAuthorizedDomainsField } from "./components/web-search-authorized-domains-field"
 import {
   buildOpenaiCompatibleAgentModels,
   getOpenaiCompatibleIntegrationLabel,
+  isOpenaiCompatibleAgentModel,
   shouldUseCustomOpenaiCompatibleModelInput,
 } from "./openai-compatible-models"
 
 export function UpdateAIAgentDialog({
   workspaceId,
   agent,
+  aiPlatform,
   openaiCompatibleIntegrations,
+  actionOptions,
   open,
   onOpenChange,
   onSuccess,
@@ -66,10 +81,13 @@ export function UpdateAIAgentDialog({
   onOpenChange: (val: boolean) => void
   workspaceId: string
   agent: AIAgentModel | null
+  aiPlatform: AiPlatformStatusResource
   openaiCompatibleIntegrations: IntegrationOpenaiCompatibleResource[]
+  actionOptions: AIAgentActionOptions
   onSuccess?: () => void
 }) {
   const t = useTranslations()
+  const initialModels = useRef("")
 
   const {
     form,
@@ -77,7 +95,17 @@ export function UpdateAIAgentDialog({
     form: { setValue, control },
   } = useHookFormAction(
     updateAIAgentAction.bind(null, workspaceId, agent?.id ?? ""),
-    zodResolver(updateAIAgentRequest),
+    zodResolver(
+      updateAIAgentRequest.transform((input) => {
+        // Omit the projected selectors on a prompt-only edit. This also
+        // preserves custom order, duplicate providers and unavailable models.
+        if (JSON.stringify(input.models) !== initialModels.current) {
+          return input
+        }
+        const { models: _, ...other } = input
+        return other
+      }),
+    ),
     {
       actionProps: {
         onSuccess: () => {
@@ -156,10 +184,13 @@ export function UpdateAIAgentDialog({
 
       setValue("name", agent.name)
       setValue("prompt", agent.prompt ?? "")
-      setValue("models", [
+      const displayedModels = [
+        ...buildAgentPlatformModels(aiPlatform, storedModels),
         ...normalizedModels,
         ...openaiCompatibleModels,
-      ] as UpdateAIAgentRequest["models"])
+      ] as UpdateAIAgentRequest["models"]
+      initialModels.current = JSON.stringify(displayedModels)
+      setValue("models", displayedModels)
       setValue("temperature", agent.temperature)
       setValue("maxOutputTokens", agent.maxOutputTokens)
       setValue("messages", agent.messages as UpdateAIAgentRequest["messages"])
@@ -169,8 +200,15 @@ export function UpdateAIAgentDialog({
         "webSearchAuthorizedDomains",
         agent.webSearchAuthorizedDomains.map((domain) => ({ value: domain })),
       )
+      setValue("actionPrompt", agent.actionPrompt ?? "")
+      setValue(
+        "actionRules",
+        normalizeAIAgentActionRulesForForm(
+          aiAgentActionRulesSchema.catch([]).parse(agent.actionRules),
+        ),
+      )
     }
-  }, [agent, openaiCompatibleIntegrations, setValue])
+  }, [agent, aiPlatform, openaiCompatibleIntegrations, setValue])
 
   return (
     <Dialog onOpenChange={onOpenChange} open={open}>
@@ -218,7 +256,16 @@ export function UpdateAIAgentDialog({
                     }}
                   >
                     {modelFields.map((field, index) => {
-                      if ("kind" in field) {
+                      if (isAiPlatformModelConfig(field)) {
+                        return (
+                          <AiAgentPlatformModelField
+                            key={field.id}
+                            name={`models.${index}.model`}
+                            status={aiPlatform}
+                          />
+                        )
+                      }
+                      if (isOpenaiCompatibleAgentModel(field)) {
                         const integration = openaiCompatibleIntegrations.find(
                           (item) => item.id === field.integrationId,
                         )
@@ -292,7 +339,7 @@ export function UpdateAIAgentDialog({
                 </Popover>
               </div>
 
-              <PlainTextEditorField name="prompt" />
+              <PlainTextEditorField includeBotFieldVariables name="prompt" />
             </div>
 
             <div className="flex flex-col gap-3">
@@ -312,6 +359,9 @@ export function UpdateAIAgentDialog({
                     />
                   </div>
                   <div className="ps-3 pe-12 pt-14 pb-3">
+                    {/* No bot-field variables here: the runner interpolates
+                        only `prompt` — configured messages reach the model
+                        verbatim, so a token would never resolve. */}
                     <PlainTextEditorField name={`messages.${index}.content`} />
                   </div>
                   <Button
@@ -341,6 +391,7 @@ export function UpdateAIAgentDialog({
 
             <AIToolMultiSelect name="tools" />
             <WebSearchAuthorizedDomainsField />
+            <AIActionsField options={actionOptions} />
             <div>
               <div className="flex items-center gap-3">
                 <Label>{t("fields.isRichResponse.label")}</Label>

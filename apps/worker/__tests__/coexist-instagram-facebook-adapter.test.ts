@@ -121,6 +121,8 @@ describe("instagramFacebookCoexistAdapter", () => {
       sourceId: "customer-1",
       firstName: "Customer",
       lastName: "One",
+      displayName: "Customer One",
+      sourceUsername: "customer_one",
     })
   })
 

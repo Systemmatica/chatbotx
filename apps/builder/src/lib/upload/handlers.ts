@@ -3,6 +3,7 @@ import {
   type UploadTypes,
   uploadTypes,
 } from "@chatbotx.io/database/partials"
+import { isSafeStoragePath } from "@chatbotx.io/filesystem/storage-key"
 import { getImportEntry } from "@chatbotx.io/imports"
 
 export type UploadHandlerInput = {
@@ -19,6 +20,15 @@ export type UploadHandlerResult =
   | { ok: false; error: string; status: number }
 
 export type UploadHandler = (input: UploadHandlerInput) => UploadHandlerResult
+
+/**
+ * Path segments that belong to a permission-gated upload type and must NEVER
+ * be writable through the generic (membership-only) handler — otherwise a
+ * member could stage an object in a privileged namespace with `type: "generic"`
+ * and skip the per-type permission gate in `route.ts`. Keep in sync with the
+ * dedicated handlers below and `buildMessagingAdCreativeStoragePrefix`.
+ */
+const PRIVILEGED_PATH_SEGMENTS = ["/ads-campaign/creatives/"] as const
 
 const importHandler: UploadHandler = (input) => {
   if (!input.workspaceId) {
@@ -57,11 +67,26 @@ const genericHandler: UploadHandler = (input) => {
     }
   }
 
+  // Defense in depth (the schema checks this too): a path that is not a plain
+  // key (encoded dots/separators, traversal, leading `/`) never reaches S3.
+  if (!isSafeStoragePath(input.path)) {
+    return { ok: false, error: "Invalid path", status: 400 }
+  }
+
   if (input.workspaceId) {
     const isValidPath =
       input.path.startsWith(`workspaces/${input.workspaceId}/`) ||
       input.path.startsWith(`public/space/${input.workspaceId}/`)
     if (!isValidPath) {
+      return { ok: false, error: "Invalid path", status: 400 }
+    }
+    // A privileged sub-namespace (e.g. ads-creative) is only writable through
+    // its own permission-gated type — never via the generic path. Compare
+    // case-insensitively so a differently-cased path can't dodge the block.
+    const lowerPath = input.path.toLowerCase()
+    if (
+      PRIVILEGED_PATH_SEGMENTS.some((segment) => lowerPath.includes(segment))
+    ) {
       return { ok: false, error: "Invalid path", status: 400 }
     }
   } else if (input.userId) {
@@ -73,9 +98,36 @@ const genericHandler: UploadHandler = (input) => {
   return { ok: true, path: input.path }
 }
 
+/**
+ * Messaging-ad creative image upload — workspace-scoped to the ONE
+ * `ads-campaign/creatives` prefix (never the general `workspaces/…`/
+ * `public/space/…` namespace `genericHandler` allows), and gated to the `ads`
+ * permission in `route.ts` (the one that gates creating the ad; membership-only
+ * auth is `/api/presigned-upload`'s default and does not provide it). Keep the path prefix in
+ * sync with `buildMessagingAdCreativeStoragePrefix`
+ * (`@chatbotx.io/integration-facebook-ads`).
+ */
+const adsCampaignCreativeHandler: UploadHandler = (input) => {
+  if (!(input.path && input.workspaceId)) {
+    return {
+      ok: false,
+      error: "workspaceId and path are required for an ads-creative upload",
+      status: 400,
+    }
+  }
+  const isValidPath = input.path.startsWith(
+    `public/space/${input.workspaceId}/ads-campaign/creatives/`,
+  )
+  if (!(isValidPath && isSafeStoragePath(input.path))) {
+    return { ok: false, error: "Invalid path", status: 400 }
+  }
+  return { ok: true, path: input.path }
+}
+
 const uploadHandlers: Record<UploadTypes, UploadHandler> = {
   [uploadTypes.enum.import]: importHandler,
   [uploadTypes.enum.generic]: genericHandler,
+  [uploadTypes.enum.adsCampaignCreative]: adsCampaignCreativeHandler,
 }
 
 export const getUploadHandler = (type: UploadTypes): UploadHandler =>

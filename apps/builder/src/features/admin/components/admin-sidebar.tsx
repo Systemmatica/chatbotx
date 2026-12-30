@@ -6,30 +6,30 @@ import {
   SidebarFooter,
   SidebarHeader,
 } from "@chatbotx.io/ui/components/ui/sidebar"
-import {
-  CircleHelpIcon,
-  Grid2x2PlusIcon,
-  ListTodoIcon,
-  MailIcon,
-  PaletteIcon,
-  RadioTowerIcon,
-} from "lucide-react"
 import Link from "next/link"
 import { useTranslations } from "next-intl"
 import { BrandIcon } from "@/components/brand-icon"
 import { NavMain } from "@/components/nav-main"
 import { NavUser } from "@/components/nav-user"
-import { isCloud } from "@/env"
+import { isCloud, isEnterprise } from "@/env"
 import { authClient } from "@/lib/auth/auth-client"
+import { buildAdminNavGroups } from "./admin-nav-items"
 
 /**
  * Super-admin sidebar for the `/admin` console.
  * Gated by `isSuperAdmin` in the parent layout; no auth check needed here.
  */
 export function AdminSidebar({
+  licenseFeatures,
   showEnterpriseItems,
+  billingEnabled,
+  portalConnected,
 }: {
+  /** Per-feature license flags; a page whose feature is off would 404. */
+  licenseFeatures: { auditLog: boolean; customBranding: boolean }
   showEnterpriseItems: boolean
+  billingEnabled: boolean
+  portalConnected: boolean
 }) {
   const t = useTranslations()
   const tManage = useTranslations("manageSidebar")
@@ -41,50 +41,15 @@ export function AdminSidebar({
     avatar: session?.user.image ?? "",
   }
 
-  const platformItems = [
-    {
-      title: t("platformAdmin.platformCredentials.title"),
-      url: "/admin/platform-credentials",
-      icon: Grid2x2PlusIcon,
-    },
-    {
-      title: t("channels.title"),
-      url: "/admin/platform-channels",
-      icon: RadioTowerIcon,
-    },
-    ...(showEnterpriseItems && !isCloud()
-      ? [
-          {
-            title: t("platformBranding.title"),
-            url: "/admin/branding",
-            icon: PaletteIcon,
-          },
-          {
-            title: t("platformEmailTemplates.title"),
-            url: "/admin/email-templates",
-            icon: MailIcon,
-          },
-        ]
-      : []),
-    ...(showEnterpriseItems
-      ? [
-          {
-            title: t("platformAdmin.helpItems.title"),
-            url: "/admin/help-items",
-            icon: CircleHelpIcon,
-          },
-        ]
-      : []),
-  ]
-
-  const toolsItems = [
-    {
-      title: t("platformAdmin.queues.title"),
-      url: "/developer/queues",
-      icon: ListTodoIcon,
-      crossZone: true,
-    },
-  ]
+  const groups = buildAdminNavGroups({
+    t,
+    entitled: showEnterpriseItems,
+    licenseFeatures,
+    cloud: isCloud(),
+    enterprise: isEnterprise(),
+    billing: billingEnabled,
+    portalConnected,
+  })
 
   return (
     <Sidebar collapsible="icon">
@@ -97,11 +62,16 @@ export function AdminSidebar({
         </Link>
       </SidebarHeader>
       <SidebarContent>
-        <NavMain items={platformItems} label={tManage("platformGroup")} />
-        <NavMain items={toolsItems} label={tManage("toolsGroup")} />
+        {groups.map((group) => (
+          <NavMain
+            items={group.items}
+            key={group.labelKey}
+            label={tManage(group.labelKey)}
+          />
+        ))}
       </SidebarContent>
       <SidebarFooter>
-        <NavUser user={user} />
+        <NavUser isSuperAdmin user={user} />
       </SidebarFooter>
     </Sidebar>
   )

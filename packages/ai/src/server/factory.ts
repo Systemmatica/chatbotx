@@ -1,8 +1,10 @@
+import { normalizeAIModelId } from "@chatbotx.io/business/ai-platform/client"
 import { db } from "@chatbotx.io/database/client"
 import type {
   IntegrationClaudeModel,
   IntegrationDeepseekModel,
   IntegrationGeminiModel,
+  IntegrationMuseModel,
   IntegrationOpenAIModel,
   IntegrationOpenaiCompatibleModel,
   IntegrationOpenrouterModel,
@@ -10,7 +12,7 @@ import type {
 import { secretTextAuthSchema } from "@chatbotx.io/sdk"
 import type { ImageModel } from "ai"
 import { providerSdkFactories } from "../core/factory"
-import { type AIProvider, aiProviders } from "../schemas"
+import { aiProviders, byokAiProviders } from "../schemas"
 
 /**
  * Any AI integration row that carries a `secretText` auth + model config.
@@ -22,6 +24,7 @@ export type AIIntegrationModel =
   | IntegrationClaudeModel
   | IntegrationDeepseekModel
   | IntegrationOpenrouterModel
+  | IntegrationMuseModel
 
 export type OpenaiCompatibleAIIntegrationModel =
   IntegrationOpenaiCompatibleModel
@@ -63,6 +66,15 @@ export async function getAIIntegrationInDB(props: {
       return await db.query.integrationOpenrouterModel.findFirst({
         where,
       })
+    case aiProviders.enum.muse:
+      return await db.query.integrationMuseModel.findFirst({
+        where,
+      })
+    // No integration row: an AI Platform run resolves its key per run with
+    // `resolvePlatformGrant` (`createPlatformLanguageModel`). Returning null
+    // here keeps `getCachedAIIntegration` from ever caching a grant.
+    case aiProviders.enum.aiPlatform:
+      return null
     default:
       return null
   }
@@ -96,11 +108,11 @@ export async function getOpenaiCompatibleIntegrationInDB(props: {
 }
 
 function resolveProviderFactory(provider: string) {
-  const parsed = aiProviders.safeParse(provider)
+  const parsed = byokAiProviders.safeParse(provider)
   if (!parsed.success) {
     throw new Error(`Unsupported provider: ${provider}`)
   }
-  return providerSdkFactories[parsed.data as AIProvider]
+  return providerSdkFactories[parsed.data]
 }
 
 export function createAIProviderInstance(props: {
@@ -122,38 +134,7 @@ export function getAIModel(model: AIIntegrationModel, provider: string) {
   return createAIProviderInstance({ model, provider })
 }
 
-const legacyModelIdMap: Partial<Record<AIProvider, Record<string, string>>> = {
-  [aiProviders.enum.claude]: {
-    "claude-opus-4.6": "claude-opus-4-6",
-    "claude-4.5-haiku-20251001": "claude-haiku-4-5-20251001",
-    "claude-4.5-sonnet-20250929": "claude-sonnet-4-5-20250929",
-    "claude-sonnet-4.5-20250929": "claude-sonnet-4-5-20250929",
-    "claude-4.5-opus-20251101": "claude-opus-4-5-20251101",
-  },
-  [aiProviders.enum.deepseek]: {
-    "deepseek-chat": "deepseek-v4-flash",
-    "deepseek-reasoner": "deepseek-v4-pro",
-  },
-  [aiProviders.enum.openrouter]: {
-    "anthropic/claude-3-5-sonnet": "anthropic/claude-sonnet-4.5",
-    "anthropic/claude-3-5-haiku": "anthropic/claude-haiku-4.5",
-    "google/gemini-2.0-flash": "google/gemini-2.5-flash",
-    "meta-llama/llama-3.2-90b-vision-instruct":
-      "meta-llama/llama-3.2-11b-vision-instruct",
-    "deepseek/deepseek-chat": "deepseek/deepseek-v4-flash",
-    "qwen/qwen-2.5-72b-instruct": "qwen/qwen3-max",
-  },
-}
-
-export function normalizeAIModelId(provider: string, modelId: string) {
-  const parsed = aiProviders.safeParse(provider)
-  if (!parsed.success) {
-    return modelId
-  }
-
-  return legacyModelIdMap[parsed.data]?.[modelId] ?? modelId
-}
-
+export { normalizeAIModelId } from "@chatbotx.io/business/ai-platform/client"
 export function createAIModelInstance(props: {
   model: AIIntegrationModel
   provider: string
@@ -183,8 +164,10 @@ export function createAIImageModelInstance(props: {
   // OpenAI removed `response_format` from the images endpoint. The AI SDK
   // still adds it for dall-e models, so we strip it and convert URL responses
   // to base64 inline so the SDK schema validation still passes.
+  const normalizedModelId = normalizeAIModelId(provider, modelId)
   const isDallE =
-    provider === aiProviders.enum.openai && modelId.startsWith("dall-e")
+    provider === aiProviders.enum.openai &&
+    normalizedModelId.startsWith("dall-e")
 
   const providerInstance = createProvider({
     apiKey: authParsed.data.secretText,
@@ -192,7 +175,12 @@ export function createAIImageModelInstance(props: {
   })
 
   if ("image" in providerInstance) {
-    return providerInstance.image(modelId) as ImageModel
+    return providerInstance.image(normalizedModelId) as ImageModel
+  }
+
+  // `@ai-sdk/openai-compatible` exposes only `imageModel()`.
+  if (provider === aiProviders.enum.muse && "imageModel" in providerInstance) {
+    return providerInstance.imageModel(normalizedModelId) as ImageModel
   }
 
   throw new Error(`Provider ${provider} does not support image generation`)

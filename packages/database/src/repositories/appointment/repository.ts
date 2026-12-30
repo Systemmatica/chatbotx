@@ -7,10 +7,8 @@ import {
   desc,
   eq,
   gt,
-  ilike,
   isNull,
   lte,
-  or,
   sql,
 } from "@chatbotx.io/database/client"
 import {
@@ -18,11 +16,12 @@ import {
   appointmentModel,
   contactModel,
 } from "@chatbotx.io/database/schema"
-import {
-  getPaginationWithDefaults,
-  likeContains,
-} from "@chatbotx.io/database/utils"
+import { getPaginationWithDefaults } from "@chatbotx.io/database/utils"
 import { createId } from "@chatbotx.io/utils"
+import {
+  contactNamesMatch,
+  contactSearchWords,
+} from "../../contact-search-expressions"
 
 export type AppointmentListTab = "next" | "past"
 
@@ -40,12 +39,15 @@ export type CreateAppointmentInput = {
   calendarId: string
   contactId: string
   conversationId?: string | null
+  contactInboxId?: string | null
   startAt: Date
   endAt: Date
   inviteeTimezone: string
   locationType: (typeof appointmentModel.$inferInsert)["locationType"]
   locationDetail?: string | null
   externalSyncStatus?: (typeof appointmentModel.$inferInsert)["externalSyncStatus"]
+  externalEventIntegrationId?: string | null
+  externalEventProviderCalendarId?: string | null
 }
 
 const appointmentWhere = (input: AppointmentListInput, now = new Date()) =>
@@ -59,19 +61,40 @@ const appointmentWhere = (input: AppointmentListInput, now = new Date()) =>
       ? lte(appointmentModel.startAt, now)
       : gt(appointmentModel.startAt, now),
     input.search
-      ? or(
-          ilike(contactModel.fullName, likeContains(input.search)),
-          ilike(contactModel.firstName, likeContains(input.search)),
-          ilike(contactModel.lastName, likeContains(input.search)),
+      ? contactNamesMatch(
+          contactModel.firstName,
+          contactModel.lastName,
+          contactModel.displayName,
+          contactSearchWords(input.search),
         )
       : undefined,
   )
 
+// The list joins match on workspace as well as id, so a calendar or contact
+// from another workspace can never be joined into a workspace's list. They are
+// functions, not module constants, so importing this repository builds no SQL
+// (tests that mock `@chatbotx.io/database/client` import it transitively).
+const appointmentCalendarJoin = () =>
+  and(
+    eq(appointmentCalendarModel.id, appointmentModel.calendarId),
+    eq(appointmentCalendarModel.workspaceId, appointmentModel.workspaceId),
+  )
+
+const appointmentContactJoin = () =>
+  and(
+    eq(contactModel.id, appointmentModel.contactId),
+    eq(contactModel.workspaceId, appointmentModel.workspaceId),
+  )
+
 type AppointmentListRow = typeof appointmentModel.$inferSelect & {
   calendarName: string
-  contactFirstName: string | null
-  contactLastName: string | null
-  contactFullName: string | null
+  contact: {
+    id: string
+    avatar: string | null
+    firstName: string | null
+    lastName: string | null
+    fullName: string | null
+  }
 }
 
 export const appointmentRepository = {
@@ -95,6 +118,7 @@ export const appointmentRepository = {
           calendarId: appointmentModel.calendarId,
           contactId: appointmentModel.contactId,
           conversationId: appointmentModel.conversationId,
+          contactInboxId: appointmentModel.contactInboxId,
           startAt: appointmentModel.startAt,
           endAt: appointmentModel.endAt,
           inviteeTimezone: appointmentModel.inviteeTimezone,
@@ -102,23 +126,25 @@ export const appointmentRepository = {
           locationType: appointmentModel.locationType,
           locationDetail: appointmentModel.locationDetail,
           externalEventId: appointmentModel.externalEventId,
+          externalEventIntegrationId:
+            appointmentModel.externalEventIntegrationId,
+          externalEventProviderCalendarId:
+            appointmentModel.externalEventProviderCalendarId,
           externalSyncStatus: appointmentModel.externalSyncStatus,
           cancelledAt: appointmentModel.cancelledAt,
           deletedAt: appointmentModel.deletedAt,
           calendarName: appointmentCalendarModel.name,
-          contactFirstName: contactModel.firstName,
-          contactLastName: contactModel.lastName,
-          contactFullName: contactModel.fullName,
+          contact: {
+            id: contactModel.id,
+            avatar: contactModel.avatar,
+            firstName: contactModel.firstName,
+            lastName: contactModel.lastName,
+            fullName: contactModel.fullName,
+          },
         })
         .from(appointmentModel)
-        .innerJoin(
-          appointmentCalendarModel,
-          eq(appointmentCalendarModel.id, appointmentModel.calendarId),
-        )
-        .innerJoin(
-          contactModel,
-          eq(contactModel.id, appointmentModel.contactId),
-        )
+        .innerJoin(appointmentCalendarModel, appointmentCalendarJoin())
+        .innerJoin(contactModel, appointmentContactJoin())
         .where(where)
         .orderBy(desc(appointmentModel.startAt))
         .limit(pagination.limit)
@@ -126,14 +152,8 @@ export const appointmentRepository = {
       tx
         .select({ count: count() })
         .from(appointmentModel)
-        .innerJoin(
-          appointmentCalendarModel,
-          eq(appointmentCalendarModel.id, appointmentModel.calendarId),
-        )
-        .innerJoin(
-          contactModel,
-          eq(contactModel.id, appointmentModel.contactId),
-        )
+        .innerJoin(appointmentCalendarModel, appointmentCalendarJoin())
+        .innerJoin(contactModel, appointmentContactJoin())
         .where(where),
     ])
     const total = Number(totalRows[0]?.count ?? 0)
@@ -159,6 +179,7 @@ export const appointmentRepository = {
         calendar: true,
         contact: true,
         conversation: true,
+        contactInbox: true,
       },
     })
   },
@@ -179,6 +200,7 @@ export const appointmentRepository = {
         calendar: true,
         contact: true,
         conversation: true,
+        contactInbox: true,
       },
     })
   },
@@ -192,12 +214,16 @@ export const appointmentRepository = {
         calendarId: input.calendarId,
         contactId: input.contactId,
         conversationId: input.conversationId ?? null,
+        contactInboxId: input.contactInboxId ?? null,
         startAt: input.startAt,
         endAt: input.endAt,
         inviteeTimezone: input.inviteeTimezone,
         locationType: input.locationType,
         locationDetail: input.locationDetail ?? null,
         externalSyncStatus: input.externalSyncStatus,
+        externalEventIntegrationId: input.externalEventIntegrationId ?? null,
+        externalEventProviderCalendarId:
+          input.externalEventProviderCalendarId ?? null,
       })
       .returning()
     return row
@@ -221,6 +247,35 @@ export const appointmentRepository = {
         calendar: true,
       },
     })
+  },
+
+  /**
+   * Whether the contact already holds a scheduled appointment at exactly
+   * `startAt` on the calendar. Group calendars keep capacity after one
+   * booking, so this is the only guard against the same contact booking the
+   * same slot twice. Served by `Appointment_contactId_calendarId_status_idx`.
+   */
+  async existsScheduledForContactAt(
+    input: {
+      workspaceId: string
+      calendarId: string
+      contactId: string
+      startAt: Date
+    },
+    tx: DatabaseClient = db,
+  ) {
+    const row = await tx.query.appointmentModel.findFirst({
+      where: {
+        workspaceId: input.workspaceId,
+        calendarId: input.calendarId,
+        contactId: input.contactId,
+        status: "scheduled",
+        startAt: { eq: input.startAt },
+        deletedAt: { isNull: true },
+      },
+      columns: { id: true },
+    })
+    return Boolean(row)
   },
 
   async listFutureScheduledByCalendar(
@@ -341,6 +396,112 @@ export const appointmentRepository = {
           eq(appointmentModel.workspaceId, input.workspaceId),
           eq(appointmentModel.status, "scheduled"),
           gt(appointmentModel.startAt, new Date()),
+          isNull(appointmentModel.deletedAt),
+        ),
+      )
+      .returning()
+    return row
+  },
+
+  async persistExternalDestinationIfScheduled(
+    input: {
+      workspaceId: string
+      id: string
+      integrationId: string
+      providerCalendarId: string
+    },
+    tx: DatabaseClient = db,
+  ) {
+    const [row] = await tx
+      .update(appointmentModel)
+      .set({
+        externalEventIntegrationId: input.integrationId,
+        externalEventProviderCalendarId: input.providerCalendarId,
+      })
+      .where(
+        and(
+          eq(appointmentModel.id, input.id),
+          eq(appointmentModel.workspaceId, input.workspaceId),
+          eq(appointmentModel.status, "scheduled"),
+          isNull(appointmentModel.deletedAt),
+        ),
+      )
+      .returning()
+    return row
+  },
+
+  async markExternalCreateSucceededIfScheduled(
+    input: { workspaceId: string; id: string; externalEventId: string },
+    tx: DatabaseClient = db,
+  ) {
+    const [row] = await tx
+      .update(appointmentModel)
+      .set({
+        externalEventId: input.externalEventId,
+        externalSyncStatus: "synced",
+      })
+      .where(
+        and(
+          eq(appointmentModel.id, input.id),
+          eq(appointmentModel.workspaceId, input.workspaceId),
+          eq(appointmentModel.status, "scheduled"),
+          isNull(appointmentModel.deletedAt),
+        ),
+      )
+      .returning()
+    return row
+  },
+
+  async markExternalCreateFailedIfScheduled(
+    input: { workspaceId: string; id: string },
+    tx: DatabaseClient = db,
+  ) {
+    const [row] = await tx
+      .update(appointmentModel)
+      .set({ externalSyncStatus: "failed" })
+      .where(
+        and(
+          eq(appointmentModel.id, input.id),
+          eq(appointmentModel.workspaceId, input.workspaceId),
+          eq(appointmentModel.status, "scheduled"),
+          isNull(appointmentModel.deletedAt),
+        ),
+      )
+      .returning()
+    return row
+  },
+
+  async markExternalCancelSucceededIfCancelled(
+    input: { workspaceId: string; id: string },
+    tx: DatabaseClient = db,
+  ) {
+    const [row] = await tx
+      .update(appointmentModel)
+      .set({ externalSyncStatus: "synced" })
+      .where(
+        and(
+          eq(appointmentModel.id, input.id),
+          eq(appointmentModel.workspaceId, input.workspaceId),
+          eq(appointmentModel.status, "cancelled"),
+          isNull(appointmentModel.deletedAt),
+        ),
+      )
+      .returning()
+    return row
+  },
+
+  async markExternalCancelFailedIfCancelled(
+    input: { workspaceId: string; id: string },
+    tx: DatabaseClient = db,
+  ) {
+    const [row] = await tx
+      .update(appointmentModel)
+      .set({ externalSyncStatus: "failed" })
+      .where(
+        and(
+          eq(appointmentModel.id, input.id),
+          eq(appointmentModel.workspaceId, input.workspaceId),
+          eq(appointmentModel.status, "cancelled"),
           isNull(appointmentModel.deletedAt),
         ),
       )

@@ -1,0 +1,354 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "5d5c3a95-5b4b-47dc-af1e-76ab47d0a49c",
+  "prevIds": [
+    "387b5e81-dc78-437c-8701-da0f57abf20b"
+  ],
+  "footprints": [
+    {
+      "statementType": "create_enum",
+      "statementTarget": [
+        "enum",
+        "public",
+        "coexistRunType"
+      ],
+      "writes": [
+        "s|enum|public.coexistRunType",
+        "n|enum|public.coexistRunType",
+        "e|enum|public.coexistRunType",
+        "n|type|public.coexistRunType"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "CoexistSyncRun",
+        "type"
+      ],
+      "writes": [
+        "s|col|public.CoexistSyncRun.type",
+        "n|col|public.CoexistSyncRun.type",
+        "e|col|public.CoexistSyncRun.type"
+      ],
+      "reads": [
+        "n|tbl|public.CoexistSyncRun",
+        "n|sch|public",
+        "n|enum|public.coexistRunType"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "CoexistSyncRun",
+        "scanFromAt"
+      ],
+      "writes": [
+        "s|col|public.CoexistSyncRun.scanFromAt",
+        "n|col|public.CoexistSyncRun.scanFromAt",
+        "e|col|public.CoexistSyncRun.scanFromAt"
+      ],
+      "reads": [
+        "n|tbl|public.CoexistSyncRun",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "CoexistSyncRun",
+        "requestedByUserId"
+      ],
+      "writes": [
+        "s|col|public.CoexistSyncRun.requestedByUserId",
+        "n|col|public.CoexistSyncRun.requestedByUserId",
+        "e|col|public.CoexistSyncRun.requestedByUserId"
+      ],
+      "reads": [
+        "n|tbl|public.CoexistSyncRun",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "CoexistSyncRun",
+        "resumeCursor"
+      ],
+      "writes": [
+        "s|col|public.CoexistSyncRun.resumeCursor",
+        "n|col|public.CoexistSyncRun.resumeCursor",
+        "e|col|public.CoexistSyncRun.resumeCursor"
+      ],
+      "reads": [
+        "n|tbl|public.CoexistSyncRun",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "recreate_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "CoexistSyncRun",
+        "CoexistSyncRun_integration_init_uq"
+      ],
+      "writes": [
+        "s|idx|public.CoexistSyncRun_integration_init_uq",
+        "n|idx|public.CoexistSyncRun_integration_init_uq",
+        "e|idx|public.CoexistSyncRun_integration_init_uq",
+        "n|rel|public.CoexistSyncRun_integration_init_uq"
+      ],
+      "reads": [
+        "n|tbl|public.CoexistSyncRun",
+        "n|sch|public",
+        "n|col|public.CoexistSyncRun.integrationId",
+        "n|col|public.CoexistSyncRun.channel"
+      ],
+      "sharedWrites": [],
+      "sqlHash": "b3ff5df2d56a5f0b"
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "CoexistSyncRun",
+        "CoexistSyncRun_contact_scan_active_uq"
+      ],
+      "writes": [
+        "s|idx|public.CoexistSyncRun_contact_scan_active_uq",
+        "n|idx|public.CoexistSyncRun_contact_scan_active_uq",
+        "e|idx|public.CoexistSyncRun_contact_scan_active_uq",
+        "n|rel|public.CoexistSyncRun_contact_scan_active_uq"
+      ],
+      "reads": [
+        "n|tbl|public.CoexistSyncRun",
+        "n|sch|public",
+        "n|col|public.CoexistSyncRun.integrationId"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "CoexistSyncRun",
+        "CoexistSyncRun_contact_scan_due_idx"
+      ],
+      "writes": [
+        "s|idx|public.CoexistSyncRun_contact_scan_due_idx",
+        "n|idx|public.CoexistSyncRun_contact_scan_due_idx",
+        "e|idx|public.CoexistSyncRun_contact_scan_due_idx",
+        "n|rel|public.CoexistSyncRun_contact_scan_due_idx"
+      ],
+      "reads": [
+        "n|tbl|public.CoexistSyncRun",
+        "n|sch|public",
+        "n|col|public.CoexistSyncRun.type",
+        "n|col|public.CoexistSyncRun.status",
+        "n|col|public.CoexistSyncRun.createdAt"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "CoexistSyncRun"
+      ],
+      "writes": [
+        "s|fk|public.CoexistSyncRun.CoexistSyncRun_requestedByUserId_User_id_fkey",
+        "n|fk|public.CoexistSyncRun.CoexistSyncRun_requestedByUserId_User_id_fkey",
+        "e|fk|public.CoexistSyncRun.CoexistSyncRun_requestedByUserId_User_id_fkey",
+        "n|con|public.CoexistSyncRun.CoexistSyncRun_requestedByUserId_User_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.CoexistSyncRun",
+        "n|sch|public",
+        "n|tbl|public.User",
+        "n|sch|public",
+        "n|col|public.CoexistSyncRun.requestedByUserId",
+        "n|col|public.User.id",
+        "e|uniqueness|public.User.id"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "name": "coexistRunType",
+        "values": [
+          "coexist",
+          "contact_scan"
+        ],
+        "entityType": "enums"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "CoexistSyncRun",
+        "name": "type",
+        "type": "coexistRunType",
+        "typeSchema": "public",
+        "notNull": true,
+        "dimensions": 0,
+        "default": "'coexist'",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "CoexistSyncRun",
+        "name": "scanFromAt",
+        "type": "timestamp(6) with time zone",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "CoexistSyncRun",
+        "name": "requestedByUserId",
+        "type": "bigint",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "CoexistSyncRun",
+        "name": "resumeCursor",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "CoexistSyncRun",
+        "name": "CoexistSyncRun_contact_scan_active_uq",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "integrationId",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": true,
+        "where": "type = 'contact_scan' AND status IN ('init', 'running')",
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "CoexistSyncRun",
+        "name": "CoexistSyncRun_contact_scan_due_idx",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "type",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "status",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "createdAt",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": "type = 'contact_scan'",
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "CoexistSyncRun",
+        "name": "CoexistSyncRun_requestedByUserId_User_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "requestedByUserId"
+        ],
+        "schemaTo": "public",
+        "tableTo": "User",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "CASCADE",
+        "onDelete": "SET NULL",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "alter",
+      "key": "indexes\u0000[\"public\",\"CoexistSyncRun_integration_init_uq\"]",
+      "set": {
+        "where": "status = 'init' AND type = 'coexist'"
+      }
+    }
+  ]
+}

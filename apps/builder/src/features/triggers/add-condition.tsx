@@ -1,6 +1,8 @@
 "use client"
 
 import {
+  isExternalStoreSource,
+  type StoreSource,
   type TriggerEventType,
   triggerEventTypes,
 } from "@chatbotx.io/database/partials"
@@ -17,15 +19,18 @@ import {
 import { PlusIcon } from "lucide-react"
 import { useTranslations } from "next-intl"
 import { useMemo } from "react"
-import { defaultFn as addContactInfoUpdatedCondition } from "../conditions/schemas/contact-info-updated"
-import { defaultFn as addCustomFieldValueChangedCondition } from "../conditions/schemas/custom-field-value-changed"
-import { defaultFn as addDateTimeBaseTriggerCondition } from "../conditions/schemas/date-time-based-trigger"
+import { pipelineItemEventTypes } from "@/features/conditions/schema/pipeline-item"
+import { defaultFn as addContactInfoUpdatedCondition } from "../conditions/schema/contact-info-updated"
+import { defaultFn as addCustomFieldValueChangedCondition } from "../conditions/schema/custom-field-value-changed"
+import { defaultFn as addDateTimeBaseTriggerCondition } from "../conditions/schema/date-time-based-trigger"
+import { postCommentDefaultFn } from "../conditions/schema/post-comment"
 import {
   createDefaultFn,
+  createDefaultFnWithOptionalSourceId,
   createDefaultFnWithSourceId,
-} from "../conditions/schemas/simple-conditions"
-import { defaultFn as addTagAppliedCondition } from "../conditions/schemas/tag-applied"
-import { defaultFn as addTagRemovedCondition } from "../conditions/schemas/tag-removed"
+} from "../conditions/schema/simple-conditions"
+import { defaultFn as addTagAppliedCondition } from "../conditions/schema/tag-applied"
+import { defaultFn as addTagRemovedCondition } from "../conditions/schema/tag-removed"
 
 type ConditionOption = {
   label: string
@@ -33,10 +38,56 @@ type ConditionOption = {
   defaultFn: () => unknown
 }
 
+/**
+ * Store events that may be narrowed to one product/category (an optional
+ * `sourceId`); the other store events take no filter.
+ */
+const ECOMMERCE_EVENTS_WITH_OPTIONAL_SOURCE: ReadonlySet<TriggerEventType> =
+  new Set([
+    triggerEventTypes.enum.shoppingCartSent,
+    triggerEventTypes.enum.userAskedAboutProduct,
+    triggerEventTypes.enum.productAddedToCart,
+    triggerEventTypes.enum.productRemovedFromCart,
+    triggerEventTypes.enum.categoryAddedToCart,
+    triggerEventTypes.enum.productOrdered,
+  ])
+
+// Reference trigger-picker order; the events only ChatbotX has
+// (phone/email update, call recorded/transcribed, order paid/refunded) close
+// the group they belong to.
+const ECOMMERCE_EVENTS = [
+  triggerEventTypes.enum.shoppingCartSent,
+  triggerEventTypes.enum.userAskedAboutProduct,
+  triggerEventTypes.enum.cartAbandoned,
+  triggerEventTypes.enum.newOrder,
+  triggerEventTypes.enum.channelOrderCreated,
+  triggerEventTypes.enum.orderAccepted,
+  triggerEventTypes.enum.orderShipped,
+  triggerEventTypes.enum.orderConcluded,
+  triggerEventTypes.enum.orderCancelled,
+  triggerEventTypes.enum.categoryAddedToCart,
+  triggerEventTypes.enum.productAddedToCart,
+  triggerEventTypes.enum.productRemovedFromCart,
+  triggerEventTypes.enum.productOrdered,
+  triggerEventTypes.enum.orderPaid,
+  triggerEventTypes.enum.orderRefunded,
+] as const
+
+/**
+ * WhatsApp catalog events; an external store (Shopify, WooCommerce) has no WhatsApp catalog, so they
+ * can never fire there.
+ */
+const WHATSAPP_CATALOG_EVENTS: ReadonlySet<TriggerEventType> = new Set([
+  triggerEventTypes.enum.shoppingCartSent,
+  triggerEventTypes.enum.userAskedAboutProduct,
+])
+
 export function AddCondition({
   onAdd,
+  storeSource = "chatbotx",
 }: {
   onAdd: (option: ConditionOption) => void
+  storeSource?: StoreSource
 }) {
   const t = useTranslations()
   const options = useMemo(
@@ -69,6 +120,11 @@ export function AddCondition({
             value: triggerEventTypes.enum.dateTimeBasedTrigger,
             defaultFn: addDateTimeBaseTriggerCondition,
           },
+        ],
+      },
+      // Unlabeled sub-groups, as in the reference picker.
+      {
+        children: [
           {
             label: t("trigger.conditions.conversationTransferredToHuman"),
             value: triggerEventTypes.enum.conversationTransferredToHuman,
@@ -83,15 +139,14 @@ export function AddCondition({
               triggerEventTypes.enum.conversationTransferredToBot,
             ),
           },
+        ],
+      },
+      {
+        children: [
           {
             label: t("trigger.conditions.newContact"),
             value: triggerEventTypes.enum.newContact,
             defaultFn: createDefaultFn(triggerEventTypes.enum.newContact),
-          },
-          {
-            label: t("trigger.conditions.contactInfoUpdated"),
-            value: triggerEventTypes.enum.contactInfoUpdated,
-            defaultFn: addContactInfoUpdatedCondition,
           },
           {
             label: t("trigger.conditions.contactUnsubscribedFormBroadcast"),
@@ -124,76 +179,73 @@ export function AddCondition({
               triggerEventTypes.enum.conversationUnassigned,
             ),
           },
+          {
+            label: t("trigger.conditions.contactInfoUpdated"),
+            value: triggerEventTypes.enum.contactInfoUpdated,
+            defaultFn: addContactInfoUpdatedCondition,
+          },
         ],
       },
 
-      // {
-      //   label: t("fields.whatsapp.label"),
-      //   children: [
-      //     {
-      //       label: t("trigger.conditions.incomingCall"),
-      //       value: triggerEventTypes.enum.incomingCall,
-      //       defaultFn: () => ({
-      //         type: triggerEventTypes.enum.incomingCall,
-      //       }),
-      //     },
-      //     {
-      //       label: t("trigger.conditions.missedAudioCall"),
-      //       value: triggerEventTypes.enum.missedAudioCall,
-      //       defaultFn: () => ({
-      //         type: triggerEventTypes.enum.missedAudioCall,
-      //       }),
-      //     },
-      //     {
-      //       label: t("trigger.conditions.callEnded"),
-      //       value: triggerEventTypes.enum.callEnded,
-      //       defaultFn: () => ({
-      //         type: triggerEventTypes.enum.callEnded,
-      //       }),
-      //     },
-      //   ],
-      // },
+      {
+        label: t("fields.whatsapp.label"),
+        children: [
+          {
+            label: t("trigger.conditions.incomingCall"),
+            value: triggerEventTypes.enum.incomingCall,
+            defaultFn: createDefaultFn(triggerEventTypes.enum.incomingCall),
+          },
+          {
+            label: t("trigger.conditions.missedAudioCall"),
+            value: triggerEventTypes.enum.missedAudioCall,
+            defaultFn: createDefaultFn(triggerEventTypes.enum.missedAudioCall),
+          },
+          {
+            label: t("trigger.conditions.callEnded"),
+            value: triggerEventTypes.enum.callEnded,
+            defaultFn: createDefaultFn(triggerEventTypes.enum.callEnded),
+          },
+          {
+            label: t("trigger.conditions.callRecorded"),
+            value: triggerEventTypes.enum.callRecorded,
+            defaultFn: createDefaultFn(triggerEventTypes.enum.callRecorded),
+          },
+          {
+            label: t("trigger.conditions.callTranscribed"),
+            value: triggerEventTypes.enum.callTranscribed,
+            defaultFn: createDefaultFn(triggerEventTypes.enum.callTranscribed),
+          },
+        ],
+      },
 
-      // {
-      //   label: t("fields.pipelines.label"),
-      //   children: [
-      //     {
-      //       label: t("trigger.conditions.ticketCreated"),
-      //       value: triggerEventTypes.enum.ticketCreated,
-      //       defaultFn: () => ({
-      //         type: triggerEventTypes.enum.ticketCreated,
-      //       }),
-      //     },
-      //     {
-      //       label: t("trigger.conditions.ticketMovedToStage"),
-      //       value: triggerEventTypes.enum.ticketMovedToStage,
-      //       defaultFn: () => ({
-      //         type: triggerEventTypes.enum.ticketMovedToStage,
-      //       }),
-      //     },
-      //     {
-      //       label: t("trigger.conditions.ticketValueChanged"),
-      //       value: triggerEventTypes.enum.ticketValueChanged,
-      //       defaultFn: () => ({
-      //         type: triggerEventTypes.enum.ticketValueChanged,
-      //       }),
-      //     },
-      //     {
-      //       label: t("trigger.conditions.ticketStatusChanged"),
-      //       value: triggerEventTypes.enum.ticketStatusChanged,
-      //       defaultFn: () => ({
-      //         type: triggerEventTypes.enum.ticketStatusChanged,
-      //       }),
-      //     },
-      //     {
-      //       label: t("trigger.conditions.ticketPriorityChanged"),
-      //       value: triggerEventTypes.enum.ticketPriorityChanged,
-      //       defaultFn: () => ({
-      //         type: triggerEventTypes.enum.ticketPriorityChanged,
-      //       }),
-      //     },
-      //   ],
-      // },
+      {
+        label: t("fields.telegram.label"),
+        children: [
+          {
+            label: t("trigger.conditions.contactBlockedBot"),
+            value: triggerEventTypes.enum.contactBlockedBot,
+            defaultFn: createDefaultFn(
+              triggerEventTypes.enum.contactBlockedBot,
+            ),
+          },
+          {
+            label: t("trigger.conditions.contactUnblockedBot"),
+            value: triggerEventTypes.enum.contactUnblockedBot,
+            defaultFn: createDefaultFn(
+              triggerEventTypes.enum.contactUnblockedBot,
+            ),
+          },
+        ],
+      },
+
+      {
+        label: t("fields.pipelines.label"),
+        children: pipelineItemEventTypes.map((type) => ({
+          label: t(`trigger.conditions.${type}`),
+          value: type,
+          defaultFn: createDefaultFnWithOptionalSourceId(type),
+        })),
+      },
 
       {
         label: t("fields.sequences.label"),
@@ -215,95 +267,45 @@ export function AddCondition({
         ],
       },
 
-      // {
-      //   label: t("fields.ecommerce.label"),
-      //   children: [
-      //     {
-      //       label: t("trigger.conditions.WhatsappShoppingCartSent"),
-      //       value: triggerEventTypes.enum.WhatsappShoppingCartSent,
-      //       defaultFn: () => ({
-      //         type: triggerEventTypes.enum.WhatsappShoppingCartSent,
-      //       }),
-      //     },
-      //     {
-      //       label: t("trigger.conditions.userAskedAboutProduct"),
-      //       value: triggerEventTypes.enum.userAskedAboutProduct,
-      //       defaultFn: () => ({
-      //         type: triggerEventTypes.enum.userAskedAboutProduct,
-      //       }),
-      //     },
-      //     {
-      //       label: t("trigger.conditions.cartAbandoned"),
-      //       value: triggerEventTypes.enum.cartAbandoned,
-      //       defaultFn: () => ({
-      //         type: triggerEventTypes.enum.cartAbandoned,
-      //       }),
-      //     },
-      //     {
-      //       label: t("trigger.conditions.newOrder"),
-      //       value: triggerEventTypes.enum.newOrder,
-      //       defaultFn: () => ({
-      //         type: triggerEventTypes.enum.newOrder,
-      //       }),
-      //     },
-      //     {
-      //       label: t("trigger.conditions.orderAccepted"),
-      //       value: triggerEventTypes.enum.orderAccepted,
-      //       defaultFn: () => ({
-      //         type: triggerEventTypes.enum.orderAccepted,
-      //       }),
-      //     },
-      //     {
-      //       label: t("trigger.conditions.orderShipped"),
-      //       value: triggerEventTypes.enum.orderShipped,
-      //       defaultFn: () => ({
-      //         type: triggerEventTypes.enum.orderShipped,
-      //       }),
-      //     },
-      //     {
-      //       label: t("trigger.conditions.orderConcluded"),
-      //       value: triggerEventTypes.enum.orderConcluded,
-      //       defaultFn: () => ({
-      //         type: triggerEventTypes.enum.orderConcluded,
-      //       }),
-      //     },
-      //     {
-      //       label: t("trigger.conditions.orderCancelled"),
-      //       value: triggerEventTypes.enum.orderCancelled,
-      //       defaultFn: () => ({
-      //         type: triggerEventTypes.enum.orderCancelled,
-      //       }),
-      //     },
-      //     {
-      //       label: t("trigger.conditions.categoryAddedToCart"),
-      //       value: triggerEventTypes.enum.categoryAddedToCart,
-      //       defaultFn: () => ({
-      //         type: triggerEventTypes.enum.categoryAddedToCart,
-      //       }),
-      //     },
-      //     {
-      //       label: t("trigger.conditions.productAddedToCart"),
-      //       value: triggerEventTypes.enum.productAddedToCart,
-      //       defaultFn: () => ({
-      //         type: triggerEventTypes.enum.productAddedToCart,
-      //       }),
-      //     },
-      //     {
-      //       label: t("trigger.conditions.productRemovedFromCart"),
-      //       value: triggerEventTypes.enum.productRemovedFromCart,
-      //       defaultFn: () => ({
-      //         type: triggerEventTypes.enum.productRemovedFromCart,
-      //       }),
-      //     },
-      //     {
-      //       label: t("trigger.conditions.productOrdered"),
-      //       value: triggerEventTypes.enum.productOrdered,
-      //       defaultFn: () => ({
-      //         type: triggerEventTypes.enum.productOrdered,
-      //       }),
-      //     },
-      //   ],
-      // },
+      // Store events: chat catalog interactions, the web shop cart and orders.
+      {
+        label: t("fields.ecommerce.label"),
+        children: ECOMMERCE_EVENTS.filter(
+          (type) =>
+            !(
+              isExternalStoreSource(storeSource) &&
+              WHATSAPP_CATALOG_EVENTS.has(type)
+            ),
+        ).map((type) => ({
+          label: t(`trigger.conditions.${type}`),
+          value: type,
+          defaultFn: ECOMMERCE_EVENTS_WITH_OPTIONAL_SOURCE.has(type)
+            ? createDefaultFnWithOptionalSourceId(type)
+            : createDefaultFn(type),
+        })),
+      },
+
+      // Messenger, Instagram, Threads and TikTok comments on a post: every comment, or a
+      // contact's first on a post.
+      {
+        label: t("posts.title"),
+        children: [
+          {
+            label: t("trigger.conditions.contactCommentedOnPost"),
+            value: triggerEventTypes.enum.contactCommentedOnPost,
+            defaultFn: postCommentDefaultFn(
+              triggerEventTypes.enum.contactCommentedOnPost,
+            ),
+          },
+          {
+            label: t("trigger.conditions.contactFirstCommentedOnPost"),
+            value: triggerEventTypes.enum.contactFirstCommentedOnPost,
+            defaultFn: postCommentDefaultFn(
+              triggerEventTypes.enum.contactFirstCommentedOnPost,
+            ),
+          },
+        ],
+      },
 
       {
         label: t("fields.entryPointLink.label"),
@@ -325,7 +327,7 @@ export function AddCondition({
         ],
       },
     ],
-    [t],
+    [t, storeSource],
   )
 
   return (
@@ -342,11 +344,13 @@ export function AddCondition({
         {options.map((option, index) => (
           // biome-ignore lint/suspicious/noArrayIndexKey: safe index
           <div key={index}>
-            <DropdownMenuGroup>
-              <DropdownMenuLabel className="text-muted-foreground text-xs">
-                {option.label}
-              </DropdownMenuLabel>
-            </DropdownMenuGroup>
+            {option.label ? (
+              <DropdownMenuGroup>
+                <DropdownMenuLabel className="text-muted-foreground text-xs">
+                  {option.label}
+                </DropdownMenuLabel>
+              </DropdownMenuGroup>
+            ) : null}
             {option.children.map((child) => (
               <DropdownMenuItem
                 key={child.value}

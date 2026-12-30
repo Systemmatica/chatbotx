@@ -6,8 +6,7 @@ const { repositoryMock, encryptTextMock, decryptTextMock, loggerWarnMock } =
   vi.hoisted(() => ({
     repositoryMock: {
       createSignupSession: vi.fn(),
-      consumeSignupSession: vi.fn(),
-      findActiveSignupSession: vi.fn(),
+      findActiveSignupSessionForUser: vi.fn(),
       findConnectedPhoneNumberIds: vi.fn(),
       findByIdForWorkspace: vi.fn(),
       listByWorkspaceId: vi.fn(),
@@ -26,12 +25,32 @@ const { repositoryMock, encryptTextMock, decryptTextMock, loggerWarnMock } =
     loggerWarnMock: vi.fn(),
   }))
 
+const resolveCredentialOwnerIdForWorkspace = vi.hoisted(() => vi.fn())
+
 vi.mock("@chatbotx.io/database/repositories", () => ({
   integrationWhatsappRepository: repositoryMock,
+  whatsappBusinessAccountRepository: {
+    findByWaba: vi.fn().mockResolvedValue(null),
+    updateScopeCache: vi.fn(),
+  },
+  // createSignupSession / findActiveSignupSessionForUser /
+  // purgeFinishedSignupSessions now live on whatsappSignupSessionRepository
+  // (the facade on integrationWhatsappRepository was removed); this suite
+  // only asserts on repositoryMock's method calls, not which binding the
+  // service imported them through, so sharing one mock object is enough.
+  whatsappSignupSessionRepository: repositoryMock,
 }))
 
 vi.mock("../src/logger", () => ({
   logger: { warn: loggerWarnMock },
+}))
+
+vi.mock("../src/connection/record-refreshed-auth", () => ({
+  recordRefreshedAuth: vi.fn(),
+}))
+
+vi.mock("../src/google-ads/owner", () => ({
+  resolveCredentialOwnerIdForWorkspace,
 }))
 
 vi.mock("@chatbotx.io/encryption", async () => {
@@ -76,6 +95,7 @@ describe("integrationWhatsappService signup sessions", () => {
       platformCredentialService,
       "resolveWhatsappSystemUserToken",
     ).mockResolvedValue(null)
+    resolveCredentialOwnerIdForWorkspace.mockResolvedValue("reseller-1")
   })
 
   test("uses a fresh CAPI scope cache without calling the checker", async () => {
@@ -272,9 +292,10 @@ describe("integrationWhatsappService signup sessions", () => {
       expect(credentialSpy).not.toHaveBeenCalled()
     })
 
-    test("embedded-signup prefers the system-user token with the connect token as fallback", async () => {
+    test("embedded-signup resolves the reseller's system-user token for its sub-account workspace", async () => {
       vi.spyOn(workspaceService, "findById").mockResolvedValue({
-        ownerId: "owner-1",
+        ownerId: "sub-account-1",
+        tenantId: "7",
       } as never)
       vi.spyOn(
         platformCredentialService,
@@ -292,9 +313,16 @@ describe("integrationWhatsappService signup sessions", () => {
         primaryToken: "sys-token",
         fallbackToken: "connect-token",
       })
+      expect(resolveCredentialOwnerIdForWorkspace).toHaveBeenCalledWith(
+        "ws-1",
+        expect.objectContaining({
+          ownerId: "sub-account-1",
+          tenantId: "7",
+        }),
+      )
       expect(
         platformCredentialService.resolveWhatsappSystemUserToken,
-      ).toHaveBeenCalledWith(expect.objectContaining({ ownerId: "owner-1" }))
+      ).toHaveBeenCalledWith(expect.objectContaining({ ownerId: "reseller-1" }))
     })
 
     test("uses the connect token with no fallback when the owner has no credential", async () => {
@@ -456,8 +484,13 @@ describe("integrationWhatsappService signup sessions", () => {
       accessToken: "token-1",
       wabaId: "waba-1",
     })
-    expect(repositoryMock.updateCapiScopeCache).not.toHaveBeenCalled()
-    expect(loggerWarnMock).toHaveBeenCalledOnce()
+    expect(repositoryMock.updateCapiScopeCache).toHaveBeenCalledWith({
+      id: "iw-1",
+      workspaceId: "ws-1",
+      hasCapiScope: true,
+      capiScopeCheckedAt: new Date("2026-08-09T00:00:00.000Z"),
+      expectedCapiScopeCheckedAt: new Date("2026-08-10T12:00:00.000Z"),
+    })
   })
 
   test("stores a definitive false CAPI scope result", async () => {
@@ -610,47 +643,43 @@ describe("integrationWhatsappService signup sessions", () => {
     )
   })
 
-  test("decrypts access token after atomically consuming a session", async () => {
+  test("decrypts access token after reading an active session", async () => {
     const encryptedAccessToken = {
       v: 1,
       iv: "0".repeat(24),
       text: "ciphertext",
       tag: "1".repeat(32),
     }
-    repositoryMock.consumeSignupSession.mockResolvedValue({
+    repositoryMock.findActiveSignupSessionForUser.mockResolvedValue({
       id: "session-1",
       encryptedAccessToken,
     })
     decryptTextMock.mockResolvedValue("plain-token")
 
-    const result = await integrationWhatsappService.consumeSignupSession({
-      id: "session-1",
-      userId: "user-1",
-      ownerId: "owner-1",
-      phoneNumberId: "phone-1",
-    })
+    const result =
+      await integrationWhatsappService.findActiveSignupSessionForUser({
+        id: "session-1",
+        userId: "user-1",
+      })
 
     expect(result).toMatchObject({
       id: "session-1",
       accessToken: "plain-token",
     })
-    expect(repositoryMock.consumeSignupSession).toHaveBeenCalledWith({
+    expect(repositoryMock.findActiveSignupSessionForUser).toHaveBeenCalledWith({
       id: "session-1",
       userId: "user-1",
-      ownerId: "owner-1",
-      phoneNumberId: "phone-1",
     })
   })
 
-  test("returns null when the repository cannot consume the session", async () => {
-    repositoryMock.consumeSignupSession.mockResolvedValue(null)
+  test("returns null when the repository finds no active session", async () => {
+    repositoryMock.findActiveSignupSessionForUser.mockResolvedValue(null)
 
-    const result = await integrationWhatsappService.consumeSignupSession({
-      id: "session-1",
-      userId: "user-1",
-      ownerId: "owner-1",
-      phoneNumberId: "phone-1",
-    })
+    const result =
+      await integrationWhatsappService.findActiveSignupSessionForUser({
+        id: "session-1",
+        userId: "user-1",
+      })
 
     expect(result).toBeNull()
     expect(decryptTextMock).not.toHaveBeenCalled()

@@ -1,4 +1,4 @@
-import { afterAll, beforeEach, describe, expect, test, vi } from "vitest"
+import { beforeEach, describe, expect, test, vi } from "vitest"
 
 const DEFAULT_PLAN_ENTITLEMENT_KEY = "entitlements:default-plan"
 
@@ -38,6 +38,9 @@ vi.mock("@chatbotx.io/redis", () => ({
   invalidateCacheByTags: vi.fn(async () => undefined),
 }))
 
+const isBillingEnabled = vi.fn(async () => true)
+vi.mock("../src/user/entitlements", () => ({ isBillingEnabled }))
+
 const { userQuotaService } = await import("../src/user-quota/service")
 
 const USER = "user-1"
@@ -48,6 +51,7 @@ const snapshot = {
   contactsLimit: 1000,
   macLimit: 100,
   planName: "Free",
+  aiResale: true,
   saasMode: false,
   ssoSaml: false,
   teamMembersLimit: 1,
@@ -72,12 +76,31 @@ beforeEach(() => {
   findFirstQuota.mockResolvedValue(null)
   // Default: user not found → tenantId null → resolves the global platform key.
   findFirstUser.mockResolvedValue(null)
-  // The default-plan overlay only applies on the cloud edition.
-  process.env.NEXT_PUBLIC_EDITION = "cloud"
+  // The default-plan overlay only applies on a billing deployment.
+  isBillingEnabled.mockResolvedValue(true)
 })
 
-afterAll(() => {
-  delete process.env.NEXT_PUBLIC_EDITION
+describe("reseller AI configuration", () => {
+  test.each([
+    ["active", true, null, true],
+    ["active", false, null, false],
+    ["trial", true, new Date("2099-01-01"), true],
+    ["trial", true, new Date("2000-01-01"), false],
+    ["past_due", true, null, false],
+    ["expired", true, null, false],
+    [null, true, null, false],
+  ] as const)("checks the published quota %s, aiResale %s, end %s", async (planStatus, aiResale, periodEnd, allowed) => {
+    findFirstQuota.mockResolvedValue({ planStatus, aiResale, periodEnd })
+    expect(await userQuotaService.canConfigureResellerAi(USER)).toBe(allowed)
+    expect(findFirstQuota).toHaveBeenCalledWith(
+      expect.objectContaining({ where: { userId: USER } }),
+    )
+  })
+
+  test("a missing quota cannot grant configuration access from cache", async () => {
+    stubStore({ aiResale: true, planStatus: "active" }, snapshot)
+    expect(await userQuotaService.canConfigureResellerAi(USER)).toBe(false)
+  })
 })
 
 describe("userQuotaService default-plan overlay (macLimit)", () => {
@@ -98,6 +121,11 @@ describe("userQuotaService default-plan overlay (macLimit)", () => {
 
     expect(quota?.macLimit).toBe(100)
     expect(quota?.contactsLimit).toBe(1000)
+    // The fallback row never grants AI resale; only enterprise publishes it.
+    expect(quota?.aiResale).toBe(false)
+    expect(quota?.monthlyAiCreditsLimit).toBe(0)
+    expect(quota?.monthlyAiCreditsUsed).toBe(0)
+    expect(quota?.aiCreditPlanGranted).toBe(0)
   })
 
   test("usage-only row (planStatus null) inherits macLimit from the snapshot", async () => {
@@ -232,18 +260,44 @@ describe("userQuotaService per-tenant default-plan resolution", () => {
   })
 })
 
-describe("userQuotaService default-plan overlay off cloud", () => {
-  test.each([
-    "community",
-    "enterprise",
-  ])("%s edition never reads the Redis snapshot", async (edition) => {
-    process.env.NEXT_PUBLIC_EDITION = edition
-    findFirstQuota.mockResolvedValue(null)
+describe("userQuotaService default-plan overlay and billing", () => {
+  test("an enterprise deployment with billing overlays the snapshot", async () => {
+    isBillingEnabled.mockResolvedValue(true)
+    stubStore(null, snapshot)
+
+    const quota = await userQuotaService.getForUser(USER)
+
+    expect(quota?.macLimit).toBe(100)
+  })
+
+  test("without billing (community, or enterprise without the feature) the snapshot is never read", async () => {
+    isBillingEnabled.mockResolvedValue(false)
     stubStore(null, snapshot)
 
     const quota = await userQuotaService.getForUser(USER)
 
     expect(quota).toBeNull()
     expect(storeGet).not.toHaveBeenCalledWith(DEFAULT_PLAN_ENTITLEMENT_KEY)
+  })
+})
+
+describe("hasTenantDefaultPlan", () => {
+  test("true when the tenant snapshot exists, false when absent", async () => {
+    storeGet.mockImplementation(async (key: string) =>
+      key === `${DEFAULT_PLAN_ENTITLEMENT_KEY}:42` ? snapshot : null,
+    )
+    await expect(userQuotaService.hasTenantDefaultPlan("42")).resolves.toBe(
+      true,
+    )
+    await expect(userQuotaService.hasTenantDefaultPlan("43")).resolves.toBe(
+      false,
+    )
+  })
+
+  test("lets a store error propagate", async () => {
+    storeGet.mockRejectedValue(new Error("redis down"))
+    await expect(userQuotaService.hasTenantDefaultPlan("42")).rejects.toThrow(
+      "redis down",
+    )
   })
 })

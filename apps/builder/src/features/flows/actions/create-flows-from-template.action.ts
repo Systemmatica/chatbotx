@@ -7,12 +7,12 @@ import { getTranslations } from "next-intl/server"
 import {
   type WorkspaceIdRequestParams,
   workspaceIdrequestParams,
-} from "@/features/common/schemas"
+} from "@/features/common/schema"
 import { workspaceActionClient } from "@/lib/safe-action"
 import {
   type CreateFlowsFromTemplateSchema,
   createFlowsFromTemplateSchema,
-} from "../schemas/action"
+} from "../schema/action"
 import {
   buildFunnelCommonFlow,
   buildFunnelEntryFlows,

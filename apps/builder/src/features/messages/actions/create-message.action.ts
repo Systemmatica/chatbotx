@@ -1,248 +1,147 @@
 "use server"
-
+import { conversationService } from "@chatbotx.io/business"
 import {
-  contactInboxService,
-  resolveTenantSettings,
-} from "@chatbotx.io/business"
-import { ChatbotXException } from "@chatbotx.io/business/errors"
-import { getPublicFileUrl } from "@chatbotx.io/business/utils"
-import { db, eq, findOrFail } from "@chatbotx.io/database/client"
-import { createMessageRepository } from "@chatbotx.io/database/repositories"
-import { conversationModel } from "@chatbotx.io/database/schema"
-import type {
-  ContactInboxModel,
-  ConversationModel,
-  UserModel,
-} from "@chatbotx.io/database/types"
-import { type UploadedFile, uploadMultipleFiles } from "@chatbotx.io/filesystem"
-import { RealtimeEventType } from "@chatbotx.io/partysocket-config"
+  AttachmentUploadInvalidError,
+  ChannelPostShareRefusedError,
+  ChatbotXException,
+} from "@chatbotx.io/business/errors"
 import { zodBigintAsString } from "@chatbotx.io/utils"
-import {
-  ChatJobAction,
-  chatQueue,
-  IntegrationJobAction,
-  integrationQueue,
-} from "@chatbotx.io/worker-config"
+import { getTranslations } from "next-intl/server"
+import { TranslationNotSentException } from "@/features/translation/lib/errors"
+import { sendOutgoing } from "@/features/translation/lib/send-outgoing"
+import { assertConversationAccessForCaller } from "@/lib/public-api/member-scope"
 import { workspaceActionClient } from "@/lib/safe-action"
-import { formattedTextToPlainText } from "../lib/formatted-text"
-import {
-  type CreateMessageRequest,
-  createMessageRequest,
-} from "../schema/mutation"
+import { batchPartMarker } from "../lib/attachment-batch"
+import { buildChatReplyAttributes } from "../lib/chat-reply"
+import { createMessageWithRoutingBypassRequest } from "../schema/mutation"
+
+/** A client error status: the server refused the request, nothing was created. */
+const SERVER_ERROR_STATUS_THRESHOLD = 500
+const translatedWindowClosed = async (
+  error: ChatbotXException,
+): Promise<ChatbotXException> => {
+  const t = await getTranslations()
+  return new ChatbotXException(
+    t("messages.messagingWindowClosed"),
+    error.code,
+    error.httpStatusCode,
+  )
+}
+
+const refusalMessage = async (error: ChatbotXException): Promise<string> =>
+  error.code === "messagingWindowClosed"
+    ? (await translatedWindowClosed(error)).message
+    : error.message
 
 export const createMessageAction = workspaceActionClient
   .bindArgsSchemas([zodBigintAsString(), zodBigintAsString()])
-  .inputSchema(createMessageRequest)
+  .inputSchema(createMessageWithRoutingBypassRequest.and(batchPartMarker))
   .action(async (props) => {
     const {
       bindArgsParsedInputs: [workspaceId, conversationId],
-      parsedInput,
+      parsedInput: { isBatchPart, ...parsedInput },
       ctx,
     } = props
 
-    const conversation = await findOrFail({
-      table: conversationModel,
-      where: {
-        id: conversationId,
+    // Resolving the conversation and inbox is inside the same boundary as the
+    // send: an inbox that vanished while the files uploaded is a refusal too.
+    try {
+      // A translated send spends a model call, so it is member-scoped like every
+      // other translation action: an agent limited to assigned conversations
+      // gets a 404 elsewhere. A plain send keeps its behavior.
+      const conversation =
+        parsedInput.translate === true
+          ? await assertConversationAccessForCaller(
+              {
+                workspace: ctx.workspace,
+                member: ctx.workspaceMember,
+                user: ctx.user,
+              },
+              conversationId,
+            )
+          : await conversationService.findByOrFail({
+              where: {
+                id: conversationId,
+                workspaceId,
+              },
+            })
+
+      const contactInbox =
+        await conversationService.resolveContactInboxForConversation({
+          conversation,
+          workspaceId,
+          inboxId: parsedInput.inboxId,
+        })
+
+      const { replyMode, replyToMessageId, replyToMessageCreatedAt } =
+        parsedInput
+      const replyAttributes =
+        replyMode === "message" && replyToMessageId && replyToMessageCreatedAt
+          ? await buildChatReplyAttributes({
+              workspaceId,
+              replyToMessageId,
+              replyToMessageCreatedAt,
+              replyQuote: parsedInput.replyQuote,
+            })
+          : null
+
+      return await sendOutgoing({
         workspaceId,
-      },
-      message: "Conversation not found",
-    })
-
-    const contactInbox = await db.query.contactInboxModel.findFirst({
-      where: {
-        contactId: conversation.contactId,
-        inboxId: parsedInput.inboxId ? parsedInput.inboxId : undefined,
-      },
-      orderBy: {
-        lastMessageAt: "desc",
-      },
-    })
-    if (!contactInbox) {
-      throw new ChatbotXException("Inbox not found")
-    }
-
-    return createMessage({
-      conversation,
-      contactInbox,
-      parsedInput,
-      user: ctx.user,
-    })
-  })
-
-export const createMessage = async (props: {
-  conversation: ConversationModel
-  contactInbox: ContactInboxModel
-  parsedInput: CreateMessageRequest
-  user?: UserModel
-}) => {
-  const { conversation, parsedInput, user, contactInbox } = props
-
-  if ("flowId" in parsedInput) {
-    await integrationQueue.add(IntegrationJobAction.sendFlow, {
-      type: IntegrationJobAction.sendFlow,
-      data: {
-        conversationId: conversation,
-        contactInboxId: contactInbox,
-        flowId: parsedInput.flowId,
-        nodeId: parsedInput.nodeId,
-        sendFrom: "inbox",
-      },
-    })
-    return null
-  }
-
-  const { storageUrl } = await resolveTenantSettings({
-    workspaceId: conversation.workspaceId,
-  })
-
-  let uploadedFiles: UploadedFile[] = []
-  if ("files" in parsedInput && parsedInput.files.length > 0) {
-    uploadedFiles = await uploadMultipleFiles(
-      parsedInput.files,
-      `public/space/${conversation.workspaceId}/conversations/${conversation.id}`,
-    )
-  }
-
-  const repository = await createMessageRepository()
-
-  const parentId = parsedInput.replyToMessageId ?? null
-  const isChatReply = parsedInput.replyMode === "message" && !!parentId
-
-  // A chat reply keeps a snapshot of the message it answers, so the bubble
-  // can show the quote without loading that message (it may be far above).
-  let replyContent: Record<string, unknown> | null = null
-  if (isChatReply && parsedInput.replyToMessageCreatedAt) {
-    const parent = await repository.findById({
-      id: parentId,
-      createdAt: new Date(parsedInput.replyToMessageCreatedAt),
-      workspaceId: conversation.workspaceId,
-    })
-    if (parent) {
-      const parentAttrs = (parent.contentAttributes ?? {}) as {
-        format?: string
-      }
-      const parentText = parent.text ?? ""
-      replyContent = {
-        replyTo: {
-          id: parent.id,
-          createdAt: new Date(parent.createdAt).toISOString(),
-          text: (parentAttrs.format === "html"
-            ? formattedTextToPlainText(parentText)
-            : parentText
-          ).slice(0, 300),
-          out: parent.messageType === "outgoing",
-        },
-        ...(parsedInput.replyQuote
-          ? { replyQuote: parsedInput.replyQuote }
-          : {}),
-      }
-    }
-  }
-
-  const now = new Date()
-  const messageInput = {
-    text: "text" in parsedInput ? parsedInput.text : null,
-    messageType: "outgoing" as const,
-    workspaceId: conversation.workspaceId,
-    conversationId: conversation.id,
-    senderType: user ? ("user" as const) : ("api" as const),
-    senderId: user?.id ?? null,
-    contactInboxId: contactInbox.id,
-    contentType: "text" as const,
-    createdAt: now,
-    type:
-      parsedInput.replyToMessageId && !isChatReply
-        ? ("comment" as const)
-        : ("message" as const),
-    parentId,
-    contentAttributes: replyContent,
-  }
-
-  const attachmentInputs = uploadedFiles.map((file) => ({
-    workspaceId: conversation.workspaceId,
-    conversationId: conversation.id,
-    ...file,
-  }))
-
-  const message =
-    attachmentInputs.length > 0
-      ? await repository.createWithAttachments(messageInput, attachmentInputs)
-      : await repository.create(messageInput)
-
-  await db
-    .update(conversationModel)
-    .set({
-      agentLastReadAt: now,
-      lastActivityAt: now,
-      adminRepliedAt: now,
-    })
-    .where(eq(conversationModel.id, conversation.id))
-
-  await contactInboxService.updateTracking({
-    contactInboxId: contactInbox.id,
-    contactId: contactInbox.contactId,
-    workspaceId: conversation.workspaceId,
-    data: {
-      firstInteractionAt: message.createdAt,
-      lastMessageAt: message.createdAt,
-    },
-  })
-
-  const attachments =
-    "attachments" in message && Array.isArray(message.attachments)
-      ? message.attachments
-      : []
-  const messageWithAttachments = {
-    ...message,
-    attachments: attachments.map((attachment) => ({
-      ...attachment,
-      url: getPublicFileUrl(attachment.originPath, storageUrl),
-    })),
-  }
-
-  const promises: Promise<unknown>[] = [
-    chatQueue.add(ChatJobAction.broadcastEvent, {
-      type: ChatJobAction.broadcastEvent,
-      data: {
-        workspaceId: messageWithAttachments.workspaceId,
-        event: {
-          eventType: RealtimeEventType.messageCreated,
-          data: {
-            ...messageWithAttachments,
-            clientId: parsedInput.clientId,
-          },
-        },
-      },
-    }),
-    chatQueue.add(ChatJobAction.sendChannelMessage, {
-      type: ChatJobAction.sendChannelMessage,
-      data: {
         conversation,
         contactInbox,
-        message: {
-          ...messageWithAttachments,
-          clientId: parsedInput.clientId,
-          parentCreatedAt: parsedInput.replyToMessageCreatedAt ?? null,
-        },
+        input: replyAttributes
+          ? { ...parsedInput, contentAttributes: replyAttributes }
+          : parsedInput,
+        user: ctx.user,
         sendFrom: "inbox",
-      },
-    }),
-    ...(user && messageInput.text
-      ? [
-          chatQueue.add(ChatJobAction.checkOutboundAutomatedResponse, {
-            type: ChatJobAction.checkOutboundAutomatedResponse,
-            data: {
-              conversation,
-              contactInbox,
-              message: { id: message.id, text: messageInput.text },
+      })
+    } catch (error) {
+      // Not a failed request: the composer marks the message "Translation
+      // failed" (and, when translation was turned off, says so) instead of
+      // showing a generic error.
+      if (error instanceof TranslationNotSentException) {
+        return {
+          translationNotSent: {
+            reason: error.reason,
+            conversationTranslation: error.conversationTranslation,
+          },
+        }
+      }
+      // Not a failed request either: the composer words the refusal in the
+      // agent's language from the typed reason (the message is for API clients).
+      if (error instanceof ChannelPostShareRefusedError) {
+        return { channelPostRefused: { reason: error.reason } }
+      }
+      // A send with files, or a part of a batch (the first part is text only):
+      // the composer must tell "the server refused it" (the files go back to
+      // the box) from "unknown" (a recovery notice), and word an unusable upload
+      // by its reason. Any other send is unchanged.
+      if (parsedInput.attachments !== undefined || isBatchPart === true) {
+        if (error instanceof AttachmentUploadInvalidError) {
+          return {
+            attachmentUploadInvalid: {
+              uploadId: error.uploadId,
+              reason: error.reason,
             },
-          }),
-        ]
-      : []),
-  ]
-
-  await Promise.allSettled(promises)
-
-  return messageWithAttachments
-}
+          }
+        }
+        if (
+          error instanceof ChatbotXException &&
+          error.httpStatusCode < SERVER_ERROR_STATUS_THRESHOLD
+        ) {
+          return {
+            sendRefused: { message: await refusalMessage(error) },
+          }
+        }
+      }
+      // The composer shows `serverError` as is: say it in the member's language
+      // (the API keeps the English `messagingWindowClosed` message).
+      if (
+        error instanceof ChatbotXException &&
+        error.code === "messagingWindowClosed"
+      ) {
+        throw await translatedWindowClosed(error)
+      }
+      throw error
+    }
+  })

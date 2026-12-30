@@ -2,15 +2,33 @@ import {
   type OperatorType,
   operatorTypes,
 } from "@chatbotx.io/database/partials"
+import {
+  EXACT_MATCH_FIELDS,
+  getExactMatchField,
+  normalizeExactMatchInput,
+} from "@chatbotx.io/utils/contact-identifier"
+import { enabledOperatorsForStaticField } from "../schema/static-field-filter"
 import type { ConditionOption, FieldConfig } from "./contact-filter-config"
-import type { CustomFieldValueInputConfig } from "./custom-field-filter-config"
+import type { CustomFieldValueInputKind } from "./custom-field-filter-config"
+import type { ResolvedValueInput } from "./value-input-kind"
 
-type StaticFieldValueInputKind = CustomFieldValueInputConfig["kind"] | "field"
+type StaticFieldValueInputKind =
+  | CustomFieldValueInputKind
+  | "field"
+  | "textList"
+  | "multiSelect"
 
 type StaticFieldRule = {
   enabledOperators: readonly OperatorType[]
   singleInput: StaticFieldValueInputKind
   intervalInput?: StaticFieldValueInputKind
+  /** Input for `in`/`notIn`, when it differs from `singleInput`. */
+  setInput?: StaticFieldValueInputKind
+  /**
+   * List `enabledOperators` first, in their order (the first is the default for
+   * a new condition). Omitted: `STATIC_FIELD_OPERATOR_ORDER` applies.
+   */
+  enabledOperatorsFirst?: true
 }
 
 const STATIC_FIELD_OPERATOR_ORDER = [
@@ -101,9 +119,27 @@ const presenceSetRule = {
   singleInput: "field",
 } as const satisfies StaticFieldRule
 
+// "Orders from Meta Business Suite": "has any" first, so it is the default.
+const anyOrSetRule = {
+  enabledOperators: enabledOperatorsForStaticField("channelOrderCreated"),
+  singleInput: "field",
+  enabledOperatorsFirst: true,
+} as const satisfies StaticFieldRule
+
 const booleanRule = {
   enabledOperators: BOOLEAN_OPERATORS,
   singleInput: "boolean",
+} as const satisfies StaticFieldRule
+
+// "Transferred to human": yes / no, or the chosen kinds of pause. "Is" first and
+// the default, as before.
+const booleanOrPauseKindRule = {
+  enabledOperators: enabledOperatorsForStaticField(
+    "conversationTransferredToHuman",
+  ),
+  singleInput: "boolean",
+  setInput: "multiSelect",
+  enabledOperatorsFirst: true,
 } as const satisfies StaticFieldRule
 
 const nonNullableBooleanRule = {
@@ -132,6 +168,29 @@ const dateRule = {
   intervalInput: "datetimeInterval",
 } as const satisfies StaticFieldRule
 
+// "Last Delivered": a date plus the explicit "has a value" operator.
+const datePresenceRule = {
+  ...dateRule,
+  enabledOperators: [
+    ...BASE_OPERATORS,
+    operatorTypes.enum.isNotEmpty,
+    ...RANGE_OPERATORS,
+  ],
+} as const satisfies StaticFieldRule
+
+// Exact-match fields (a contact id, channel ids): one typed value for is / is
+// not, a pasted list for is any of / is none of.
+const exactMatchRule = (
+  enabledOperators: readonly OperatorType[],
+): StaticFieldRule => ({
+  enabledOperators,
+  singleInput: "text",
+  setInput: "textList",
+  // `is` first and the default, as the shape map lists them.
+  enabledOperatorsFirst: true,
+})
+
+// Current flow position: a flow, or `[flowId, nodeId]`, matched by is / is not.
 const IDENTITY_OPERATORS = [
   operatorTypes.enum.eq,
   operatorTypes.enum.ne,
@@ -143,7 +202,13 @@ const minutesAgoRule = {
   intervalInput: "numberInterval",
 } as const satisfies StaticFieldRule
 
-const staticFieldRules: Record<string, StaticFieldRule> = {
+export const staticFieldRules: Record<string, StaticFieldRule> = {
+  ...Object.fromEntries(
+    [...EXACT_MATCH_FIELDS].map(([field, { operators }]) => [
+      field,
+      exactMatchRule(operators),
+    ]),
+  ),
   currentFlow: { enabledOperators: IDENTITY_OPERATORS, singleInput: "field" },
   currentFlowNode: {
     enabledOperators: IDENTITY_OPERATORS,
@@ -164,14 +229,24 @@ const staticFieldRules: Record<string, StaticFieldRule> = {
   hasLostOpportunity: dropdownRule,
   appliedJobs: dropdownRule,
   tags: relationSetRule,
-  completedWhatsAppFlows: dropdownRule,
+  completedWhatsAppFlows: relationSetRule,
+  clickedAd: relationSetRule,
+  clickedAdProvider: relationSetRule,
+  visitedWebPage: relationSetRule,
+  visitedWebParam: relationSetRule,
+  privateReplyReceived: relationSetRule,
+  originatedFromAd: relationSetRule,
+  originatedFromAdProvider: relationSetRule,
+  originatedFromWebPage: relationSetRule,
+  originatedFromWebParam: relationSetRule,
+  channelOrderCreated: anyOrSetRule,
   messengerList: dropdownRule,
   subscribedToDripCampaign: relationSetRule,
   conversationAssigned: relationSetRule,
   entryPointsLinks: relationSetRule,
-  sentMessage: dropdownRule,
-  keywordsReceived: dropdownRule,
-  executedFlow: dropdownRule,
+  sentMessage: textFreeRule,
+  keywordsReceived: relationSetRule,
+  executedFlow: relationSetRule,
   questionnaireStarted: dropdownRule,
   questionnaireInProgress: dropdownRule,
   questionnaireFinished: dropdownRule,
@@ -183,10 +258,10 @@ const staticFieldRules: Record<string, StaticFieldRule> = {
   broadcastSeen: relationSetRule,
   broadcastClicked: relationSetRule,
   broadcastFailed: relationSetRule,
-  emailSent: dropdownRule,
-  emailDelivered: dropdownRule,
-  emailOpened: dropdownRule,
-  emailClicked: dropdownRule,
+  emailSent: relationSetRule,
+  emailDelivered: relationSetRule,
+  emailOpened: relationSetRule,
+  emailClicked: relationSetRule,
   boughtItems: dropdownRule,
   shoppingCartContainsItems: dropdownRule,
   currentDayOfWeek: dropdownRule,
@@ -194,7 +269,7 @@ const staticFieldRules: Record<string, StaticFieldRule> = {
 
   subscribedToBroadcast: booleanRule,
   interactedInLast24h: booleanRule,
-  conversationTransferredToHuman: booleanRule,
+  conversationTransferredToHuman: booleanOrPauseKindRule,
   followUp: booleanRule,
   archived: booleanRule,
   blocked: booleanRule,
@@ -208,12 +283,14 @@ const staticFieldRules: Record<string, StaticFieldRule> = {
   unreplied: booleanRule,
   unread: booleanRule,
   phoneWasVerified: booleanRule,
-  optedInForSms: booleanRule,
+  optedInForSms: nonNullableBooleanRule,
   emailWasVerified: nonNullableBooleanRule,
   optedInForEmail: nonNullableBooleanRule,
-  shoppingCartIsEmpty: booleanRule,
+  shoppingCartIsEmpty: nonNullableBooleanRule,
   lastSentMessageFailed: booleanRule,
   fromCtwaAd: booleanRule,
+  fromGoogleAd: booleanRule,
+  fromTiktokAd: booleanRule,
 
   fullName: textFreeRule,
   lastComment: textFreeRule,
@@ -221,13 +298,27 @@ const staticFieldRules: Record<string, StaticFieldRule> = {
   email: textFreeRule,
   hasContactInfo: presenceSetRule,
   ctwaConversion: presenceSetRule,
+  orderStatus: presenceSetRule,
+  reviewRecommendation: presenceSetRule,
+  botState: {
+    enabledOperators: [operatorTypes.enum.in, operatorTypes.enum.notIn],
+    singleInput: "field",
+  },
+  orderMarked: booleanRule,
+  commentedDuringLive: booleanRule,
   lastUserInput: textFreeRule,
 
   contactCreatedAt: dateRule,
+  // Compared with the time the bot resumes: no `ne`, `notBetween` or `isEmpty`.
+  botResumesAt: {
+    ...dateRule,
+    enabledOperators: enabledOperatorsForStaticField("botResumesAt"),
+  },
   lastSent: dateRule,
-  lastDelivered: dateRule,
+  lastDelivered: datePresenceRule,
   lastSeen: dateRule,
-  lastInteraction: dateRule,
+  lastInteraction: datePresenceRule,
+  firstMessageAt: datePresenceRule,
   currentDate: dateRule,
   bought: dateRule,
 
@@ -245,10 +336,7 @@ const staticFieldRules: Record<string, StaticFieldRule> = {
   shoppingCartTotal: numberRule,
   shoppingCartSubtotal: numberRule,
 
-  executedStep: {
-    enabledOperators: BASE_OPERATORS,
-    singleInput: "numberInterval",
-  },
+  executedStep: relationSetRule,
   currentTime: {
     enabledOperators: [
       ...BASE_OPERATORS,
@@ -259,7 +347,7 @@ const staticFieldRules: Record<string, StaticFieldRule> = {
     intervalInput: "none",
   },
   isWithinWorkingHours: {
-    enabledOperators: BASE_OPERATORS,
+    enabledOperators: [operatorTypes.enum.in, operatorTypes.enum.notIn],
     singleInput: "field",
   },
   lastUserInputType: {
@@ -303,6 +391,17 @@ const getDefaultValueForInputKind = (
   }
 }
 
+/** The rule's own leading operators, then every other one (shown disabled). */
+const operatorDisplayOrder = (rule: StaticFieldRule): OperatorType[] => {
+  const leading = rule.enabledOperatorsFirst ? rule.enabledOperators : []
+  return [
+    ...leading,
+    ...STATIC_FIELD_OPERATOR_ORDER.filter(
+      (operator) => !leading.includes(operator),
+    ),
+  ]
+}
+
 export const getStaticFieldConditionOptions = (
   config: FieldConfig,
   conditionOptions: ConditionOption[],
@@ -313,7 +412,7 @@ export const getStaticFieldConditionOptions = (
     conditionOptions.map((option) => [option.value, option]),
   )
 
-  return STATIC_FIELD_OPERATOR_ORDER.map((operator) => {
+  return operatorDisplayOrder(rule).map((operator) => {
     const option = optionByOperator.get(operator)
     return {
       value: operator,
@@ -323,11 +422,28 @@ export const getStaticFieldConditionOptions = (
   })
 }
 
+const resolveInputKind = (
+  rule: StaticFieldRule,
+  operator: string | undefined,
+): StaticFieldValueInputKind => {
+  if (isIntervalOperator(operator) && rule.intervalInput) {
+    return rule.intervalInput
+  }
+  return isSetOperator(operator) && rule.setInput
+    ? rule.setInput
+    : rule.singleInput
+}
+
 export const getStaticFieldValueInputConfig = (
   config: FieldConfig | undefined,
   operator: string | undefined,
-): CustomFieldValueInputConfig | undefined => {
-  if (!config || config.customFieldId || config.topicId) {
+): ResolvedValueInput | undefined => {
+  if (
+    !config ||
+    config.customFieldId ||
+    config.topicId ||
+    config.pipelineItem
+  ) {
     return
   }
   if (isValuelessOperator(operator)) {
@@ -335,10 +451,7 @@ export const getStaticFieldValueInputConfig = (
   }
 
   const rule = getStaticFieldRule(config)
-  const kind =
-    isIntervalOperator(operator) && rule.intervalInput
-      ? rule.intervalInput
-      : rule.singleInput
+  const kind = resolveInputKind(rule, operator)
 
   if (kind === "field") {
     return
@@ -372,4 +485,33 @@ export const staticFieldOperatorRequiresArrayValue = (
     input?.kind === "datetimeInterval" ||
     input?.kind === "flowNode"
   )
+}
+
+/** How a pasted list of ids is read, for a field that matches an id exactly. */
+export type TextListConfig = {
+  /** Turns one pasted value into what is stored, or `null` when it is not a valid id. */
+  normalize: (raw: string) => string | null
+  /** Ids the sender chooses may hold commas, so only line breaks separate them. */
+  freeText: boolean
+}
+
+/**
+ * A contact id must be a numeric id, a channel id goes through the registry's
+ * normalization (a WhatsApp ID keeps its digits). With variables on (flow
+ * Condition step) a channel id's `{{variable}}` is kept as typed and resolved at
+ * run time.
+ */
+export const getTextListConfig = (
+  config: FieldConfig | undefined,
+  enableVariables: boolean,
+): TextListConfig | undefined => {
+  const exactMatchField = config && getExactMatchField(config.name)
+  if (!exactMatchField) {
+    return
+  }
+  return {
+    normalize: (raw) =>
+      normalizeExactMatchInput(exactMatchField, raw, enableVariables),
+    freeText: exactMatchField.identifier?.kind.freeText === true,
+  }
 }

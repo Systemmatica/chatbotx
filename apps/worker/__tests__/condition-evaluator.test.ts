@@ -1,22 +1,19 @@
-import { triggerEventTypes } from "@chatbotx.io/database/partials"
+import {
+  type TriggerEventType,
+  triggerEventTypes,
+} from "@chatbotx.io/database/partials"
 import type { WorkspaceModel } from "@chatbotx.io/database/types"
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest"
 import type { ConditionEvaluationContext } from "../src/trigger/types"
 
-const { contactCustomFieldFindFirst, customFieldFindFirst } = vi.hoisted(
-  () => ({
-    contactCustomFieldFindFirst: vi.fn(),
-    customFieldFindFirst: vi.fn(),
-  }),
-)
+const { contactCustomFieldFindValue, customFieldFindBy } = vi.hoisted(() => ({
+  contactCustomFieldFindValue: vi.fn(),
+  customFieldFindBy: vi.fn(),
+}))
 
-vi.mock("@chatbotx.io/database/client", () => ({
-  db: {
-    query: {
-      contactCustomFieldModel: { findFirst: contactCustomFieldFindFirst },
-      customFieldModel: { findFirst: customFieldFindFirst },
-    },
-  },
+vi.mock("@chatbotx.io/business", () => ({
+  contactCustomFieldService: { findValue: contactCustomFieldFindValue },
+  customFieldService: { findBy: customFieldFindBy },
 }))
 
 import { ConditionEvaluator } from "../src/trigger/services/condition-evaluator"
@@ -110,9 +107,7 @@ describe("ConditionEvaluator dateTimeBasedTrigger timezone", () => {
     // 14:00 UTC is 21:00 in Asia/Ho_Chi_Minh (+7), so an `at: "21"` condition
     // only fires when the hour-of-day is resolved in the +7 zone, never in UTC.
     vi.setSystemTime(new Date("2026-07-11T14:00:00.000Z"))
-    contactCustomFieldFindFirst.mockResolvedValue({
-      value: "2026-07-11T02:00:00.000Z",
-    })
+    contactCustomFieldFindValue.mockResolvedValue("2026-07-11T02:00:00.000Z")
   })
 
   afterEach(() => {
@@ -178,9 +173,7 @@ describe("ConditionEvaluator dateTimeBasedTrigger date-type anchor", () => {
     // zone. The VN date 2026-07-11 is stored as 2026-07-11T00:00:00+07:00.
     // The anchor is the START of the day (hour 0), never the legacy end-of-day
     // (hour 23).
-    contactCustomFieldFindFirst.mockResolvedValue({
-      value: "2026-07-11T00:00:00+07:00",
-    })
+    contactCustomFieldFindValue.mockResolvedValue("2026-07-11T00:00:00+07:00")
   })
 
   afterEach(() => {
@@ -249,7 +242,7 @@ describe("ConditionEvaluator customFieldValueChanged operator vocabulary", () =>
     fieldType: string,
     newValue: unknown,
   ): ConditionEvaluationContext => {
-    customFieldFindFirst.mockResolvedValue({ type: fieldType })
+    customFieldFindBy.mockResolvedValue({ type: fieldType })
     return buildContext(
       {
         type: triggerEventTypes.enum.customFieldValueChanged,
@@ -359,6 +352,232 @@ describe("ConditionEvaluator customFieldValueChanged operator vocabulary", () =>
           "date",
           "2026-07-11T00:00:00+07:00",
         ),
+      ),
+    ).resolves.toBe(true)
+  })
+})
+
+describe("ConditionEvaluator WhatsApp call conditions", () => {
+  const evaluator = new ConditionEvaluator()
+
+  // The five call conditions the Triggers screen offers under the WhatsApp
+  // group. The events are emitted (apps/worker/src/integration/handlers/
+  // whatsapp-call.ts, whatsapp-call-recording.ts) and the webhook payload
+  // builder maps all five, so a rule using one has to be able to match.
+  const CALL_CONDITIONS = [
+    triggerEventTypes.enum.incomingCall,
+    triggerEventTypes.enum.missedAudioCall,
+    triggerEventTypes.enum.callEnded,
+    triggerEventTypes.enum.callRecorded,
+    triggerEventTypes.enum.callTranscribed,
+  ]
+
+  test.each(
+    CALL_CONDITIONS,
+  )("%s matches the event that carries it", async (type) => {
+    await expect(
+      evaluator.evaluate(buildContext({ type }, { callId: "call-1" })),
+    ).resolves.toBe(true)
+  })
+
+  // Control: the conditions the screen keeps commented out must still fall
+  // through to `false`, so the case above is not just "everything matches".
+  test("a condition the screen does not offer still does not match", async () => {
+    await expect(
+      evaluator.evaluate(
+        buildContext({ type: "bogusEvent" as TriggerEventType }),
+      ),
+    ).resolves.toBe(false)
+  })
+})
+
+describe("ConditionEvaluator catalog conditions", () => {
+  const evaluator = new ConditionEvaluator()
+
+  const product = (productId: string | null) => ({
+    catalogReference: {
+      source: "metaCatalog",
+      catalogId: "catalog-1",
+      retailerId: `sku-${productId}`,
+    },
+    product: productId
+      ? { productId, name: "n", imageUrl: null, price: 1, currency: "USD" }
+      : null,
+  })
+  const cart = {
+    products: [
+      { ...product("product-1"), quantity: 1 },
+      { ...product(null), quantity: 1 },
+    ],
+  }
+  const inquiry = { product: product("product-1") }
+
+  const cases = [
+    [triggerEventTypes.enum.shoppingCartSent, cart],
+    [triggerEventTypes.enum.userAskedAboutProduct, inquiry],
+  ] as const
+
+  describe("store events", () => {
+    const order = {
+      products: [
+        { productId: "product-1", categoryIds: [], quantity: 1 },
+        { productId: null, categoryIds: [], quantity: 1 },
+      ],
+    }
+    const cartItem = {
+      product: {
+        productId: "product-1",
+        variantId: null,
+        name: "Shirt",
+        categoryIds: ["category-1", "sub-1"],
+      },
+      quantity: 1,
+      change: 1,
+    }
+
+    test.each([
+      [triggerEventTypes.enum.productOrdered, order],
+      [triggerEventTypes.enum.productAddedToCart, cartItem],
+      [triggerEventTypes.enum.productRemovedFromCart, cartItem],
+    ] as const)("%s matches its product, and any product when unpinned", async (type, data) => {
+      for (const [sourceId, expected] of [
+        [null, true],
+        ["product-1", true],
+        ["product-2", false],
+      ] as const) {
+        await expect(
+          evaluator.evaluate(buildContext({ type, sourceId }, data)),
+        ).resolves.toBe(expected)
+      }
+    })
+
+    test("categoryAddedToCart matches the product's category or sub-category", async () => {
+      const type = triggerEventTypes.enum.categoryAddedToCart
+      for (const [sourceId, expected] of [
+        [null, true],
+        ["category-1", true],
+        ["sub-1", true],
+        ["category-2", false],
+      ] as const) {
+        await expect(
+          evaluator.evaluate(buildContext({ type, sourceId }, cartItem)),
+        ).resolves.toBe(expected)
+      }
+    })
+
+    test.each([
+      triggerEventTypes.enum.newOrder,
+      triggerEventTypes.enum.orderAccepted,
+      triggerEventTypes.enum.orderShipped,
+      triggerEventTypes.enum.orderConcluded,
+      triggerEventTypes.enum.orderCancelled,
+      triggerEventTypes.enum.orderPaid,
+      triggerEventTypes.enum.orderRefunded,
+      triggerEventTypes.enum.cartAbandoned,
+      triggerEventTypes.enum.channelOrderCreated,
+    ])("%s: the event happening is the condition", async (type) => {
+      await expect(
+        evaluator.evaluate(buildContext({ type, sourceId: null }, {})),
+      ).resolves.toBe(true)
+    })
+  })
+
+  test.each(
+    cases,
+  )("%s with no product matches any event", async (type, data) => {
+    await expect(
+      evaluator.evaluate(buildContext({ type, sourceId: null }, data)),
+    ).resolves.toBe(true)
+  })
+
+  test.each(
+    cases,
+  )("%s pinned to a product matches an event that refers to it", async (type, data) => {
+    await expect(
+      evaluator.evaluate(buildContext({ type, sourceId: "product-1" }, data)),
+    ).resolves.toBe(true)
+  })
+
+  test.each(
+    cases,
+  )("%s pinned to another product does not match", async (type, data) => {
+    await expect(
+      evaluator.evaluate(buildContext({ type, sourceId: "product-2" }, data)),
+    ).resolves.toBe(false)
+  })
+
+  test.each(
+    cases,
+  )("%s pinned to a product never matches references that resolved to nothing", async (type) => {
+    const unresolved =
+      type === triggerEventTypes.enum.shoppingCartSent
+        ? { products: [{ ...product(null), quantity: 1 }] }
+        : { product: product(null) }
+
+    await expect(
+      evaluator.evaluate(
+        buildContext({ type, sourceId: "product-1" }, unresolved),
+      ),
+    ).resolves.toBe(false)
+  })
+
+  test.each(
+    cases,
+  )("%s pinned to a product does not throw on metadata without references", async (type) => {
+    await expect(
+      evaluator.evaluate(buildContext({ type, sourceId: "product-1" }, {})),
+    ).resolves.toBe(false)
+  })
+})
+
+describe("ConditionEvaluator pipeline item conditions", () => {
+  const evaluator = new ConditionEvaluator()
+  const metadata = { pipelineId: "p-1", stageId: "s-2" }
+
+  test.each([
+    triggerEventTypes.enum.pipelineItemCreated,
+    triggerEventTypes.enum.pipelineItemMovedToStage,
+    triggerEventTypes.enum.pipelineItemValueChanged,
+    triggerEventTypes.enum.pipelineItemStatusChanged,
+    triggerEventTypes.enum.pipelineItemPriorityChanged,
+  ])("%s without a pinned pipeline matches any pipeline", async (type) => {
+    await expect(
+      evaluator.evaluate(buildContext({ type }, metadata)),
+    ).resolves.toBe(true)
+  })
+
+  test("a pinned pipeline matches only that pipeline", async () => {
+    const type = triggerEventTypes.enum.pipelineItemCreated
+
+    await expect(
+      evaluator.evaluate(buildContext({ type, sourceId: "p-1" }, metadata)),
+    ).resolves.toBe(true)
+    await expect(
+      evaluator.evaluate(buildContext({ type, sourceId: "p-9" }, metadata)),
+    ).resolves.toBe(false)
+  })
+
+  test("a moved-to-stage condition pinned to a stage matches only that destination", async () => {
+    const type = triggerEventTypes.enum.pipelineItemMovedToStage
+
+    await expect(
+      evaluator.evaluate(
+        buildContext({ type, value: { stageId: "s-2" } }, metadata),
+      ),
+    ).resolves.toBe(true)
+    await expect(
+      evaluator.evaluate(
+        buildContext({ type, value: { stageId: "s-3" } }, metadata),
+      ),
+    ).resolves.toBe(false)
+  })
+
+  test("a null or empty stage filter matches any destination", async () => {
+    const type = triggerEventTypes.enum.pipelineItemMovedToStage
+
+    await expect(
+      evaluator.evaluate(
+        buildContext({ type, value: { stageId: null } }, metadata),
       ),
     ).resolves.toBe(true)
   })

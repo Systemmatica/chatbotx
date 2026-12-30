@@ -3,6 +3,7 @@ import {
   db,
   eq,
   inArray,
+  isUniqueViolationError,
   relationsFilterToSQL,
   sql,
 } from "@chatbotx.io/database/client"
@@ -21,6 +22,7 @@ import {
 } from "@chatbotx.io/database/utils"
 import { createId } from "@chatbotx.io/utils"
 import { BaseService } from "../base.service"
+import { validationException } from "../errors"
 
 type ListInput = {
   workspaceId: string
@@ -38,12 +40,10 @@ type CreateInput = {
   formId: string
   formName?: string | null
   fieldMapping: FacebookLeadFieldMappings
-  flowId?: string | null
+  duplicateMessage: string
 }
 
-type UpdateInput = Partial<
-  Pick<CreateInput, "name" | "fieldMapping" | "flowId">
->
+type UpdateInput = Partial<Pick<CreateInput, "name" | "fieldMapping">>
 
 class FacebookLeadAdsAutomationService extends BaseService {
   async list(input: ListInput) {
@@ -61,7 +61,6 @@ class FacebookLeadAdsAutomationService extends BaseService {
         where,
         orderBy,
         ...pagination,
-        with: { flow: true },
       }),
       db.$count(
         facebookLeadAdsAutomationModel,
@@ -76,7 +75,6 @@ class FacebookLeadAdsAutomationService extends BaseService {
   findById(props: { workspaceId: string; id: string }) {
     return db.query.facebookLeadAdsAutomationModel.findFirst({
       where: { id: props.id, workspaceId: props.workspaceId },
-      with: { flow: true },
     })
   }
 
@@ -104,21 +102,27 @@ class FacebookLeadAdsAutomationService extends BaseService {
   }
 
   async create(input: CreateInput) {
-    const [row] = await db
-      .insert(facebookLeadAdsAutomationModel)
-      .values({
-        id: createId(),
-        workspaceId: input.workspaceId,
-        name: input.name,
-        pageId: input.pageId,
-        pageName: input.pageName ?? null,
-        formId: input.formId,
-        formName: input.formName ?? null,
-        fieldMapping: input.fieldMapping,
-        flowId: input.flowId ?? null,
-      })
-      .returning()
-    return row
+    try {
+      const [row] = await db
+        .insert(facebookLeadAdsAutomationModel)
+        .values({
+          id: createId(),
+          workspaceId: input.workspaceId,
+          name: input.name,
+          pageId: input.pageId,
+          pageName: input.pageName ?? null,
+          formId: input.formId,
+          formName: input.formName ?? null,
+          fieldMapping: input.fieldMapping,
+        })
+        .returning()
+      return row
+    } catch (error) {
+      if (isUniqueViolationError(error)) {
+        throw validationException("formId", input.duplicateMessage)
+      }
+      throw error
+    }
   }
 
   async update(props: { workspaceId: string; id: string }, input: UpdateInput) {
@@ -168,6 +172,9 @@ class FacebookLeadAdsLeadService extends BaseService {
   async claim(props: {
     automationId: string
     leadgenId: string
+    formId: string
+    formName?: string | null
+    adgroupId?: string | null
   }): Promise<{ id: string } | null> {
     const [row] = await db
       .insert(facebookLeadAdsLeadModel)
@@ -175,6 +182,9 @@ class FacebookLeadAdsLeadService extends BaseService {
         id: createId(),
         automationId: props.automationId,
         leadgenId: props.leadgenId,
+        formId: props.formId,
+        formName: props.formName ?? null,
+        adgroupId: props.adgroupId ?? null,
       })
       .onConflictDoNothing()
       .returning({ id: facebookLeadAdsLeadModel.id })
@@ -197,6 +207,68 @@ class FacebookLeadAdsLeadService extends BaseService {
       .update(facebookLeadAdsLeadModel)
       .set({ contactId: props.contactId })
       .where(eq(facebookLeadAdsLeadModel.id, props.id))
+  }
+
+  async setFormName(props: { id: string; formName: string }) {
+    await db
+      .update(facebookLeadAdsLeadModel)
+      .set({ formName: props.formName })
+      .where(eq(facebookLeadAdsLeadModel.id, props.id))
+  }
+
+  /**
+   * Store the ad, ad set and campaign of a claimed lead (`{{last_ad_name}}`,
+   * `{{last_campaign_name}}`, …). Only provided values are written, so a lead
+   * whose Graph read lacks a name keeps what it already had.
+   */
+  async setAdAttribution(props: {
+    id: string
+    adId?: string | null
+    adName?: string | null
+    adsetId?: string | null
+    adsetName?: string | null
+    campaignId?: string | null
+    campaignName?: string | null
+  }) {
+    const { id, ...attribution } = props
+    const values = Object.fromEntries(
+      Object.entries(attribution).filter(([, value]) => Boolean(value)),
+    ) as Partial<typeof attribution>
+    if (Object.keys(values).length === 0) {
+      return
+    }
+    await db
+      .update(facebookLeadAdsLeadModel)
+      .set(values)
+      .where(eq(facebookLeadAdsLeadModel.id, id))
+  }
+
+  /**
+   * The contact's newest lead, scoped to the workspace through its automation.
+   * Backs the `{{last_lead_id}}`-style variables: one indexed `LIMIT 1` read
+   * (FacebookLeadAdsLead_contactId_createdAt_idx).
+   */
+  async findLatestByContact(props: { workspaceId: string; contactId: string }) {
+    return await db.query.facebookLeadAdsLeadModel.findFirst({
+      where: {
+        contactId: props.contactId,
+        automation: { workspaceId: props.workspaceId },
+      },
+      orderBy: { createdAt: "desc" },
+      columns: {
+        leadgenId: true,
+        formId: true,
+        formName: true,
+        adgroupId: true,
+        adId: true,
+        adName: true,
+        adsetId: true,
+        adsetName: true,
+        campaignId: true,
+        campaignName: true,
+        createdAt: true,
+      },
+    })
   }
 }
 

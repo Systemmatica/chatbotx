@@ -6,6 +6,7 @@ import {
 } from "@chatbotx.io/database/partials"
 import { DataTable } from "@chatbotx.io/ui/components/data-table/data-table"
 import { DataTableColumnHeader } from "@chatbotx.io/ui/components/data-table/data-table-column-header"
+import { DataTableSkeleton } from "@chatbotx.io/ui/components/data-table/data-table-skeleton"
 import { DataTableToolbar } from "@chatbotx.io/ui/components/data-table/data-table-toolbar"
 import { Button } from "@chatbotx.io/ui/components/ui/button"
 import {
@@ -36,13 +37,21 @@ import Link from "next/link"
 import { useRouter, useSearchParams } from "next/navigation"
 import { useTranslations } from "next-intl"
 import { useAction } from "next-safe-action/hooks"
-import React, { use, useMemo } from "react"
+import React, { Suspense, use, useMemo } from "react"
 import { toast } from "sonner"
-import { useFlowStore } from "../flows/provider/flow-store-context"
+import { FolderBarSlot } from "@/features/folders/folder-bar-slot"
+import { LockBadge } from "@/features/templates/components/lock-badge"
+import {
+  TemplateLockedList,
+  UndeletableGuard,
+} from "@/features/templates/components/lock-context"
+import { useWorkspaceId } from "@/hooks/routing"
+import { useFlows } from "../flows/provider/flow-hook"
 import { ChangeFolderDialog } from "../folders/change-folder"
 import { enableAutomatedResponseAction } from "./actions/enable-automated-response-action"
 import { AutomatedResponseTableToolbarActions } from "./automated-response-table-toolbar-actions"
 import { AddAutomatedResponseButton } from "./components/add-automated-response-button"
+import { KeywordConditionsSummary } from "./components/keyword-conditions-summary"
 import { DeleteAutomatedResponsesDialog } from "./delete-automated-response-dialog"
 import type { listAutomatedResponses } from "./queries"
 import type { AutomatedResponseResource } from "./schema/resource"
@@ -54,7 +63,7 @@ type AutomatedResponseTableProps = {
   promises: Promise<[Awaited<ReturnType<typeof listAutomatedResponses>>]>
 }
 
-export function AutomatedResponsesTable({
+function AutomatedResponsesTableContent({
   workspaceId,
   basePath,
   type,
@@ -67,7 +76,7 @@ export function AutomatedResponsesTable({
   const folderType = automatedResponseFolderTypeByType[type]
 
   const [{ data, pageCount }] = use(promises)
-  const { flows: allFlows } = useFlowStore((state) => state)
+  const { data: allFlows = [] } = useFlows(useWorkspaceId())
 
   const [rowAction, setRowAction] =
     React.useState<DataTableRowAction<AutomatedResponseResource> | null>(null)
@@ -108,16 +117,28 @@ export function AutomatedResponsesTable({
           />
         ),
         cell: ({ row }) => {
-          const { id, keywords } = row.original
+          const { id, keywords, conditions } = row.original
+          const href = `/space/${workspaceId}/${basePath}/${id}/edit?${searchParams.toString()}`
+          if (conditions?.length) {
+            return (
+              <div className="flex max-w-[420px] items-center">
+                <Link className="block min-w-0" href={href}>
+                  <KeywordConditionsSummary conditions={conditions} />
+                </Link>
+                <LockBadge resourceId={id} />
+              </div>
+            )
+          }
           return (
-            <div className="max-w-[200px] truncate">
+            <div className="flex max-w-[200px] items-center">
               <Link
-                className="truncate"
-                href={`/space/${workspaceId}/${basePath}/${id}/edit?${searchParams.toString()}`}
+                className="min-w-0 truncate"
+                href={href}
                 title={keywords.join(",")}
               >
                 {keywords.join(",")}
               </Link>
+              <LockBadge resourceId={id} />
             </div>
           )
         },
@@ -166,6 +187,7 @@ export function AutomatedResponsesTable({
           <AutomatedResponseStatusCell
             checked={cell.getValue<AutomatedResponseResource["status"]>()}
             id={row.original.id}
+            type={type}
             workspaceId={workspaceId}
           />
         ),
@@ -227,13 +249,18 @@ export function AutomatedResponsesTable({
                 {t("actions.move")}
               </DropdownMenuItem>
 
-              <DropdownMenuItem
-                onClick={() => setRowAction({ row, variant: "delete" })}
-                variant="destructive"
-              >
-                <Trash2Icon />
-                {t("actions.delete")}
-              </DropdownMenuItem>
+              <UndeletableGuard resourceId={row.original.id}>
+                {(disabled) => (
+                  <DropdownMenuItem
+                    disabled={disabled}
+                    onClick={() => setRowAction({ row, variant: "delete" })}
+                    variant="destructive"
+                  >
+                    <Trash2Icon />
+                    {t("actions.delete")}
+                  </DropdownMenuItem>
+                )}
+              </UndeletableGuard>
             </DropdownMenuContent>
           </DropdownMenu>
         ),
@@ -241,7 +268,7 @@ export function AutomatedResponsesTable({
         enableHiding: false,
       },
     ],
-    [workspaceId, basePath, t, allFlows, searchParams],
+    [workspaceId, basePath, t, allFlows, searchParams, type],
   )
 
   const { table } = useDataTable({
@@ -258,6 +285,55 @@ export function AutomatedResponsesTable({
   })
 
   return (
+    <>
+      <TemplateLockedList
+        resourceKind="automatedResponse"
+        rows={data}
+        workspaceId={workspaceId}
+      >
+        <DataTable table={table}>
+          <DataTableToolbar table={table}>
+            <AutomatedResponseTableToolbarActions
+              folderType={folderType}
+              table={table}
+              type={type}
+              workspaceId={workspaceId}
+            />
+            <AddAutomatedResponseButton basePath={basePath} />
+          </DataTableToolbar>
+        </DataTable>
+      </TemplateLockedList>
+
+      <DeleteAutomatedResponsesDialog
+        automatedResponses={
+          rowAction?.row.original ? [rowAction?.row.original] : []
+        }
+        onOpenChange={() => setRowAction(null)}
+        onSuccess={() => {
+          router.refresh()
+        }}
+        open={rowAction?.variant === "delete"}
+        showTrigger={false}
+        type={type}
+        workspaceId={workspaceId}
+      />
+
+      <ChangeFolderDialog
+        currentFolderId={rowAction?.row.original?.folderId || null}
+        folderType={folderType}
+        modelIds={rowAction?.row.original ? [rowAction?.row.original.id] : null}
+        onOpenChange={() => setRowAction(null)}
+        open={rowAction?.variant === "move"}
+        workspaceId={workspaceId}
+      />
+    </>
+  )
+}
+
+export function AutomatedResponsesTable(props: AutomatedResponseTableProps) {
+  const t = useTranslations()
+
+  return (
     <Card>
       <CardHeader>
         <CardTitle className="font-bold text-xl">
@@ -265,40 +341,10 @@ export function AutomatedResponsesTable({
         </CardTitle>
       </CardHeader>
       <CardContent>
-        <DataTable table={table}>
-          <DataTableToolbar table={table}>
-            <AutomatedResponseTableToolbarActions
-              folderType={folderType}
-              table={table}
-              workspaceId={workspaceId}
-            />
-            <AddAutomatedResponseButton basePath={basePath} />
-          </DataTableToolbar>
-        </DataTable>
-
-        <DeleteAutomatedResponsesDialog
-          automatedResponses={
-            rowAction?.row.original ? [rowAction?.row.original] : []
-          }
-          onOpenChange={() => setRowAction(null)}
-          onSuccess={() => {
-            router.refresh()
-          }}
-          open={rowAction?.variant === "delete"}
-          showTrigger={false}
-          workspaceId={workspaceId}
-        />
-
-        <ChangeFolderDialog
-          currentFolderId={rowAction?.row.original?.folderId || null}
-          folderType={folderType}
-          modelIds={
-            rowAction?.row.original ? [rowAction?.row.original.id] : null
-          }
-          onOpenChange={() => setRowAction(null)}
-          open={rowAction?.variant === "move"}
-          workspaceId={workspaceId}
-        />
+        <FolderBarSlot />
+        <Suspense fallback={<DataTableSkeleton columnCount={5} />}>
+          <AutomatedResponsesTableContent {...props} />
+        </Suspense>
       </CardContent>
     </Card>
   )
@@ -308,11 +354,17 @@ const AutomatedResponseStatusCell = (props: {
   id: string
   workspaceId: string
   checked: boolean
+  type: AutomatedResponseType
 }) => {
   const router = useRouter()
 
   const { execute, isPending } = useAction(
-    enableAutomatedResponseAction.bind(null, props.workspaceId, props.id),
+    enableAutomatedResponseAction.bind(
+      null,
+      props.workspaceId,
+      props.id,
+      props.type,
+    ),
     {
       onError: ({ error }) => {
         if (error.serverError) {

@@ -1,6 +1,15 @@
 import { type StepType, stepTypes } from "../steps/step-action"
 import type { StepValidator } from "./channel-validator"
+import {
+  sendAudioValidator,
+  sendFileValidator,
+  sendGifValidator,
+  sendImageValidator,
+  sendVideoValidator,
+} from "./media-step-validators"
 import { sendCarouselValidator } from "./send-carousel-validator"
+import { sendChannelPostValidator } from "./send-channel-post-validator"
+import { sendProductsValidator } from "./send-products-validator"
 import { sendTextValidator } from "./send-text-validator"
 import { sendWaTemplateMessageValidator } from "./send-wa-template-validator"
 
@@ -20,7 +29,14 @@ import { sendWaTemplateMessageValidator } from "./send-wa-template-validator"
 export const channelAwareStepValidators: Partial<
   Record<StepType, StepValidator>
 > = {
+  [stepTypes.enum.sendAudio]: sendAudioValidator,
   [stepTypes.enum.sendCarousel]: sendCarouselValidator,
+  [stepTypes.enum.sendChannelPost]: sendChannelPostValidator,
+  [stepTypes.enum.sendFile]: sendFileValidator,
+  [stepTypes.enum.sendGif]: sendGifValidator,
+  [stepTypes.enum.sendImage]: sendImageValidator,
+  [stepTypes.enum.sendProducts]: sendProductsValidator,
   [stepTypes.enum.sendText]: sendTextValidator,
+  [stepTypes.enum.sendVideo]: sendVideoValidator,
   [stepTypes.enum.sendWaTemplateMessage]: sendWaTemplateMessageValidator,
 }

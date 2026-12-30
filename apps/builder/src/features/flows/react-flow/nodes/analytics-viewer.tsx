@@ -25,6 +25,7 @@ import { FlowAnalyticsStoreProvider } from "../stores/flow-analytics-store-provi
 import { NextStepHandleView } from "./next-step-handle"
 import { allNodesConfig } from "./node-config"
 import { NODE_CARD_WIDTH_CLASS } from "./node-dimensions"
+import { QuickReplySettingsHandles } from "./quick-reply-settings/quick-reply-settings-handles"
 
 type NodeAnalyticsViewerProps = {
   id: string
@@ -237,6 +238,10 @@ export const NodeAnalyticsViewer = memo((props: NodeAnalyticsViewerProps) => {
                   key={quickReplyItem.id}
                 />
               ))}
+
+            {"quickReplySettings" in data.details && (
+              <QuickReplySettingsHandles details={data.details} />
+            )}
 
             {shouldShowDefaultContinue(type, data) && (
               <NextStepHandleView nodeId={id} />

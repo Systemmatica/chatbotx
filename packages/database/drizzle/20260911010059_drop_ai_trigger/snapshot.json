@@ -1,0 +1,144 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "c5fe4b13-c96b-4a20-8a7d-5469937fbddb",
+  "prevIds": [
+    "67a1186b-4cc6-469d-8ce3-e733a52116c6"
+  ],
+  "footprints": [
+    {
+      "statementType": "drop_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "AITriggerToIntegrationOpenai"
+      ],
+      "writes": [
+        "s|fk|public.AITriggerToIntegrationOpenai.AITriggerToIntegrationOpenai_aiTriggerId_AITrigger_id_fkey",
+        "n|fk|public.AITriggerToIntegrationOpenai.AITriggerToIntegrationOpenai_aiTriggerId_AITrigger_id_fkey",
+        "e|fk|public.AITriggerToIntegrationOpenai.AITriggerToIntegrationOpenai_aiTriggerId_AITrigger_id_fkey",
+        "n|con|public.AITriggerToIntegrationOpenai.AITriggerToIntegrationOpenai_aiTriggerId_AITrigger_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.AITriggerToIntegrationOpenai",
+        "n|sch|public",
+        "e|col|public.AITriggerToIntegrationOpenai.aiTriggerId"
+      ]
+    },
+    {
+      "statementType": "drop_table",
+      "statementTarget": [
+        "table",
+        "public",
+        "AITrigger"
+      ],
+      "writes": [
+        "s|tbl|public.AITrigger",
+        "n|tbl|public.AITrigger",
+        "e|tbl|public.AITrigger",
+        "n|rel|public.AITrigger",
+        "n|type|public.AITrigger"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "drop_table",
+      "statementTarget": [
+        "table",
+        "public",
+        "AITriggerToIntegrationOpenai"
+      ],
+      "writes": [
+        "s|tbl|public.AITriggerToIntegrationOpenai",
+        "n|tbl|public.AITriggerToIntegrationOpenai",
+        "e|tbl|public.AITriggerToIntegrationOpenai",
+        "n|rel|public.AITriggerToIntegrationOpenai",
+        "n|type|public.AITriggerToIntegrationOpenai"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "drop",
+      "key": "tables\u0000[\"public\",\"AITrigger\"]"
+    },
+    {
+      "op": "drop",
+      "key": "tables\u0000[\"public\",\"AITriggerToIntegrationOpenai\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"AITrigger\",\"id\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"AITrigger\",\"createdAt\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"AITrigger\",\"updatedAt\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"AITrigger\",\"workspaceId\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"AITrigger\",\"name\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"AITrigger\",\"description\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"AITrigger\",\"flowId\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"AITrigger\",\"questions\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"AITrigger\",\"finalMessage\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"AITriggerToIntegrationOpenai\",\"aiTriggerId\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"AITriggerToIntegrationOpenai\",\"integrationOpenaiId\"]"
+    },
+    {
+      "op": "drop",
+      "key": "fks\u0000[\"public\",\"AITrigger\",\"AITrigger_workspaceId_Workspace_id_fkey\"]"
+    },
+    {
+      "op": "drop",
+      "key": "fks\u0000[\"public\",\"AITrigger\",\"AITrigger_flowId_Flow_id_fkey\"]"
+    },
+    {
+      "op": "drop",
+      "key": "fks\u0000[\"public\",\"AITriggerToIntegrationOpenai\",\"AITriggerToIntegrationOpenai_aiTriggerId_AITrigger_id_fkey\"]"
+    },
+    {
+      "op": "drop",
+      "key": "fks\u0000[\"public\",\"AITriggerToIntegrationOpenai\",\"AITriggerToIntegrationOpenai_rSgeY7c25Tng_fkey\"]"
+    },
+    {
+      "op": "drop",
+      "key": "pks\u0000[\"public\",\"AITriggerToIntegrationOpenai\",\"AITriggerToIntegrationOpenai_pkey\"]"
+    },
+    {
+      "op": "drop",
+      "key": "pks\u0000[\"public\",\"AITrigger\",\"AITrigger_pkey\"]"
+    }
+  ]
+}

@@ -1,5 +1,6 @@
 import { integrationInstagramRepository } from "@chatbotx.io/database/repositories"
 import { z } from "zod"
+import { isFacebookLoginIntegration } from "../instagram-login"
 import { resolveCapiAccessToken } from "../token"
 import type { CapiReadinessAdapter } from "./types"
 
@@ -9,10 +10,10 @@ const instagramAuthForCapiSchema = z.object({
   }),
 })
 
-function assertFacebookLoginIntegration(input: {
-  type: "instagram" | "facebook"
-}) {
-  if (input.type === "instagram") {
+function assertFacebookLoginIntegration(
+  input: Parameters<typeof isFacebookLoginIntegration>[0],
+) {
+  if (!isFacebookLoginIntegration(input)) {
     throw new Error(
       "Instagram Business Login integrations do not support Meta CAPI",
     )
@@ -41,8 +42,29 @@ export const instagramCapiReadinessAdapter: CapiReadinessAdapter<"instagram"> =
         resourceId: integration.igId,
       }
     },
-    claimCapiScopeCacheRefresh: (input, tx) =>
-      integrationInstagramRepository.claimCapiScopeCacheRefresh(input, tx),
+    resolveCapiAccessToken,
+    resolveCapiScopeState: (integration) => Promise.resolve(integration),
+    async claimCapiScopeCacheRefresh({ integration, ...input }, tx) {
+      const claimed =
+        await integrationInstagramRepository.claimCapiScopeCacheRefresh(
+          input,
+          tx,
+        )
+      return claimed
+        ? {
+            integration: claimed,
+            restore: {
+              ...input,
+              hasCapiScope: integration.hasCapiScope,
+              capiScopeCheckedAt: input.expectedCapiScopeCheckedAt,
+              expectedCapiScopeCheckedAt: input.capiScopeCheckedAt,
+              claimToken: undefined,
+            },
+          }
+        : null
+    },
+    restoreCapiScopeCache: ({ claimToken: _, ...input }, tx) =>
+      integrationInstagramRepository.updateCapiScopeCache(input, tx),
     findWorkspaceIntegration: (input, tx) =>
       integrationInstagramRepository.findWorkspaceIntegration(input, tx),
     updateCapiScopeCache: (input, tx) =>
@@ -51,14 +73,12 @@ export const instagramCapiReadinessAdapter: CapiReadinessAdapter<"instagram"> =
       integrationInstagramRepository.updateDatasetIdIfNull(input, tx),
     updateDatasetId: (input, tx) =>
       integrationInstagramRepository.updateDatasetId(input, tx),
-    updateCapiAccessToken: (input, tx) =>
-      integrationInstagramRepository.updateCapiAccessToken(input, tx),
+    updateCapiTestEventCode: (input, tx) =>
+      integrationInstagramRepository.updateCapiTestEventCode(input, tx),
     connectCustomCapi: (input, tx) =>
       integrationInstagramRepository.connectCustomCapi(input, tx),
     clearCapiDisconnectedAt: (input, tx) =>
       integrationInstagramRepository.clearCapiDisconnectedAt(input, tx),
     setCapiDisconnectedAt: (input, tx) =>
       integrationInstagramRepository.setCapiDisconnectedAt(input, tx),
-    clearCapiAccessToken: (input, tx) =>
-      integrationInstagramRepository.clearCapiAccessToken(input, tx),
   } satisfies CapiReadinessAdapter<"instagram">

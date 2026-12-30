@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { resolveSendTextLengthLimits } from "@chatbotx.io/flow-config"
 import type { ComponentProps, ReactNode } from "react"
 import { act } from "react"
 import { createRoot, type Root } from "react-dom/client"
@@ -130,9 +131,16 @@ describe("flow message coupon variables", () => {
   test("enables coupon variables in send text editor", () => {
     render(<SendTextStepEditor parentName="step" />)
 
-    expect(richTextEditorFieldMock).toHaveBeenCalledWith({
+    expect(tiptapEditorFieldMock).toHaveBeenCalledWith({
+      includeBotFieldVariables: true,
       includeCouponVariables: true,
+      includePipelineVariables: true,
+      includePostCommentVariables: true,
+      // No `beforeStep.channel` on the harness form, so the counter falls back
+      // to the omnichannel budget.
+      maxLength: resolveSendTextLengthLimits({ channel: "omnichannel" }).text,
       name: "step.text",
+      textFormatting: true,
     })
   })
 
@@ -140,8 +148,11 @@ describe("flow message coupon variables", () => {
     render(<WhatsappFlowStepEditor parentName="step" />)
 
     expect(tiptapEditorFieldMock).toHaveBeenCalledWith({
+      includeBotFieldVariables: true,
       includeCouponVariables: true,
+      includePipelineVariables: true,
       name: "step.text",
+      textFormatting: true,
     })
   })
 })

@@ -1,10 +1,14 @@
 import { cn } from "@chatbotx.io/ui/lib/utils"
+import { HEX_COLOR_PATTERN, solidTagBadgeStyle } from "@chatbotx.io/utils/color"
 import { XIcon } from "lucide-react"
 import type { ReactNode } from "react"
 import { getLabelColorStyle } from "@/lib/label-colors"
 
 type LabelChipProps = {
-  /** Palette token; `null` derives the color from `name`. */
+  /**
+   * Palette token (select options) or `#RRGGBB` (tags). `null` is a tag
+   * without a color and renders neutral.
+   */
   color?: string | null
   /** Text shown in the chip, also the seed of the fallback color. */
   name: string
@@ -29,7 +33,9 @@ export function LabelChip({
   onRemove,
   removeLabel,
 }: LabelChipProps) {
-  const style = getLabelColorStyle(color, name)
+  const hexColor = color && HEX_COLOR_PATTERN.test(color) ? color : null
+  const style = getLabelColorStyle(color === null ? "default" : color, name)
+  const chipClass = hexColor ? "border" : style.chip
 
   return (
     <span
@@ -37,9 +43,10 @@ export function LabelChip({
         "inline-flex max-w-full items-center gap-1 rounded-sm px-1.5 py-0.5 font-medium text-xs leading-4",
         muted
           ? "border border-muted-foreground/40 border-dashed text-muted-foreground"
-          : style.chip,
+          : chipClass,
         className,
       )}
+      style={hexColor && !muted ? solidTagBadgeStyle(hexColor) : undefined}
       title={name}
     >
       <span className="truncate">{children ?? name}</span>

@@ -1,6 +1,7 @@
 "use client"
 
 import type { InstagramCredentialPublic } from "@chatbotx.io/database/partials"
+import type { InstagramLoginType } from "@chatbotx.io/integration-instagram/apis/login-type"
 import { Button } from "@chatbotx.io/ui/components/ui/button"
 import {
   Table,
@@ -14,7 +15,9 @@ import Link from "next/link"
 import { useTranslations } from "next-intl"
 import { use } from "react"
 import { TokenRefreshErrorIcon } from "@/components/token-refresh-error-icon"
-import { useChannelDuplicatedError } from "@/hooks/use-channel-duplicated-error"
+import { ChannelHealthSheet } from "@/features/inboxes/components/channel-health/channel-health-sheet"
+import { InboxContactCountCell } from "@/features/inboxes/components/inbox-contact-count"
+import { useChannelConnectError } from "@/hooks/use-channel-connect-error"
 import { useChannelReconnectResult } from "@/hooks/use-channel-reconnect-result"
 import type { listIntegrationInstagrams } from "../queries"
 import { AddInstagramDialog } from "./add-instagram-dialog"
@@ -24,6 +27,8 @@ import { InstagramReconnect } from "./instagram-reconnect"
 type InstagramManageProps = {
   canCreate?: boolean
   publicConfig: InstagramCredentialPublic | null
+  /** The logins the credential offers (`availableInstagramLoginTypes`). */
+  loginTypes: readonly InstagramLoginType[]
   workspaceId: string
   promises: Promise<[Awaited<ReturnType<typeof listIntegrationInstagrams>>]>
 }
@@ -31,13 +36,14 @@ type InstagramManageProps = {
 export function InstagramManage({
   canCreate = true,
   publicConfig,
+  loginTypes,
   workspaceId,
   promises,
 }: InstagramManageProps) {
   const [{ data: integrationInstagrams }] = use(promises)
   const t = useTranslations()
 
-  useChannelDuplicatedError("instagram")
+  useChannelConnectError("instagram")
   useChannelReconnectResult()
 
   if (!publicConfig?.clientId) {
@@ -53,7 +59,11 @@ export function InstagramManage({
   return (
     <div className="flex flex-col gap-2">
       <div className="flex justify-end gap-2">
-        <AddInstagramDialog canCreate={canCreate} workspaceId={workspaceId} />
+        <AddInstagramDialog
+          canCreate={canCreate}
+          loginTypes={loginTypes}
+          workspaceId={workspaceId}
+        />
       </div>
 
       <div className="overflow-hidden rounded-md border">
@@ -69,28 +79,38 @@ export function InstagramManage({
               <TableRow key={integrationInstagram.id}>
                 <TableCell>
                   <div className="flex items-center gap-2">
-                    {integrationInstagram.tokenRefreshError && (
-                      <TokenRefreshErrorIcon
-                        message={integrationInstagram.tokenRefreshError}
-                      />
-                    )}
-                    {integrationInstagram.name}
+                    <div className="flex items-center gap-2">
+                      {integrationInstagram.tokenRefreshError && (
+                        <TokenRefreshErrorIcon
+                          message={integrationInstagram.tokenRefreshError}
+                        />
+                      )}
+                      {integrationInstagram.name}
+                    </div>
+                    <InboxContactCountCell
+                      inboxId={integrationInstagram.inboxId}
+                    />
                   </div>
                 </TableCell>
-                <TableCell className="flex w-50 justify-end gap-2">
-                  <InstagramReconnect
-                    integrationInstagram={integrationInstagram}
-                  />
-                  <Button size="sm" variant="secondary">
-                    <Link
-                      href={`/space/${workspaceId}/instagrams/${integrationInstagram.id}/edit`}
-                    >
-                      {t("actions.manage")}
-                    </Link>
-                  </Button>
-                  <InstagramDisconnect
-                    integrationInstagram={integrationInstagram}
-                  />
+                <TableCell className="w-50">
+                  <div className="flex justify-end gap-2">
+                    <ChannelHealthSheet
+                      inboxId={integrationInstagram.inboxId}
+                    />
+                    <InstagramReconnect
+                      integrationInstagram={integrationInstagram}
+                    />
+                    <Button size="sm" variant="secondary">
+                      <Link
+                        href={`/space/${workspaceId}/instagrams/${integrationInstagram.id}/edit`}
+                      >
+                        {t("actions.manage")}
+                      </Link>
+                    </Button>
+                    <InstagramDisconnect
+                      integrationInstagram={integrationInstagram}
+                    />
+                  </div>
                 </TableCell>
               </TableRow>
             ))}

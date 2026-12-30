@@ -1,0 +1,47 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "f3183b9d-1eb4-470c-8a42-606aa97c429e",
+  "prevIds": [
+    "6a2c7502-f3f4-4599-81ad-750c62e77e77"
+  ],
+  "footprints": [
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "Inbox",
+        "markReadOnOutbound"
+      ],
+      "writes": [
+        "s|col|public.Inbox.markReadOnOutbound",
+        "n|col|public.Inbox.markReadOnOutbound",
+        "e|col|public.Inbox.markReadOnOutbound"
+      ],
+      "reads": [
+        "n|tbl|public.Inbox",
+        "n|sch|public"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "Inbox",
+        "name": "markReadOnOutbound",
+        "type": "boolean",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "false",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    }
+  ]
+}

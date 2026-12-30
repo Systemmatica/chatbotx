@@ -6,19 +6,16 @@ const repository = vi.hoisted(() => ({
 }))
 
 vi.mock("@chatbotx.io/database/repositories", () => ({
-  contactActivityRepository: repository,
+  contactEventRepository: repository,
 }))
 
 import { runWithActivityActor } from "../src/activity/context"
-import {
-  ActivityEventEmitter,
-  toContactActivity,
-} from "../src/activity/emitter"
+import { ActivityEventEmitter, toContactEvent } from "../src/activity/emitter"
 
-describe("toContactActivity", () => {
+describe("toContactEvent", () => {
   test("maps a custom field change with old and new values", () => {
     expect(
-      toContactActivity("customFieldValueChanged", {
+      toContactEvent("customFieldValueChanged", {
         customFieldId: "5",
         customFieldName: "City",
         oldValue: "Paris",
@@ -37,7 +34,7 @@ describe("toContactActivity", () => {
 
   test("maps assignment with the assigning user as actor", () => {
     expect(
-      toContactActivity("conversationAssigned", {
+      toContactEvent("conversationAssigned", {
         conversationId: "c1",
         assignedTo: "u2",
         assignedBy: "u1",
@@ -51,7 +48,7 @@ describe("toContactActivity", () => {
 
   test("maps unassignment to an empty assignee", () => {
     expect(
-      toContactActivity("conversationUnassigned", { conversationId: "c1" }),
+      toContactEvent("conversationUnassigned", { conversationId: "c1" }),
     ).toMatchObject({
       type: "assignmentChanged",
       payload: { assignedTo: null },
@@ -60,7 +57,7 @@ describe("toContactActivity", () => {
 
   test("maps archive to conversation closed", () => {
     expect(
-      toContactActivity("archived", { conversationId: "c1", archivedBy: "u1" }),
+      toContactEvent("archived", { conversationId: "c1", archivedBy: "u1" }),
     ).toEqual({
       type: "conversationClosed",
       payload: { conversationId: "c1" },
@@ -69,7 +66,7 @@ describe("toContactActivity", () => {
   })
 
   test("ignores events outside the activity log", () => {
-    expect(toContactActivity("newContact", {})).toBeNull()
+    expect(toContactEvent("newContact", {})).toBeNull()
   })
 })
 

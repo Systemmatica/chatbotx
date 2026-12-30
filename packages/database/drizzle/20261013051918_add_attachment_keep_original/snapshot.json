@@ -1,0 +1,656 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "15353b77-f187-4c27-94d7-11a69acb3a39",
+  "prevIds": [
+    "d6148376-ca76-4971-b786-46d2547ff0c0"
+  ],
+  "footprints": [
+    {
+      "statementType": "drop_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "Broadcast"
+      ],
+      "writes": [
+        "s|fk|public.Broadcast.Broadcast_parentBroadcastId_Broadcast_id_fkey",
+        "n|fk|public.Broadcast.Broadcast_parentBroadcastId_Broadcast_id_fkey",
+        "e|fk|public.Broadcast.Broadcast_parentBroadcastId_Broadcast_id_fkey",
+        "n|con|public.Broadcast.Broadcast_parentBroadcastId_Broadcast_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.Broadcast",
+        "n|sch|public",
+        "e|col|public.Broadcast.parentBroadcastId"
+      ]
+    },
+    {
+      "statementType": "drop_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "BroadcastRecurrenceOccurrence"
+      ],
+      "writes": [
+        "s|fk|public.BroadcastRecurrenceOccurrence.BroadcastRecurrenceOccurrence_x0yNXfzZ2cZs_fkey",
+        "n|fk|public.BroadcastRecurrenceOccurrence.BroadcastRecurrenceOccurrence_x0yNXfzZ2cZs_fkey",
+        "e|fk|public.BroadcastRecurrenceOccurrence.BroadcastRecurrenceOccurrence_x0yNXfzZ2cZs_fkey",
+        "n|con|public.BroadcastRecurrenceOccurrence.BroadcastRecurrenceOccurrence_x0yNXfzZ2cZs_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.BroadcastRecurrenceOccurrence",
+        "n|sch|public",
+        "e|col|public.BroadcastRecurrenceOccurrence.recurrenceId"
+      ]
+    },
+    {
+      "statementType": "drop_table",
+      "statementTarget": [
+        "table",
+        "public",
+        "MessengerWelcomeMessageFlow"
+      ],
+      "writes": [
+        "s|tbl|public.MessengerWelcomeMessageFlow",
+        "n|tbl|public.MessengerWelcomeMessageFlow",
+        "e|tbl|public.MessengerWelcomeMessageFlow",
+        "n|rel|public.MessengerWelcomeMessageFlow",
+        "n|type|public.MessengerWelcomeMessageFlow"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "drop_table",
+      "statementTarget": [
+        "table",
+        "public",
+        "BroadcastRecurrence"
+      ],
+      "writes": [
+        "s|tbl|public.BroadcastRecurrence",
+        "n|tbl|public.BroadcastRecurrence",
+        "e|tbl|public.BroadcastRecurrence",
+        "n|rel|public.BroadcastRecurrence",
+        "n|type|public.BroadcastRecurrence"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "drop_table",
+      "statementTarget": [
+        "table",
+        "public",
+        "BroadcastRecurrenceOccurrence"
+      ],
+      "writes": [
+        "s|tbl|public.BroadcastRecurrenceOccurrence",
+        "n|tbl|public.BroadcastRecurrenceOccurrence",
+        "e|tbl|public.BroadcastRecurrenceOccurrence",
+        "n|rel|public.BroadcastRecurrenceOccurrence",
+        "n|type|public.BroadcastRecurrenceOccurrence"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "drop_check",
+      "statementTarget": [
+        "table",
+        "public",
+        "Broadcast"
+      ],
+      "writes": [
+        "s|ck|public.Broadcast.Broadcast_occurrence_pair_check",
+        "n|ck|public.Broadcast.Broadcast_occurrence_pair_check",
+        "e|ck|public.Broadcast.Broadcast_occurrence_pair_check",
+        "n|con|public.Broadcast.Broadcast_occurrence_pair_check"
+      ],
+      "reads": [
+        "n|tbl|public.Broadcast",
+        "n|sch|public",
+        "e|col|public.Broadcast.parentBroadcastId",
+        "e|col|public.Broadcast.occurrenceAt"
+      ]
+    },
+    {
+      "statementType": "drop_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "Broadcast",
+        "Broadcast_parentBroadcastId_occurrenceAt_key"
+      ],
+      "writes": [
+        "s|idx|public.Broadcast_parentBroadcastId_occurrenceAt_key",
+        "n|idx|public.Broadcast_parentBroadcastId_occurrenceAt_key",
+        "e|idx|public.Broadcast_parentBroadcastId_occurrenceAt_key",
+        "n|rel|public.Broadcast_parentBroadcastId_occurrenceAt_key"
+      ],
+      "reads": [
+        "n|tbl|public.Broadcast",
+        "n|sch|public",
+        "e|col|public.Broadcast.parentBroadcastId",
+        "e|col|public.Broadcast.occurrenceAt"
+      ],
+      "sharedWrites": [
+        "e|uniqueness|public.Broadcast.occurrenceAt.parentBroadcastId"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "Attachment",
+        "keepOriginal"
+      ],
+      "writes": [
+        "s|col|public.Attachment.keepOriginal",
+        "n|col|public.Attachment.keepOriginal",
+        "e|col|public.Attachment.keepOriginal"
+      ],
+      "reads": [
+        "n|tbl|public.Attachment",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "FacebookLeadAdsAutomation",
+        "flowId"
+      ],
+      "writes": [
+        "s|col|public.FacebookLeadAdsAutomation.flowId",
+        "n|col|public.FacebookLeadAdsAutomation.flowId",
+        "e|col|public.FacebookLeadAdsAutomation.flowId"
+      ],
+      "reads": [
+        "n|tbl|public.FacebookLeadAdsAutomation",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "recreate_enum",
+      "statementTarget": [
+        "enum",
+        "public",
+        "broadcastScheduleType"
+      ],
+      "writes": [
+        "s|enum|public.broadcastScheduleType",
+        "n|enum|public.broadcastScheduleType",
+        "e|enum|public.broadcastScheduleType",
+        "n|type|public.broadcastScheduleType",
+        "s|colprop|public.Broadcast.schedulesType.type",
+        "s|colprop|public.Broadcast.schedulesType.default"
+      ],
+      "reads": [
+        "n|sch|public",
+        "n|tbl|public.Broadcast",
+        "n|sch|public",
+        "n|col|public.Broadcast.schedulesType"
+      ],
+      "sqlHash": "a8d9e6300216039f"
+    },
+    {
+      "statementType": "recreate_enum",
+      "statementTarget": [
+        "enum",
+        "public",
+        "broadcastStatus"
+      ],
+      "writes": [
+        "s|enum|public.broadcastStatus",
+        "n|enum|public.broadcastStatus",
+        "e|enum|public.broadcastStatus",
+        "n|type|public.broadcastStatus",
+        "s|colprop|public.Broadcast.status.type",
+        "s|colprop|public.Broadcast.status.default"
+      ],
+      "reads": [
+        "n|sch|public",
+        "n|tbl|public.Broadcast",
+        "n|sch|public",
+        "n|col|public.Broadcast.status"
+      ],
+      "sqlHash": "539e39c4b6d51756"
+    },
+    {
+      "statementType": "drop_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "Broadcast",
+        "parentBroadcastId"
+      ],
+      "writes": [
+        "s|col|public.Broadcast.parentBroadcastId",
+        "n|col|public.Broadcast.parentBroadcastId",
+        "e|col|public.Broadcast.parentBroadcastId"
+      ],
+      "reads": [
+        "n|tbl|public.Broadcast",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "drop_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "Broadcast",
+        "occurrenceAt"
+      ],
+      "writes": [
+        "s|col|public.Broadcast.occurrenceAt",
+        "n|col|public.Broadcast.occurrenceAt",
+        "e|col|public.Broadcast.occurrenceAt"
+      ],
+      "reads": [
+        "n|tbl|public.Broadcast",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "FacebookLeadAdsAutomation"
+      ],
+      "writes": [
+        "s|fk|public.FacebookLeadAdsAutomation.FacebookLeadAdsAutomation_flowId_Flow_id_fkey",
+        "n|fk|public.FacebookLeadAdsAutomation.FacebookLeadAdsAutomation_flowId_Flow_id_fkey",
+        "e|fk|public.FacebookLeadAdsAutomation.FacebookLeadAdsAutomation_flowId_Flow_id_fkey",
+        "n|con|public.FacebookLeadAdsAutomation.FacebookLeadAdsAutomation_flowId_Flow_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.FacebookLeadAdsAutomation",
+        "n|sch|public",
+        "n|tbl|public.Flow",
+        "n|sch|public",
+        "n|col|public.FacebookLeadAdsAutomation.flowId",
+        "n|col|public.Flow.id",
+        "e|uniqueness|public.Flow.id"
+      ]
+    },
+    {
+      "statementType": "drop_enum",
+      "statementTarget": [
+        "enum",
+        "public",
+        "broadcastOccurrenceOutcome"
+      ],
+      "writes": [
+        "s|enum|public.broadcastOccurrenceOutcome",
+        "n|enum|public.broadcastOccurrenceOutcome",
+        "e|enum|public.broadcastOccurrenceOutcome",
+        "n|type|public.broadcastOccurrenceOutcome"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "drop_enum",
+      "statementTarget": [
+        "enum",
+        "public",
+        "broadcastOccurrenceReason"
+      ],
+      "writes": [
+        "s|enum|public.broadcastOccurrenceReason",
+        "n|enum|public.broadcastOccurrenceReason",
+        "e|enum|public.broadcastOccurrenceReason",
+        "n|type|public.broadcastOccurrenceReason"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "Attachment",
+        "name": "keepOriginal",
+        "type": "boolean",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "FacebookLeadAdsAutomation",
+        "name": "flowId",
+        "type": "bigint",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "FacebookLeadAdsAutomation",
+        "name": "FacebookLeadAdsAutomation_flowId_Flow_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "flowId"
+        ],
+        "schemaTo": "public",
+        "tableTo": "Flow",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "CASCADE",
+        "onDelete": "SET NULL",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "drop",
+      "key": "tables\u0000[\"public\",\"MessengerWelcomeMessageFlow\"]"
+    },
+    {
+      "op": "drop",
+      "key": "tables\u0000[\"public\",\"BroadcastRecurrence\"]"
+    },
+    {
+      "op": "drop",
+      "key": "tables\u0000[\"public\",\"BroadcastRecurrenceOccurrence\"]"
+    },
+    {
+      "op": "drop",
+      "key": "enums\u0000[\"public\",\"broadcastOccurrenceOutcome\"]"
+    },
+    {
+      "op": "drop",
+      "key": "enums\u0000[\"public\",\"broadcastOccurrenceReason\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"MessengerWelcomeMessageFlow\",\"id\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"MessengerWelcomeMessageFlow\",\"createdAt\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"MessengerWelcomeMessageFlow\",\"updatedAt\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"MessengerWelcomeMessageFlow\",\"workspaceId\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"MessengerWelcomeMessageFlow\",\"flowId\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"MessengerWelcomeMessageFlow\",\"integrationMessengerId\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"MessengerWelcomeMessageFlow\",\"pageId\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"MessengerWelcomeMessageFlow\",\"metaFlowId\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"MessengerWelcomeMessageFlow\",\"flowVersionId\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"MessengerWelcomeMessageFlow\",\"status\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"Broadcast\",\"parentBroadcastId\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"Broadcast\",\"occurrenceAt\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"BroadcastRecurrence\",\"id\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"BroadcastRecurrence\",\"createdAt\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"BroadcastRecurrence\",\"updatedAt\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"BroadcastRecurrence\",\"workspaceId\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"BroadcastRecurrence\",\"broadcastId\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"BroadcastRecurrence\",\"rule\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"BroadcastRecurrence\",\"nextRunAt\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"BroadcastRecurrence\",\"accountedThroughAt\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"BroadcastRecurrence\",\"occurrenceCount\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"BroadcastRecurrence\",\"lastOccurrenceAt\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"BroadcastRecurrence\",\"pausedAt\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"BroadcastRecurrence\",\"endedAt\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"BroadcastRecurrenceOccurrence\",\"id\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"BroadcastRecurrenceOccurrence\",\"createdAt\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"BroadcastRecurrenceOccurrence\",\"updatedAt\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"BroadcastRecurrenceOccurrence\",\"workspaceId\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"BroadcastRecurrenceOccurrence\",\"recurrenceId\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"BroadcastRecurrenceOccurrence\",\"localSlot\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"BroadcastRecurrenceOccurrence\",\"occurrenceAt\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"BroadcastRecurrenceOccurrence\",\"outcome\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"BroadcastRecurrenceOccurrence\",\"reason\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"BroadcastRecurrenceOccurrence\",\"childBroadcastId\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"BroadcastRecurrenceOccurrence\",\"materializedAt\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"BroadcastRecurrenceOccurrence\",\"supersededCount\"]"
+    },
+    {
+      "op": "drop",
+      "key": "indexes\u0000[\"public\",\"MessengerWelcomeMessageFlow_workspaceId_flowId_idx\"]"
+    },
+    {
+      "op": "drop",
+      "key": "indexes\u0000[\"public\",\"MessengerWelcomeMessageFlow_integrationMessengerId_idx\"]"
+    },
+    {
+      "op": "drop",
+      "key": "indexes\u0000[\"public\",\"MessengerWelcomeMessageFlow_current_key\"]"
+    },
+    {
+      "op": "drop",
+      "key": "indexes\u0000[\"public\",\"Broadcast_parentBroadcastId_occurrenceAt_key\"]"
+    },
+    {
+      "op": "drop",
+      "key": "indexes\u0000[\"public\",\"BroadcastRecurrence_broadcastId_key\"]"
+    },
+    {
+      "op": "drop",
+      "key": "indexes\u0000[\"public\",\"BroadcastRecurrence_workspaceId_idx\"]"
+    },
+    {
+      "op": "drop",
+      "key": "indexes\u0000[\"public\",\"BroadcastRecurrence_due_idx\"]"
+    },
+    {
+      "op": "drop",
+      "key": "indexes\u0000[\"public\",\"BroadcastRecurrenceOccurrence_recurrenceId_localSlot_key\"]"
+    },
+    {
+      "op": "drop",
+      "key": "indexes\u0000[\"public\",\"BroadcastRecurrenceOccurrence_recurrenceId_occurrenceAt_idx\"]"
+    },
+    {
+      "op": "drop",
+      "key": "indexes\u0000[\"public\",\"BroadcastRecurrenceOccurrence_workspaceId_idx\"]"
+    },
+    {
+      "op": "drop",
+      "key": "indexes\u0000[\"public\",\"BroadcastRecurrenceOccurrence_childBroadcastId_idx\"]"
+    },
+    {
+      "op": "drop",
+      "key": "fks\u0000[\"public\",\"MessengerWelcomeMessageFlow\",\"MessengerWelcomeMessageFlow_workspaceId_Workspace_id_fkey\"]"
+    },
+    {
+      "op": "drop",
+      "key": "fks\u0000[\"public\",\"MessengerWelcomeMessageFlow\",\"MessengerWelcomeMessageFlow_OSpsF41G77zr_fkey\"]"
+    },
+    {
+      "op": "drop",
+      "key": "fks\u0000[\"public\",\"Broadcast\",\"Broadcast_parentBroadcastId_Broadcast_id_fkey\"]"
+    },
+    {
+      "op": "drop",
+      "key": "fks\u0000[\"public\",\"BroadcastRecurrence\",\"BroadcastRecurrence_workspaceId_Workspace_id_fkey\"]"
+    },
+    {
+      "op": "drop",
+      "key": "fks\u0000[\"public\",\"BroadcastRecurrence\",\"BroadcastRecurrence_broadcastId_Broadcast_id_fkey\"]"
+    },
+    {
+      "op": "drop",
+      "key": "fks\u0000[\"public\",\"BroadcastRecurrenceOccurrence\",\"BroadcastRecurrenceOccurrence_workspaceId_Workspace_id_fkey\"]"
+    },
+    {
+      "op": "drop",
+      "key": "fks\u0000[\"public\",\"BroadcastRecurrenceOccurrence\",\"BroadcastRecurrenceOccurrence_x0yNXfzZ2cZs_fkey\"]"
+    },
+    {
+      "op": "drop",
+      "key": "fks\u0000[\"public\",\"BroadcastRecurrenceOccurrence\",\"BroadcastRecurrenceOccurrence_Md67cxyTrOQZ_fkey\"]"
+    },
+    {
+      "op": "drop",
+      "key": "pks\u0000[\"public\",\"MessengerWelcomeMessageFlow\",\"MessengerWelcomeMessageFlow_pkey\"]"
+    },
+    {
+      "op": "drop",
+      "key": "pks\u0000[\"public\",\"BroadcastRecurrence\",\"BroadcastRecurrence_pkey\"]"
+    },
+    {
+      "op": "drop",
+      "key": "pks\u0000[\"public\",\"BroadcastRecurrenceOccurrence\",\"BroadcastRecurrenceOccurrence_pkey\"]"
+    },
+    {
+      "op": "drop",
+      "key": "checks\u0000[\"public\",\"Broadcast\",\"Broadcast_occurrence_pair_check\"]"
+    },
+    {
+      "op": "alter",
+      "key": "enums\u0000[\"public\",\"broadcastScheduleType\"]",
+      "set": {
+        "values": [
+          "now",
+          "future"
+        ]
+      }
+    },
+    {
+      "op": "alter",
+      "key": "enums\u0000[\"public\",\"broadcastStatus\"]",
+      "set": {
+        "values": [
+          "scheduled",
+          "sent",
+          "sending",
+          "cancelled",
+          "draft",
+          "failed"
+        ]
+      }
+    }
+  ]
+}

@@ -1,0 +1,384 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "67a1186b-4cc6-469d-8ce3-e733a52116c6",
+  "prevIds": [
+    "5d5c3a95-5b4b-47dc-af1e-76ab47d0a49c"
+  ],
+  "footprints": [
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "public",
+        "BroadcastTarget"
+      ],
+      "writes": [
+        "s|tbl|public.BroadcastTarget",
+        "n|tbl|public.BroadcastTarget",
+        "e|tbl|public.BroadcastTarget",
+        "n|rel|public.BroadcastTarget",
+        "n|type|public.BroadcastTarget",
+        "n|rel|public.BroadcastTarget_pkey"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "Broadcast",
+        "targetMode"
+      ],
+      "writes": [
+        "s|col|public.Broadcast.targetMode",
+        "n|col|public.Broadcast.targetMode",
+        "e|col|public.Broadcast.targetMode"
+      ],
+      "reads": [
+        "n|tbl|public.Broadcast",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "BroadcastTarget",
+        "BroadcastTarget_inboxId_idx"
+      ],
+      "writes": [
+        "s|idx|public.BroadcastTarget_inboxId_idx",
+        "n|idx|public.BroadcastTarget_inboxId_idx",
+        "e|idx|public.BroadcastTarget_inboxId_idx",
+        "n|rel|public.BroadcastTarget_inboxId_idx"
+      ],
+      "reads": [
+        "n|tbl|public.BroadcastTarget",
+        "n|sch|public",
+        "n|col|public.BroadcastTarget.inboxId"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "BroadcastTarget",
+        "BroadcastTarget_flowId_idx"
+      ],
+      "writes": [
+        "s|idx|public.BroadcastTarget_flowId_idx",
+        "n|idx|public.BroadcastTarget_flowId_idx",
+        "e|idx|public.BroadcastTarget_flowId_idx",
+        "n|rel|public.BroadcastTarget_flowId_idx"
+      ],
+      "reads": [
+        "n|tbl|public.BroadcastTarget",
+        "n|sch|public",
+        "n|col|public.BroadcastTarget.flowId"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "BroadcastTarget"
+      ],
+      "writes": [
+        "s|fk|public.BroadcastTarget.BroadcastTarget_broadcastId_Broadcast_id_fkey",
+        "n|fk|public.BroadcastTarget.BroadcastTarget_broadcastId_Broadcast_id_fkey",
+        "e|fk|public.BroadcastTarget.BroadcastTarget_broadcastId_Broadcast_id_fkey",
+        "n|con|public.BroadcastTarget.BroadcastTarget_broadcastId_Broadcast_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.BroadcastTarget",
+        "n|sch|public",
+        "n|tbl|public.Broadcast",
+        "n|sch|public",
+        "n|col|public.BroadcastTarget.broadcastId",
+        "n|col|public.Broadcast.id",
+        "e|uniqueness|public.Broadcast.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "BroadcastTarget"
+      ],
+      "writes": [
+        "s|fk|public.BroadcastTarget.BroadcastTarget_inboxId_Inbox_id_fkey",
+        "n|fk|public.BroadcastTarget.BroadcastTarget_inboxId_Inbox_id_fkey",
+        "e|fk|public.BroadcastTarget.BroadcastTarget_inboxId_Inbox_id_fkey",
+        "n|con|public.BroadcastTarget.BroadcastTarget_inboxId_Inbox_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.BroadcastTarget",
+        "n|sch|public",
+        "n|tbl|public.Inbox",
+        "n|sch|public",
+        "n|col|public.BroadcastTarget.inboxId",
+        "n|col|public.Inbox.id",
+        "e|uniqueness|public.Inbox.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "BroadcastTarget"
+      ],
+      "writes": [
+        "s|fk|public.BroadcastTarget.BroadcastTarget_flowId_Flow_id_fkey",
+        "n|fk|public.BroadcastTarget.BroadcastTarget_flowId_Flow_id_fkey",
+        "e|fk|public.BroadcastTarget.BroadcastTarget_flowId_Flow_id_fkey",
+        "n|con|public.BroadcastTarget.BroadcastTarget_flowId_Flow_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.BroadcastTarget",
+        "n|sch|public",
+        "n|tbl|public.Flow",
+        "n|sch|public",
+        "n|col|public.BroadcastTarget.flowId",
+        "n|col|public.Flow.id",
+        "e|uniqueness|public.Flow.id"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "name": "BroadcastTarget",
+        "isRlsEnabled": false,
+        "entityType": "tables"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "Broadcast",
+        "name": "targetMode",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "'channel'",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "BroadcastTarget",
+        "name": "broadcastId",
+        "type": "bigint",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "BroadcastTarget",
+        "name": "inboxId",
+        "type": "bigint",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "BroadcastTarget",
+        "name": "flowId",
+        "type": "bigint",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "BroadcastTarget",
+        "name": "templateId",
+        "type": "bigint",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "BroadcastTarget",
+        "name": "templateData",
+        "type": "jsonb",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "BroadcastTarget",
+        "name": "BroadcastTarget_inboxId_idx",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "inboxId",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "BroadcastTarget",
+        "name": "BroadcastTarget_flowId_idx",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "flowId",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "BroadcastTarget",
+        "name": "BroadcastTarget_broadcastId_Broadcast_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "broadcastId"
+        ],
+        "schemaTo": "public",
+        "tableTo": "Broadcast",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "CASCADE",
+        "onDelete": "CASCADE",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "BroadcastTarget",
+        "name": "BroadcastTarget_inboxId_Inbox_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "inboxId"
+        ],
+        "schemaTo": "public",
+        "tableTo": "Inbox",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "CASCADE",
+        "onDelete": "CASCADE",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "BroadcastTarget",
+        "name": "BroadcastTarget_flowId_Flow_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "flowId"
+        ],
+        "schemaTo": "public",
+        "tableTo": "Flow",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "CASCADE",
+        "onDelete": "SET NULL",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "BroadcastTarget",
+        "name": "BroadcastTarget_pkey",
+        "columns": [
+          "broadcastId",
+          "inboxId"
+        ],
+        "nameExplicit": true,
+        "entityType": "pks"
+      }
+    }
+  ]
+}

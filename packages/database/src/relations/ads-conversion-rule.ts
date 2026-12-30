@@ -17,5 +17,21 @@ export const adsConversionRuleRelations = defineRelationsPart(schema, (r) => ({
       from: r.adsConversionRuleModel.integrationFacebookAdsId,
       to: r.integrationFacebookAdsModel.id,
     }),
+    integrationMessenger: r.one.integrationMessengerModel({
+      from: r.adsConversionRuleModel.integrationMessengerId,
+      to: r.integrationMessengerModel.id,
+    }),
+    integrationInstagram: r.one.integrationInstagramModel({
+      from: r.adsConversionRuleModel.integrationInstagramId,
+      to: r.integrationInstagramModel.id,
+    }),
+    createdBy: r.one.userModel({
+      from: r.adsConversionRuleModel.createdById,
+      to: r.userModel.id,
+    }),
+    updatedBy: r.one.userModel({
+      from: r.adsConversionRuleModel.updatedById,
+      to: r.userModel.id,
+    }),
   },
 }))

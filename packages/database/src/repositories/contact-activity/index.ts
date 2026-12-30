@@ -1,6 +1,2 @@
-export type {
-  ContactActivityActor,
-  ContactActivityBefore,
-  RecordContactActivityInput,
-} from "./repository"
-export { contactActivityRepository } from "./repository"
+export * from "./repository"
+export * from "./text-reference"

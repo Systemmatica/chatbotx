@@ -8,7 +8,7 @@ import { z } from "zod"
 import {
   type ContactFilterCriteria,
   contactFilterCriteriaSchema,
-} from "@/features/contact-filter/schemas"
+} from "@/features/contact-filter/schema"
 
 export const contactViewNameSchema = z
   .string()

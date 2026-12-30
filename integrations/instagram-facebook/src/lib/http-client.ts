@@ -1,3 +1,4 @@
+import { scrubSecretsInString } from "@chatbotx.io/logger"
 import { UNKNOWN_ERROR } from "@chatbotx.io/sdk"
 import ky, { isHTTPError, type KyInstance } from "ky"
 import {
@@ -58,12 +59,15 @@ export function logChannelError(
   if (isExpectedPolicyError(source)) {
     logger.warn(
       payload,
-      `Instagram API expected policy error: ${source.message ?? "unknown"}`,
+      `Instagram API expected policy error: ${scrubSecretsInString(source.message ?? "unknown")}`,
     )
     return
   }
 
-  logger.error(payload, `Instagram API error: ${source.message ?? "unknown"}`)
+  logger.error(
+    payload,
+    `Instagram API error: ${scrubSecretsInString(source.message ?? "unknown")}`,
+  )
 }
 
 type HttpClientConfig = {
@@ -151,6 +155,18 @@ class InstagramHttpClient {
 
   post<T>(url: string, options?: PostOptions): Promise<T> {
     return this.request(() => this.client.post(url, options).json<T>())
+  }
+
+  /** Like `post` but also returns the response `Headers` (quota headers). */
+  postWithHeaders<T>(
+    url: string,
+    options?: PostOptions,
+  ): Promise<{ data: T; headers: Headers }> {
+    return this.request(async () => {
+      const response = await this.client.post(url, options)
+      const data = await response.json<T>()
+      return { data, headers: response.headers }
+    })
   }
 
   delete<T>(url: string, options?: DeleteOptions): Promise<T> {

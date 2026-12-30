@@ -15,15 +15,21 @@ export const aiDeleteMessageHistoryProvider = z.enum([
   "claude",
   "deepseek",
   "openrouter",
+  "muse",
   "openaiCompatible",
+  "aiPlatform",
 ])
 export type AIDeleteMessageHistoryProvider = z.infer<
   typeof aiDeleteMessageHistoryProvider
 >
 
 export const aiDeleteMessageHistorySchema = z.object({
-  id: zodBigintAsString(),
-  stepType: z.literal(stepTypes.enum.aiDeleteMessageHistory),
+  id: zodBigintAsString().describe(
+    "Step id (numeric string), unique within the flow.",
+  ),
+  stepType: z
+    .literal(stepTypes.enum.aiDeleteMessageHistory)
+    .describe('Step type discriminator: "aiDeleteMessageHistory".'),
   provider: aiDeleteMessageHistoryProvider.catch("openai"),
   states: z.tuple([successStateSchema, errorStateSchema]).optional(),
 })

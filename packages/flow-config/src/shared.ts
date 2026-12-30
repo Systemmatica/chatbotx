@@ -8,6 +8,7 @@ import { aiExtractDataSchema } from "./steps/ai-extract-data"
 import { aiGenerateImageSchema } from "./steps/ai-generate-image"
 import { aiGenerateTextSchema } from "./steps/ai-generate-text"
 import { aiGenerateTextAgentSchema } from "./steps/ai-generate-text-agent"
+import { aiSegmentImageSchema } from "./steps/ai-segment-image"
 import { aiSpeechToTextSchema } from "./steps/ai-speech-to-text"
 import { aiTextToSpeechSchema } from "./steps/ai-text-to-speech"
 import { appointmentSchedulingStepSchema } from "./steps/appointment-scheduling"
@@ -15,6 +16,7 @@ import { archiveConversationStepSchema } from "./steps/archive-conversation"
 import { assignConversationStepSchema } from "./steps/assign-conversation"
 import { autoAssignConversationStepSchema } from "./steps/auto-assign-conversation"
 import { blockContactStepSchema } from "./steps/block-contact"
+import { changeGamificationScoreStepSchema } from "./steps/change-gamification-score"
 import { clearCustomFieldStepSchema } from "./steps/clear-custom-field"
 import { countCharactersStepSchema } from "./steps/count-characters"
 import { markCouponUsedStepSchema, setUpCouponStepSchema } from "./steps/coupon"
@@ -24,9 +26,11 @@ import { disableMessengerComposerStepSchema } from "./steps/disable-messenger-co
 import { dripSubscribeSubscriberSchema } from "./steps/drip-subscribe-subscriber"
 import { enableBotStepSchema } from "./steps/enable-bot"
 import { enableMessengerComposerStepSchema } from "./steps/enable-messenger-composer"
+import { evaluateDecisionStepSchema } from "./steps/evaluate-decision"
 import { executeJavascriptStepSchema } from "./steps/execute-javascript"
 import { externalRequestStepSchema } from "./steps/external-request"
 import { facebookCustomAudienceSchema } from "./steps/facebook-custom-audience"
+import { findPlacesNearMeStepSchema } from "./steps/find-places-near-me"
 import { followConversationStepSchema } from "./steps/follow-conversation"
 import { formatDateStepSchema } from "./steps/format-date"
 import { generateCodeStepSchema } from "./steps/generate-code"
@@ -36,14 +40,21 @@ import { klaviyoSyncProfileSchema } from "./steps/klaviyo-sync-profile"
 import { mailchimpAddMemberSchema } from "./steps/mailchimp-add-member"
 import { mailerLiteAddSubscriberSchema } from "./steps/mailer-lite-add-subscriber"
 import { makeStepSchema } from "./steps/make"
+import { markConversationAsReadStepSchema } from "./steps/mark-conversation-as-read"
+import { markConversationAsUnreadStepSchema } from "./steps/mark-conversation-as-unread"
 import { markEmailVerifiedStepSchema } from "./steps/mark-email-verified"
 import { moosendCreateContactSchema } from "./steps/moosend-create-contact"
 import { notifyAgentStepSchema } from "./steps/notify-agent"
 import { optInEmailStepSchema } from "./steps/opt-in-email"
+import { optInSmsStepSchema } from "./steps/opt-in-sms"
 import { optOutEmailStepSchema } from "./steps/opt-out-email"
+import { optOutSmsStepSchema } from "./steps/opt-out-sms"
+import { pipelineStepSchema } from "./steps/pipeline"
 import { questionnairesStepSchema } from "./steps/questionnaires"
 import { removeContactTagStepSchema } from "./steps/remove-contact-tag"
+import { sendGoogleAdsConversionSchema } from "./steps/send-google-ads-conversion"
 import { sendMetaCapiEventSchema } from "./steps/send-meta-capi-event"
+import { sendTiktokEventSchema } from "./steps/send-tiktok-event"
 import { sendGridAddContactSchema } from "./steps/sendgrid-add-contact"
 import { setCustomFieldStepSchema } from "./steps/set-custom-field"
 import { setMessengerPersonaStepSchema } from "./steps/set-messenger-persona"
@@ -58,6 +69,7 @@ import { startExternalFlowStepSchema } from "./steps/start-external-flow"
 import { startExternalNodeStepSchema } from "./steps/start-external-node"
 import { subscribeBroadcastStepSchema } from "./steps/subscribe-broadcast"
 import { subscribeSequenceStepSchema } from "./steps/subscribe-sequence"
+import { threadControlStepSchema } from "./steps/thread-control"
 import { triggerN8nStepSchema } from "./steps/trigger-n8n"
 import { unarchiveConversationStepSchema } from "./steps/unarchive-conversation"
 import { unassignConversationStepSchema } from "./steps/unassign-conversation"
@@ -65,6 +77,12 @@ import { unfollowConversationStepSchema } from "./steps/unfollow-conversation"
 import { unsubscribeBroadcastStepSchema } from "./steps/unsubscribe-broadcast"
 import { unsubscribeSequenceStepSchema } from "./steps/unsubscribe-sequence"
 import { updateMessengerContactDataStepSchema } from "./steps/update-messenger-contact-data"
+import { voiceHangUpStepSchema } from "./steps/voice-hang-up"
+import { voiceTransferCallStepSchema } from "./steps/voice-transfer-call"
+import {
+  zaloPersonalFindUserStepSchema,
+  zaloPersonalFriendRequestStepSchema,
+} from "./steps/zalo-personal"
 
 const inboxSteps = [
   enableBotStepSchema,
@@ -72,11 +90,14 @@ const inboxSteps = [
   assignConversationStepSchema,
   autoAssignConversationStepSchema,
   unassignConversationStepSchema,
+  markConversationAsUnreadStepSchema,
+  markConversationAsReadStepSchema,
   followConversationStepSchema,
   unfollowConversationStepSchema,
   archiveConversationStepSchema,
   unarchiveConversationStepSchema,
   notifyAgentStepSchema,
+  threadControlStepSchema,
 ]
 
 const contactSteps = [
@@ -91,6 +112,8 @@ const contactSteps = [
   questionnairesStepSchema,
   setUpCouponStepSchema,
   markCouponUsedStepSchema,
+  changeGamificationScoreStepSchema,
+  pipelineStepSchema,
 ]
 
 const broadcastSteps = [
@@ -110,6 +133,7 @@ const toolSteps = [
   countCharactersStepSchema,
   externalRequestStepSchema,
   executeJavascriptStepSchema,
+  evaluateDecisionStepSchema,
 ]
 
 const triggerSteps = [makeStepSchema, triggerN8nStepSchema]
@@ -118,6 +142,8 @@ const emailSteps = [
   markEmailVerifiedStepSchema,
   optInEmailStepSchema,
   optOutEmailStepSchema,
+  optInSmsStepSchema,
+  optOutSmsStepSchema,
   activeCampaignSyncContactSchema,
   getResponseAddContactSchema,
   mailchimpAddMemberSchema,
@@ -139,6 +165,7 @@ const aiSteps = [
   aiGenerateImageSchema,
   aiDeleteMessageHistorySchema,
   aiEditImageSchema,
+  aiSegmentImageSchema,
   aiAnalyzeImageSchema,
   aiGenerateTextAgentSchema,
   aiExtractDataSchema,
@@ -154,6 +181,19 @@ const messengerSteps = [
   disableMessengerComposerStepSchema,
   setMessengerPersonaStepSchema,
   updateMessengerContactDataStepSchema,
+]
+
+const voiceSteps = [voiceHangUpStepSchema, voiceTransferCallStepSchema]
+
+const googleAdsSteps = [sendGoogleAdsConversionSchema]
+
+const tiktokEventSteps = [sendTiktokEventSchema]
+
+const moreOptionsSteps = [findPlacesNearMeStepSchema]
+
+const zaloPersonalSteps = [
+  zaloPersonalFindUserStepSchema,
+  zaloPersonalFriendRequestStepSchema,
 ]
 
 const googleSheetStep = [
@@ -175,5 +215,10 @@ export const actionSteps = [
   ...aiSteps,
   ...googleSheetStep,
   ...messengerSteps,
+  ...voiceSteps,
+  ...googleAdsSteps,
+  ...tiktokEventSteps,
   ...triggerSteps,
+  ...moreOptionsSteps,
+  ...zaloPersonalSteps,
 ]

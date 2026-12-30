@@ -1,7 +1,10 @@
 "use server"
 
+import {
+  resolveWorkspaceAccess,
+  workspaceMemberService,
+} from "@chatbotx.io/business"
 import { ChatbotXException } from "@chatbotx.io/business/errors"
-import { db } from "@chatbotx.io/database/client"
 import type {
   UserModel,
   WorkspaceMemberModel,
@@ -10,12 +13,24 @@ import type {
 import { headers } from "next/headers"
 import { cache } from "react"
 import { getTenantSettings } from "@/features/tenant/utils"
+import {
+  canOpenWorkspaceOnHost,
+  filterWorkspacesForHost,
+  resolveRequestTenantId,
+} from "@/lib/tenant/request-tenant"
 import { auth } from "./auth"
 
 // `tenantId` is the white-label tenant key. It is deliberately never returned by
 // the auth session (see `additionalFields.tenantId.returned = false` in
 // `@chatbotx.io/auth/server`), so the session-derived user never carries it.
-export type SessionUser = Omit<UserModel, "tenantId">
+export type SessionUser = Omit<
+  UserModel,
+  | "tenantId"
+  | "kind"
+  | "deletionRequestedAt"
+  | "scheduledDeletionAt"
+  | "billingClosedAt"
+>
 
 export const getCurrentUserId = async (): Promise<string | null> => {
   const session = await auth.api.getSession({
@@ -64,14 +79,7 @@ const getCachedCurrentUserAndAllLinkedWorkspaces = cache(
     }
 
     const [workspaceMembers, { storageUrl }] = await Promise.all([
-      db.query.workspaceMemberModel.findMany({
-        where: {
-          userId: user.id,
-        },
-        with: {
-          workspace: true,
-        },
-      }),
+      workspaceMemberService.listByUserIdUncached({ userId: user.id }),
       getTenantSettings(),
     ])
 
@@ -83,6 +91,8 @@ const getCachedCurrentUserAndAllLinkedWorkspaces = cache(
       workspace: {
         ...member.workspace,
         logo: resolveLogoUrl(member.workspace.logo),
+        // Deprecated plaintext API key; these rows are passed to client props.
+        token: null,
       },
     }))
 
@@ -96,33 +106,87 @@ const getCachedCurrentUserAndAllLinkedWorkspaces = cache(
   },
 )
 
+/**
+ * Every workspace the user belongs to, across all hosts. Only for surfaces
+ * that must see them all (account deletion, account page); everything else
+ * uses the host-scoped variant below.
+ */
 export const getCurrentUserAndAllLinkedWorkspaces = async () =>
   getCachedCurrentUserAndAllLinkedWorkspaces()
 
-export const getCurrentUserAndTargetWorkspace = async (
-  workspaceId: string,
-): Promise<{
+const getCachedHostScopedWorkspaces = cache(async () => {
+  const all = await getCachedCurrentUserAndAllLinkedWorkspaces()
+  if (!all) {
+    return null
+  }
+  const hostTenantId = await resolveRequestTenantId()
+  const allWorkspaceMembers = all.allWorkspaceMembers.filter(
+    (member) =>
+      filterWorkspacesForHost([member.workspace], hostTenantId).length,
+  )
+  return {
+    ...all,
+    allWorkspaces: allWorkspaceMembers.map((member) => member.workspace),
+    allWorkspaceMembers,
+  }
+})
+
+/** The user's workspaces that belong to the tenant of the request host. */
+export const getCurrentUserAndHostScopedWorkspaces = async () =>
+  getCachedHostScopedWorkspaces()
+
+type CurrentUserAndTargetWorkspace = {
   user: SessionUser
   targetWorkspace: WorkspaceModel
   targetWorkspaceMember: WorkspaceMemberModel
+  isSupportSession: boolean
   allWorkspaces: WorkspaceModel[]
   allWorkspaceMembers: (WorkspaceMemberModel & { workspace: WorkspaceModel })[]
-} | null> => {
-  const userAndWorkspaces = await getCurrentUserAndAllLinkedWorkspaces()
-  if (!userAndWorkspaces) {
-    return null
-  }
-
-  const targetWorkspaceMember = userAndWorkspaces.allWorkspaceMembers.find(
-    (workspaceMember) => workspaceMember.workspaceId === workspaceId,
-  )
-  if (!targetWorkspaceMember) {
-    return null
-  }
-
-  return {
-    ...userAndWorkspaces,
-    targetWorkspace: targetWorkspaceMember.workspace,
-    targetWorkspaceMember,
-  }
 }
+
+const getCachedCurrentUserAndTargetWorkspace = cache(
+  async (
+    workspaceId: string,
+  ): Promise<CurrentUserAndTargetWorkspace | null> => {
+    const userAndWorkspaces = await getCurrentUserAndAllLinkedWorkspaces()
+    if (!userAndWorkspaces) {
+      return null
+    }
+
+    const realMember = userAndWorkspaces.allWorkspaceMembers.find(
+      (workspaceMember) => workspaceMember.workspaceId === workspaceId,
+    )
+
+    const access = await resolveWorkspaceAccess({
+      realMember,
+      workspaceId,
+      user: userAndWorkspaces.user,
+    })
+    if (!access) {
+      return null
+    }
+
+    if (
+      !canOpenWorkspaceOnHost({
+        workspaceTenantId: access.workspace.tenantId,
+        hostTenantId: await resolveRequestTenantId(),
+        isSupportSession: access.isSupportSession,
+      })
+    ) {
+      return null
+    }
+
+    return {
+      ...userAndWorkspaces,
+      ...(await getCachedHostScopedWorkspaces()),
+      targetWorkspace: { ...access.workspace, token: null },
+      targetWorkspaceMember: access.member,
+      isSupportSession: access.isSupportSession,
+    }
+  },
+)
+
+export const getCurrentUserAndTargetWorkspace = async (
+  workspaceId: string,
+): Promise<CurrentUserAndTargetWorkspace | null> =>
+  getCachedCurrentUserAndTargetWorkspace(workspaceId)

@@ -1,13 +1,22 @@
-import { workspaceService } from "@chatbotx.io/business"
-import { getIdFromParams } from "@chatbotx.io/utils"
-import { notFound } from "next/navigation"
+import {
+  customFieldService,
+  flowService,
+  inboxTeamService,
+  tagService,
+  workspaceMemberService,
+  workspaceService,
+} from "@chatbotx.io/business"
+import { aiPlatformWorkspaceService } from "@chatbotx.io/business/ai-platform"
+import { isWorkspaceAdminMember } from "@chatbotx.io/business/workspace-member/predicates"
 import type { SearchParams } from "nuqs/server"
 import { Suspense } from "react"
 import { AIAgentsTable } from "@/features/ai-agents/ai-agent-table"
+import { loadAllActionOptions } from "@/features/ai-agents/lib/load-action-options"
 import { listAIAgents } from "@/features/ai-agents/queries"
-import { listAIAgentsRequest } from "@/features/ai-agents/schemas/query"
+import { listAIAgentsRequest } from "@/features/ai-agents/schema/query"
 import { AITab } from "@/features/ai-hub/ai-hub-breadcrumb"
 import { listIntegrationOpenaiCompatible } from "@/features/integration-openai-compatible/queries"
+import { resolveGuardedWorkspaceId } from "@/lib/auth/require-workspace-permission"
 
 type AIAgentsPageProps = {
   params: Promise<{ workspaceId: string }>
@@ -15,10 +24,7 @@ type AIAgentsPageProps = {
 }
 
 export default async function AIAgentsPage(props: AIAgentsPageProps) {
-  const workspaceId = getIdFromParams(await props.params, "workspaceId")
-  if (!workspaceId) {
-    return notFound()
-  }
+  const workspaceId = await resolveGuardedWorkspaceId(props.params, "flows")
 
   const searchParams = await props.searchParams
 
@@ -28,7 +34,35 @@ export default async function AIAgentsPage(props: AIAgentsPageProps) {
       ...listAIAgentsRequest.parse(searchParams),
     }),
     listIntegrationOpenaiCompatible({ workspaceId }),
-    workspaceService.findById({ id: workspaceId }),
+    aiPlatformWorkspaceService.getStatus({ workspaceId }),
+    workspaceService
+      .findById({ id: workspaceId })
+      .then(({ smartResponseDelaySeconds }) => ({ smartResponseDelaySeconds })),
+    Promise.all([
+      flowService.listPublishedOptions({ workspaceId }),
+      tagService.listActive({ workspaceId }),
+      loadAllActionOptions((page) =>
+        customFieldService.list({ workspaceId, page, perPage: 100 }),
+      ),
+      workspaceMemberService.listByWorkspaceId({ workspaceId }),
+      inboxTeamService.listByWorkspace({ workspaceId }),
+    ]).then(([flows, tags, customFields, members, inboxTeams]) => ({
+      flows: flows.map((flow) => ({ label: flow.name, value: flow.id })),
+      tags: tags.map((tag) => ({ label: tag.name, value: tag.id })),
+      customFields: customFields.map((field) => ({
+        label: field.name,
+        type: field.type,
+        value: field.id,
+      })),
+      admins: members.filter(isWorkspaceAdminMember).map((member) => ({
+        label: member.user.name ?? member.user.email,
+        value: member.userId,
+      })),
+      inboxTeams: inboxTeams.map((team) => ({
+        label: team.name,
+        value: team.id,
+      })),
+    })),
   ])
 
   return (

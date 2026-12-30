@@ -5,6 +5,7 @@ import {
   facebookLeadAdsLeadService,
   isRichSystemContactField,
 } from "@chatbotx.io/business"
+import { logProviderError } from "@chatbotx.io/business/error-log"
 import {
   contactSources,
   type FacebookLeadFieldMapping,
@@ -14,14 +15,18 @@ import {
 } from "@chatbotx.io/database/partials"
 import {
   getLead,
+  getLeadAdAttribution,
+  getLeadgenFormName,
+  type LeadAdAttribution,
   type LeadFieldDatum,
 } from "@chatbotx.io/integration-messenger/apis/leadgen"
 import type { MessengerAuthValue } from "@chatbotx.io/integration-messenger/schema"
 import type { IncomingContact } from "@chatbotx.io/sdk"
 import type { IntegrationJobProcessLeadgen } from "@chatbotx.io/worker-config"
+import type { Job } from "bullmq"
+import { isFinalAttempt } from "../../../lib/job-attempts"
 import { logger } from "../../../lib/logger"
 import { integrationService } from "../../../services/integrations"
-import { runFlowNode } from "../flow"
 import { detectContactAndConversation } from "../received-message"
 
 type Gender = (typeof genderTypes.options)[number]
@@ -48,6 +53,109 @@ const extractPsidFromInboxUrl = (inboxUrl: string): string | undefined => {
   }
 }
 
+/**
+ * An all-forms automation has no form name of its own, so read it from the
+ * page's forms. Best-effort: a failed lookup leaves the name empty rather than
+ * failing a lead that was otherwise processed.
+ */
+async function resolveFormName(props: {
+  pageId: string
+  formId: string
+  accessToken: string
+  version: string
+}): Promise<string | undefined> {
+  try {
+    const formName = await getLeadgenFormName(
+      props.pageId,
+      props.formId,
+      props.accessToken,
+      props.version,
+    )
+    if (!formName) {
+      logger.info(
+        { formId: props.formId },
+        "processLeadgen: form not found among the page's forms",
+      )
+    }
+    return formName
+  } catch (err) {
+    logger.warn(
+      { err, formId: props.formId },
+      "processLeadgen: failed to resolve form name",
+    )
+    return
+  }
+}
+
+/**
+ * Store the lead's ad, ad set and campaign for `{{last_ad_name}}`,
+ * `{{last_campaign_name}}` and friends. Best-effort like `resolveFormName`:
+ * the names need ad-account access the page token may lack, and a failed read
+ * must not fail a lead whose answers were already applied. `ad_id` falls back
+ * to the webhook's ad group, which Meta uses for the ad itself.
+ */
+async function fetchAdAttribution(props: {
+  leadgenId: string
+  accessToken: string
+  version: string
+}): Promise<LeadAdAttribution | undefined> {
+  try {
+    return await getLeadAdAttribution(
+      props.leadgenId,
+      props.accessToken,
+      props.version,
+      { withNames: true },
+    )
+  } catch (err) {
+    logger.warn(
+      { err, leadgenId: props.leadgenId },
+      "processLeadgen: failed to read the lead's ad names, retrying ids only",
+    )
+  }
+  // Graph denies the whole read when the token lacks ad-account access for
+  // the names; the ids alone are readable with the page token.
+  try {
+    return await getLeadAdAttribution(
+      props.leadgenId,
+      props.accessToken,
+      props.version,
+      { withNames: false },
+    )
+  } catch (err) {
+    logger.warn(
+      { err, leadgenId: props.leadgenId },
+      "processLeadgen: failed to read the lead's ad attribution",
+    )
+    return
+  }
+}
+
+async function recordAdAttribution(props: {
+  leadId: string
+  leadgenId: string
+  adgroupId?: string
+  accessToken: string
+  version: string
+}): Promise<void> {
+  const attribution = await fetchAdAttribution(props)
+  try {
+    await facebookLeadAdsLeadService.setAdAttribution({
+      id: props.leadId,
+      adId: attribution?.ad_id ?? props.adgroupId,
+      adName: attribution?.ad_name,
+      adsetId: attribution?.adset_id,
+      adsetName: attribution?.adset_name,
+      campaignId: attribution?.campaign_id,
+      campaignName: attribution?.campaign_name,
+    })
+  } catch (err) {
+    logger.warn(
+      { err, leadgenId: props.leadgenId },
+      "processLeadgen: failed to store the lead's ad attribution",
+    )
+  }
+}
+
 async function applyField(props: {
   workspaceId: string
   contactId: string
@@ -67,11 +175,16 @@ async function applyField(props: {
       return
     }
     if (isRichSystemContactField(target)) {
+      // A blank imported phone is absent data, never a clear.
+      if ((target === "phone" || target === "phone_number") && !value.trim()) {
+        return
+      }
       await contactService.setRichSystemFieldByKey({
         workspaceId,
         contactId,
         fieldName: target,
         value,
+        provenance: "customerProvided",
       })
       return
     }
@@ -92,15 +205,22 @@ async function applyField(props: {
 /**
  * Handle one Facebook `leadgen` webhook: resolve the page's Messenger inbox and
  * token, match a lead-ads automation for (workspace, page, form), fetch the
- * lead's answers, resolve the contact by PSID, write the mapped fields, send
- * the flow, and bump the counter. Deduped by (automation, leadgen_id) so
+ * lead's answers, resolve the contact by PSID, write the mapped fields, and
+ * bump the counter. Deduped by (automation, leadgen_id) so
  * re-delivered webhooks no-op; the claim is released again if the work fails so
  * the job retry can pick the lead back up.
  */
 export async function processLeadgen(
   data: IntegrationJobProcessLeadgen["data"],
+  job: Job,
 ): Promise<void> {
-  const { integrationType, integrationIdentifier, leadgenId, formId } = data
+  const {
+    integrationType,
+    integrationIdentifier,
+    leadgenId,
+    formId,
+    adgroupId,
+  } = data
 
   const { inbox, integrationRow } =
     await integrationService.identifyInboxAndIntegrationAuthFromIdentifier(
@@ -121,10 +241,23 @@ export async function processLeadgen(
   const claim = await facebookLeadAdsLeadService.claim({
     automationId: automation.id,
     leadgenId,
+    formId,
+    formName: automation.formName,
+    adgroupId,
   })
   if (!claim) {
     return
   }
+
+  // Hoisted out of the `try` so the `catch` can attribute the Error Log row to
+  // the lead: `psid` and `contact` are block-scoped below and the failure is
+  // only reported once BullMQ's retries are spent, long after the block has
+  // gone. Before this, the row carried no contact attribution at all.
+  let leadPsid: string | undefined
+  // Set once the contact exists and is linked to the claim, so a failure in
+  // the field-mapping step that follows still resolves to a real
+  // `Contact` in the builder table instead of only a raw PSID.
+  let leadContactId: string | undefined
 
   try {
     const auth = integrationRow.auth as MessengerAuthValue
@@ -145,22 +278,50 @@ export async function processLeadgen(
       return
     }
 
+    leadPsid = psid
+
+    const fullName = findValue(fieldData, "full_name")
     const incomingContact: IncomingContact = {
       sourceId: psid,
-      firstName: findValue(fieldData, "full_name"),
+      firstName: fullName,
+      displayName: fullName,
     }
 
-    const { contact, contactInbox, conversation } =
-      await detectContactAndConversation({
-        incomingContact,
-        inbox,
-        integrationRow,
-        source: contactSources.enum.ads,
-      })
+    const { contact } = await detectContactAndConversation({
+      incomingContact,
+      inbox,
+      integrationRow,
+      source: contactSources.enum.ads,
+    })
 
     await facebookLeadAdsLeadService.setContactId({
       id: claim.id,
       contactId: contact.id,
+    })
+
+    leadContactId = contact.id
+
+    if (!automation.formName) {
+      const formName = await resolveFormName({
+        pageId: integrationIdentifier,
+        formId,
+        accessToken: auth.tokens.accessToken,
+        version: auth.metadata.version,
+      })
+      if (formName) {
+        await facebookLeadAdsLeadService.setFormName({
+          id: claim.id,
+          formName,
+        })
+      }
+    }
+
+    await recordAdAttribution({
+      leadId: claim.id,
+      leadgenId,
+      adgroupId,
+      accessToken: auth.tokens.accessToken,
+      version: auth.metadata.version,
     })
 
     // Specific-form automations carry an explicit mapping; the "all forms"
@@ -193,15 +354,6 @@ export async function processLeadgen(
       })
     }
 
-    if (automation.flowId) {
-      await runFlowNode({
-        flowId: automation.flowId,
-        conversationId: conversation,
-        contactInboxId: contactInbox,
-        origin: "channel",
-      })
-    }
-
     await facebookLeadAdsAutomationService.incrementLeadsHandled(automation.id)
   } catch (error) {
     // Release the claim so the job retry can reprocess this lead — leaving it
@@ -213,6 +365,19 @@ export async function processLeadgen(
         { error: releaseError, leadgenId },
         "processLeadgen: failed to release lead claim",
       )
+    }
+    // Lead Ads rides the `facebook-ads` provider — there is no separate
+    // integration. Logged before the rethrow so BullMQ retry/dead-letter
+    // behaviour is unchanged, and only once the retries are spent so one
+    // logical failure does not write a row per attempt.
+    if (isFinalAttempt(job)) {
+      await logProviderError({
+        provider: "facebook-ads",
+        workspaceId: inbox.workspaceId,
+        contactId: leadContactId,
+        sourceId: leadPsid,
+        error,
+      })
     }
     throw error
   }

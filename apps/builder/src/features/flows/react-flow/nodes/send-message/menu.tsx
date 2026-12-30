@@ -1,14 +1,27 @@
 import { type ChannelType, channelTypes } from "@chatbotx.io/database/partials"
-import { stepTypes } from "@chatbotx.io/flow-config"
+import {
+  CHANNEL_FLOW_POLICIES,
+  getChannelFlowPolicy,
+  type StepType,
+  stepSupport,
+  stepTypes,
+} from "@chatbotx.io/flow-config"
 import {
   CreditCardIcon,
+  GalleryHorizontalIcon,
   ImageIcon,
   ImagePlayIcon,
+  ImagesIcon,
   KeyboardIcon,
   ListIcon,
+  MapPinIcon,
   MessageSquareIcon,
+  NewspaperIcon,
   PaperclipIcon,
+  PhoneIcon,
   PictureInPicture2Icon,
+  ShoppingCartIcon,
+  StoreIcon,
   TextIcon,
   TimerIcon,
   VideoIcon,
@@ -17,7 +30,12 @@ import {
   ZapIcon,
 } from "lucide-react"
 import { performActionMenus } from "../perform-action/menu"
-import type { MenuData, MenuItem, TranslationFn } from "../types"
+import type {
+  MenuAiPlatform,
+  MenuData,
+  MenuItem,
+  TranslationFn,
+} from "../types"
 import {
   integrationMenus,
   waFlowIntegrationMenus,
@@ -36,6 +54,11 @@ const ALL_MENU_ITEMS = (
     label: t("flows.actions.sendImage"),
     icon: ImageIcon,
     stepType: stepTypes.enum.sendImage,
+  },
+  sendMultipleImages: {
+    label: t("flows.actions.sendMultipleImages"),
+    icon: ImagesIcon,
+    stepType: stepTypes.enum.sendMultipleImages,
   },
   sendCard: {
     label: t("flows.actions.sendCard"),
@@ -56,6 +79,15 @@ const ALL_MENU_ITEMS = (
     label: t("flows.actions.getUserData"),
     icon: KeyboardIcon,
     stepType: stepTypes.enum.getUserData,
+    // Author copy: a new step starts with the Skip label in the UI language.
+    // Voice and SMS have no quick replies, so no Skip label.
+    props: {
+      skipButtonLabel: TEXT_ONLY_CHANNELS.has(
+        menuData?.beforeStep?.channel ?? "",
+      )
+        ? ""
+        : t("states.skip"),
+    },
   },
   sendGif: {
     label: t("flows.actions.sendGif"),
@@ -72,6 +104,11 @@ const ALL_MENU_ITEMS = (
       menuData?.beforeStep?.channel as ChannelType | undefined,
     ),
   },
+  sendViewCatalog: {
+    label: t("flows.actions.sendViewCatalog"),
+    icon: StoreIcon,
+    stepType: stepTypes.enum.sendViewCatalog,
+  },
   whatsappFlow: {
     label: t("flows.actions.whatsappFlow"),
     icon: WorkflowIcon,
@@ -82,6 +119,31 @@ const ALL_MENU_ITEMS = (
     label: t("flows.actions.whatsappOptionList"),
     icon: ListIcon,
     stepType: stepTypes.enum.whatsappOptionList,
+  },
+  whatsappCallButton: {
+    label: t("flows.actions.whatsappCallButton"),
+    icon: PhoneIcon,
+    stepType: stepTypes.enum.whatsappCallButton,
+  },
+  sendProducts: {
+    label: t("flows.actions.sendProducts"),
+    icon: ShoppingCartIcon,
+    stepType: stepTypes.enum.sendProducts,
+  },
+  sendChannelPost: {
+    label: t("flows.actions.sendChannelPost"),
+    icon: NewspaperIcon,
+    stepType: stepTypes.enum.sendChannelPost,
+  },
+  sendCollection: {
+    label: t("flows.actions.sendCollection"),
+    icon: GalleryHorizontalIcon,
+    stepType: stepTypes.enum.sendCollection,
+  },
+  whatsappLocation: {
+    label: t("flows.actions.whatsappLocation"),
+    icon: MapPinIcon,
+    stepType: stepTypes.enum.whatsappLocation,
   },
   typing: {
     label: t("flows.actions.typing"),
@@ -109,86 +171,115 @@ const ALL_MENU_ITEMS = (
     label: t("flows.actions.actions"),
     icon: ZapIcon,
     stepType: null,
-    children: performActionMenus(t),
+    children: performActionMenus(
+      t,
+      menuData?.beforeStep?.channel as ChannelType | undefined,
+      menuData?.aiPlatform,
+    ),
   },
 })
 
 const BASE_MENU_ORDER = [
   "sendText",
   "sendImage",
-  "sendCard",
-  "sendCarousel",
-  "sendVideo",
-  "getUserData",
-  "sendGif",
-  "typing",
-  "sendFile",
-  "actions",
-] as const
-
-const WHATSAPP_MENU_ORDER = [
-  "sendText",
-  "sendImage",
+  "sendMultipleImages",
   "sendCard",
   "sendCarousel",
   "sendVideo",
   "getUserData",
   "sendGif",
   "sendTemplateMessage",
+  "sendProducts",
+  "sendCollection",
+  "sendChannelPost",
+  "typing",
+  "sendFile",
+  "actions",
+] as const
+
+/** Text-only channels (Voice, SMS): no media, cards or quick replies. */
+const TEXT_ONLY_CHANNELS = new Set<string>([
+  channelTypes.enum.voice,
+  channelTypes.enum.sms,
+])
+
+const TEXT_ONLY_MENU_ORDER = ["sendText", "getUserData", "actions"] as const
+
+const WHATSAPP_MENU_EXTRAS = [
   "whatsappFlow",
+  "sendViewCatalog",
   "whatsappOptionList",
-  "typing",
-  "sendFile",
-  "actions",
+  "whatsappCallButton",
+  "whatsappLocation",
 ] as const
 
-const MESSENGER_MENU_ORDER = [
-  "sendText",
-  "sendImage",
-  "sendCard",
-  "sendCarousel",
-  "sendVideo",
-  "getUserData",
-  "sendGif",
-  "sendTemplateMessage",
-  "typing",
-  "sendFile",
-  "actions",
-] as const
-
-const TIKTOK_MENU_ORDER = [
-  "sendText",
-  "sendImage",
-  "getUserData",
-  "typing",
-  "actions",
-] as const
-
-const MENU_ORDER_BY_CHANNEL: Record<string, readonly string[]> = {
-  [channelTypes.enum.whatsapp]: WHATSAPP_MENU_ORDER,
-  [channelTypes.enum.messenger]: MESSENGER_MENU_ORDER,
-  [channelTypes.enum.tiktok]: TIKTOK_MENU_ORDER,
+const MENU_ITEM_STEP_TYPES: Record<string, readonly StepType[]> = {
+  sendFile: [stepTypes.enum.sendAudio, stepTypes.enum.sendFile],
+  sendTemplateMessage: [
+    stepTypes.enum.sendMessengerTemplateMessage,
+    stepTypes.enum.sendWaTemplateMessage,
+  ],
 }
+
+const isMenuItemSupported = (props: {
+  item: MenuItem
+  key: string
+  policy: (typeof CHANNEL_FLOW_POLICIES)[ChannelType]
+}): boolean => {
+  const stepTypes = props.item.stepType
+    ? [props.item.stepType]
+    : MENU_ITEM_STEP_TYPES[props.key]
+
+  return (
+    stepTypes === undefined ||
+    stepTypes.some(
+      (stepType) => props.policy.steps[stepType] !== stepSupport.unsupported,
+    )
+  )
+}
+
+/**
+ * WhatsApp-only steps that must not be offered on omnichannel nodes: they
+ * send nothing on other channels, but (unlike the option list) would still
+ * persist a fully-worded outgoing message locally — a convincing phantom
+ * send. The worker guards this too; hiding the menu entry prevents authoring
+ * it in the first place.
+ */
+const OMNICHANNEL_EXCLUDED_ITEMS = new Set(["whatsappCallButton"])
 
 export const sendMessageEditorMenus = (
   t: TranslationFn,
   menuData?: MenuData,
 ): MenuItem[] => {
   const channel = menuData?.beforeStep?.channel
+  const policy =
+    getChannelFlowPolicy(channel) ?? CHANNEL_FLOW_POLICIES.omnichannel
   const allMenuItems = ALL_MENU_ITEMS(t, menuData)
-
-  if (channel === channelTypes.enum.omnichannel) {
-    return Object.values(allMenuItems)
+  const includesWhatsappExtras =
+    channel === channelTypes.enum.whatsapp ||
+    channel === channelTypes.enum.omnichannel
+  let menuOrder: readonly string[] = BASE_MENU_ORDER
+  if (TEXT_ONLY_CHANNELS.has(channel ?? "")) {
+    menuOrder = TEXT_ONLY_MENU_ORDER
+  } else if (includesWhatsappExtras) {
+    menuOrder = [...BASE_MENU_ORDER, ...WHATSAPP_MENU_EXTRAS]
   }
 
-  const menuOrder =
-    channel && MENU_ORDER_BY_CHANNEL[channel]
-      ? MENU_ORDER_BY_CHANNEL[channel]
-      : BASE_MENU_ORDER
+  return menuOrder.flatMap((key) => {
+    if (
+      channel === channelTypes.enum.omnichannel &&
+      OMNICHANNEL_EXCLUDED_ITEMS.has(key)
+    ) {
+      return []
+    }
 
-  return menuOrder.map((key) => allMenuItems[key])
+    const item = allMenuItems[key]
+    return item && isMenuItemSupported({ item, key, policy }) ? [item] : []
+  })
 }
 
 export const sendMessageEditorMenusWithButton = (
   t: TranslationFn,
-): MenuItem[] => performActionMenus(t)
+  channel?: ChannelType | string | null,
+  aiPlatform?: MenuAiPlatform,
+): MenuItem[] => performActionMenus(t, channel, aiPlatform)

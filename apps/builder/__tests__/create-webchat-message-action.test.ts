@@ -6,25 +6,29 @@ const {
   insertBuilder,
   mockAutomatedResponseEnqueue,
   mockAutomatedResponseEnqueueFlowAction,
+  mockAutomatedResponseEnqueueHandoffReentry,
+  mockQueueWorkspaceRealtimeEvent,
   mockChatQueueAdd,
+  mockCheckGuestRateLimit,
   mockContactFindById,
-  mockContactUnblockIfBlocked,
   mockContactInboxFindLatest,
   mockContactInboxUpdateTracking,
   mockConversationEnsureActive,
-  mockConversationFindBy,
+  mockConversationFindOrCreate,
   mockCreateMessageRepository,
   mockCreateNewContactWithMac,
   mockDbUpdate,
   mockEmit,
   mockEmitContactCreated,
+  mockFindOrCreateGuestConversation,
   mockFindOrFail,
+  mockFindWebchatByIdForWorkspace,
   mockIntegrationQueueAdd,
   mockQuotaIncrement,
-  mockCheckGuestRateLimit,
-  mockVerifyWebchatAccessToken,
+  mockRecordGuestMessage,
   mockRepositoryCreate,
   mockStaffNotifyIncoming,
+  mockVerifyWebchatAccessToken,
   mockWorkspaceFind,
   tx,
   updateBuilder,
@@ -42,7 +46,6 @@ const {
   }
   insertBuilder.values.mockReturnValue(insertBuilder)
 
-  // The transaction handed to the `createNewContactWithMac` create callback.
   const tx = {
     insert: vi.fn().mockReturnValue(insertBuilder),
   }
@@ -55,20 +58,24 @@ const {
     mockAutomatedResponseEnqueueFlowAction: vi
       .fn()
       .mockResolvedValue(undefined),
+    mockAutomatedResponseEnqueueHandoffReentry: vi
+      .fn()
+      .mockResolvedValue(undefined),
+    mockQueueWorkspaceRealtimeEvent: vi.fn().mockResolvedValue(undefined),
+    mockChatQueueAdd: vi.fn().mockResolvedValue(undefined),
+    mockCheckGuestRateLimit: vi
+      .fn()
+      .mockResolvedValue({ limited: false, retryAfter: 10 }),
     mockContactFindById: vi.fn(),
-    mockContactUnblockIfBlocked: vi.fn().mockResolvedValue(null),
     mockContactInboxFindLatest: vi.fn(),
     mockContactInboxUpdateTracking: vi.fn().mockResolvedValue(null),
-    mockConversationFindBy: vi.fn(),
-    mockChatQueueAdd: vi.fn().mockResolvedValue(undefined),
     mockConversationEnsureActive: vi.fn().mockResolvedValue(false),
     mockStaffNotifyIncoming: vi.fn().mockResolvedValue(undefined),
+    mockConversationFindOrCreate: vi.fn(),
     mockCreateMessageRepository: vi.fn().mockResolvedValue({
       create: mockRepositoryCreate,
       createWithAttachments: vi.fn(),
     }),
-    // Default: behave like an under-limit owner — run the create callback in
-    // the fake transaction and report success.
     mockCreateNewContactWithMac: vi.fn(
       async (args: {
         create: (tx: unknown) => Promise<{ value: unknown }>
@@ -82,17 +89,17 @@ const {
     mockDbUpdate: vi.fn().mockReturnValue(updateBuilder),
     mockEmit: vi.fn(),
     mockEmitContactCreated: vi.fn().mockResolvedValue(undefined),
+    mockFindOrCreateGuestConversation: vi.fn(),
     mockFindOrFail: vi.fn(),
+    mockFindWebchatByIdForWorkspace: vi.fn(),
     mockIntegrationQueueAdd: vi.fn().mockResolvedValue(undefined),
     mockQuotaIncrement: vi.fn().mockResolvedValue(undefined),
-    mockCheckGuestRateLimit: vi
-      .fn()
-      .mockResolvedValue({ limited: false, retryAfter: 10 }),
+    mockRecordGuestMessage: vi.fn().mockResolvedValue(undefined),
+    mockRepositoryCreate,
     mockVerifyWebchatAccessToken: vi.fn().mockResolvedValue({
       authorized: true,
       guestConversationId: "workspace-1:guest-1",
     }),
-    mockRepositoryCreate,
     mockWorkspaceFind: vi.fn().mockResolvedValue({ ownerId: "owner-1" }),
     tx,
     updateBuilder,
@@ -111,10 +118,43 @@ vi.mock("@chatbotx.io/automated-response", () => ({
   automatedResponseService: {
     enqueue: mockAutomatedResponseEnqueue,
     enqueueFlowAction: mockAutomatedResponseEnqueueFlowAction,
+    enqueueHandoffReentry: mockAutomatedResponseEnqueueHandoffReentry,
   },
+  isKeywordMediaFileType: (fileType: string) =>
+    ["image", "gif", "video", "audio"].includes(fileType),
 }))
 
-vi.mock("@chatbotx.io/business", () => ({
+const mockAdsAttributionHints = vi.hoisted(() => vi.fn())
+const mockRecordWebhookEvent = vi.hoisted(() =>
+  vi.fn().mockResolvedValue(undefined),
+)
+
+vi.mock("@chatbotx.io/business", async () => ({
+  adsAttributionHints: mockAdsAttributionHints,
+  recordMessageWebhookEventBestEffort: mockRecordWebhookEvent,
+  queueWorkspaceRealtimeEvent: mockQueueWorkspaceRealtimeEvent,
+  queueMessageCreatedEvent: (
+    workspaceId: string,
+    data: unknown,
+    conversation: {
+      assignedInboxTeamId?: string | null
+      assignedUserId?: string | null
+      inboxId?: string | null
+    },
+  ) =>
+    mockQueueWorkspaceRealtimeEvent(workspaceId, {
+      eventType: "messageCreated",
+      data,
+      route: {
+        assignedTeamIds: conversation.assignedInboxTeamId
+          ? [conversation.assignedInboxTeamId]
+          : [],
+        assignedUserIds: conversation.assignedUserId
+          ? [conversation.assignedUserId]
+          : [],
+        ...(conversation.inboxId ? { inboxId: conversation.inboxId } : {}),
+      },
+    }),
   isWorkspaceScheduledForDeletion: (
     workspace:
       | { scheduledDeletionAt?: Date | string | null }
@@ -127,11 +167,21 @@ vi.mock("@chatbotx.io/business", () => ({
   },
   contactService: {
     findById: mockContactFindById,
-    unblockIfBlocked: mockContactUnblockIfBlocked,
   },
   conversationService: {
     ensureActive: mockConversationEnsureActive,
-    findBy: mockConversationFindBy,
+    findOrCreate: mockConversationFindOrCreate,
+  },
+  integrationWebchatService: {
+    recordGuestMessage: mockRecordGuestMessage,
+    findByIdForWorkspace: mockFindWebchatByIdForWorkspace,
+    findOrCreateGuestConversation: mockFindOrCreateGuestConversation,
+  },
+  messageCleanupService: {
+    cancelByInboxSource: vi.fn().mockResolvedValue(undefined),
+  },
+  messageService: {
+    create: mockRepositoryCreate,
   },
   quotaEnforcementService: {
     increment: mockQuotaIncrement,
@@ -144,11 +194,7 @@ vi.mock("@chatbotx.io/business", () => ({
   staffNotificationService: {
     notifyIncomingMessage: mockStaffNotifyIncoming,
   },
-  messageCleanupService: {
-    cancelByInboxSource: vi.fn().mockResolvedValue(undefined),
-  },
 }))
-
 vi.mock("@/lib/log", () => ({
   logger: { error: vi.fn(), warn: vi.fn(), info: vi.fn(), debug: vi.fn() },
 }))
@@ -162,28 +208,20 @@ vi.mock("@/features/integration-webchat/lib/webchat-access-token", () => ({
   verifyWebchatAccessToken: mockVerifyWebchatAccessToken,
 }))
 
-const PROTOCOL_PREFIX_REGEX = /^https?:\/\//
-const HOST_DELIMITER_REGEX = /[/:?#]/
-
-vi.mock("@/features/integration-webchat/lib/authorized-domain", () => ({
-  isOriginAuthorized: (
-    origin: string | null | undefined,
-    authorizedDomains: string[],
-  ) => {
-    if (!origin) {
-      return true
-    }
-    if (authorizedDomains.length === 0) {
-      return false
-    }
-    const host = origin
-      .replace(PROTOCOL_PREFIX_REGEX, "")
-      .split(HOST_DELIMITER_REGEX)[0]
-    return authorizedDomains.some(
-      (domain) => host === domain || host?.endsWith(`.${domain}`),
-    )
-  },
+const { mockHeaders } = vi.hoisted(() => ({
+  mockHeaders: vi.fn(() => Promise.resolve(new Headers())),
 }))
+
+vi.mock("next/headers", () => ({
+  headers: mockHeaders,
+}))
+
+vi.mock("@/features/integration-webchat/lib/authorized-domain", async () => {
+  const actual = await vi.importActual<
+    typeof import("@/features/integration-webchat/lib/authorized-domain")
+  >("@/features/integration-webchat/lib/authorized-domain")
+  return { isAllowedGuestOrigin: actual.isAllowedGuestOrigin }
+})
 
 vi.mock("next-intl/server", () => ({
   getTranslations: vi.fn((namespace?: string) => {
@@ -265,8 +303,9 @@ vi.mock("@chatbotx.io/flow-config", async (importOriginal) => {
   }
 })
 
-vi.mock("@chatbotx.io/partysocket-config", () => ({
+vi.mock("@chatbotx.io/realtime-protocol", () => ({
   RealtimeEventType: { messageCreated: "messageCreated" },
+  routeForConversation: vi.fn(),
 }))
 
 vi.mock("@chatbotx.io/utils", async (importOriginal) => {
@@ -274,12 +313,16 @@ vi.mock("@chatbotx.io/utils", async (importOriginal) => {
   return { ...actual, createId: vi.fn(() => "generated-id") }
 })
 
-vi.mock("@chatbotx.io/worker-config", () => ({
-  ChatJobAction: { broadcastEvent: "broadcastEvent" },
+vi.mock("@chatbotx.io/worker-config", async (importOriginal) => ({
+  // The real job builder: the tests assert what producers actually enqueue.
+  buildResolveStepInputJob: (
+    await importOriginal<typeof import("@chatbotx.io/worker-config")>()
+  ).buildResolveStepInputJob,
   chatQueue: { add: mockChatQueueAdd },
   IntegrationJobAction: {
     runChallenge: "runChallenge",
     runFlowPostback: "runFlowPostback",
+    resolveStepInput: "resolveStepInput",
     runRef: "runRef",
     sendFlow: "sendFlow",
   },
@@ -294,6 +337,7 @@ const conversation = {
   id: "conv-1",
   workspaceId: "ws-1",
   contactId: "contact-1",
+  createdAt: new Date("2026-11-18T08:00:00.000Z"),
   additionalAttributes: null,
 }
 const contactInbox = {
@@ -319,9 +363,8 @@ const resetCommonMocks = () => {
     authorizedDomains: [],
     persistentMenus: [],
   })
-  mockConversationFindBy.mockResolvedValue(conversation)
+  mockConversationFindOrCreate.mockResolvedValue(conversation)
   mockContactFindById.mockResolvedValue(contact)
-  mockContactUnblockIfBlocked.mockResolvedValue(null)
   mockRepositoryCreate.mockImplementation((input) =>
     Promise.resolve({
       id: "msg-1",
@@ -335,6 +378,7 @@ const resetCommonMocks = () => {
     createWithAttachments: vi.fn(),
   })
   mockChatQueueAdd.mockResolvedValue(undefined)
+  mockQueueWorkspaceRealtimeEvent.mockResolvedValue(undefined)
   tx.insert.mockReturnValue(insertBuilder)
   insertBuilder.values.mockReturnValue(insertBuilder)
   insertBuilder.returning.mockReset()
@@ -344,6 +388,17 @@ const resetCommonMocks = () => {
     authorized: true,
   })
   mockWorkspaceFind.mockResolvedValue({ ownerId: "owner-1" })
+  mockFindOrFail.mockResolvedValue({
+    inboxId: "inbox-1",
+    authorizedDomains: [],
+    persistentMenus: [],
+  })
+  mockFindWebchatByIdForWorkspace.mockImplementation(() => mockFindOrFail())
+  mockFindOrCreateGuestConversation.mockResolvedValue({
+    conversation,
+    contact,
+    contactInbox,
+  })
   mockCreateNewContactWithMac.mockImplementation(
     async (args: { create: (tx: unknown) => Promise<{ value: unknown }> }) => {
       const created = await args.create(tx)
@@ -358,10 +413,11 @@ describe("handleCreateWebchatMessage", () => {
     mockContactInboxFindLatest.mockResolvedValue(contactInbox)
   })
 
-  test("updates conversation read and activity timestamps from the created webchat message", async () => {
+  test("hands the stored message and the visitor's context to recordGuestMessage, without a direct db write", async () => {
     await handleCreateWebchatMessage({
       parsedInput: {
         text: "hello",
+        parentUrl: "https://shop.test/b",
         workspaceId: "ws-1",
         webchatId: "webchat-1",
         guestConversationId: "guest-1",
@@ -371,11 +427,144 @@ describe("handleCreateWebchatMessage", () => {
     const messageInput = mockRepositoryCreate.mock.calls[0]?.[0] as {
       createdAt: Date
     }
-    expect(updateBuilder.set).toHaveBeenNthCalledWith(1, {
-      contactLastReadAt: messageInput.createdAt,
-      lastActivityAt: messageInput.createdAt,
-      contactRepliedAt: messageInput.createdAt,
+    expect(mockRecordGuestMessage).toHaveBeenCalledTimes(1)
+    expect(mockRecordGuestMessage).toHaveBeenCalledWith({
+      contact,
+      contactInbox,
+      conversation,
+      guestWebTouches: undefined,
+      message: expect.objectContaining({ createdAt: messageInput.createdAt }),
+      now: expect.any(Date),
+      parentUrl: "https://shop.test/b",
+      storageUrl: "https://storage.example.com",
     })
+    expect(mockDbUpdate).not.toHaveBeenCalled()
+  })
+
+  test("looks the repeat visitor's conversation up as the contact's DM, not by contact alone", async () => {
+    await handleCreateWebchatMessage({
+      parsedInput: {
+        text: "hello",
+        workspaceId: "ws-1",
+        webchatId: "webchat-1",
+        guestConversationId: "guest-1",
+      },
+    })
+
+    expect(mockConversationFindOrCreate).toHaveBeenCalledWith({
+      workspaceId: "ws-1",
+      contactId: "contact-1",
+      sourceId: null,
+    })
+  })
+
+  test("a new guest's page set travels to recordGuestMessage as guestWebTouches", async () => {
+    const fullSet = [{ referenceId: "9", referenceType: "webPage" as const }]
+    mockContactInboxFindLatest.mockResolvedValue(null)
+    mockFindOrCreateGuestConversation.mockResolvedValue({
+      conversation,
+      contact,
+      contactInbox,
+      webTouches: fullSet,
+    })
+
+    await handleCreateWebchatMessage({
+      parsedInput: {
+        text: "hello",
+        parentUrl: "https://shop.test/b?utm_source=ads",
+        workspaceId: "ws-1",
+        webchatId: "webchat-1",
+        guestConversationId: "guest-1",
+      },
+    })
+
+    expect(mockRecordGuestMessage).toHaveBeenCalledWith(
+      expect.objectContaining({
+        guestWebTouches: fullSet,
+        parentUrl: "https://shop.test/b?utm_source=ads",
+      }),
+    )
+  })
+
+  test("records the visitor's message activity (reopen included) before the message is emitted, announced, or starts any automation", async () => {
+    const order: string[] = []
+    mockConversationEnsureActive.mockResolvedValue(true)
+    mockEmit.mockImplementationOnce((event: string) => {
+      order.push(`emit:${event}`)
+    })
+    mockAutomatedResponseEnqueue.mockImplementationOnce(() => {
+      order.push("automation")
+      return Promise.resolve()
+    })
+    mockRecordGuestMessage.mockImplementationOnce(() => {
+      order.push("record")
+      return Promise.resolve()
+    })
+    mockQueueWorkspaceRealtimeEvent.mockImplementationOnce(() => {
+      order.push("realtime")
+      return Promise.resolve()
+    })
+
+    await handleCreateWebchatMessage({
+      parsedInput: {
+        text: "hello",
+        workspaceId: "ws-1",
+        webchatId: "webchat-1",
+        guestConversationId: "guest-1",
+      },
+    })
+
+    expect(order).toEqual([
+      "record",
+      "emit:message:received",
+      "realtime",
+      "automation",
+    ])
+  })
+
+  test("waits for the created-message event before resolving", async () => {
+    let resolveRealtimeDelivery: () => void = () => undefined
+    mockQueueWorkspaceRealtimeEvent.mockImplementationOnce(
+      () =>
+        new Promise<void>((resolve) => {
+          resolveRealtimeDelivery = resolve
+        }),
+    )
+
+    const action = handleCreateWebchatMessage({
+      parsedInput: {
+        text: "hello",
+        workspaceId: "ws-1",
+        webchatId: "webchat-1",
+        guestConversationId: "guest-1",
+        clientId: "client-1",
+      },
+    })
+
+    await vi.waitFor(() => {
+      expect(mockQueueWorkspaceRealtimeEvent).toHaveBeenCalled()
+    })
+
+    let resolved = false
+    const completion = action.then(() => {
+      resolved = true
+    })
+    await Promise.resolve()
+    expect(resolved).toBe(false)
+
+    resolveRealtimeDelivery()
+    await completion
+
+    expect(mockQueueWorkspaceRealtimeEvent).toHaveBeenCalledWith(
+      "ws-1",
+      expect.objectContaining({
+        eventType: "messageCreated",
+        data: expect.objectContaining({
+          id: "msg-1",
+          clientId: "client-1",
+        }),
+      }),
+    )
   })
 
   test("rejects messages when the workspace is scheduled for deletion", async () => {
@@ -401,7 +590,7 @@ describe("handleCreateWebchatMessage", () => {
     expect(mockVerifyWebchatAccessToken).not.toHaveBeenCalled()
   })
 
-  test("updates webchat contact inbox message, incoming message, and read timestamps", async () => {
+  test("passes the resolved contact row to recordGuestMessage (the auto-unblock reads it)", async () => {
     await handleCreateWebchatMessage({
       parsedInput: {
         text: "hello",
@@ -411,37 +600,8 @@ describe("handleCreateWebchatMessage", () => {
       },
     })
 
-    const messageInput = mockRepositoryCreate.mock.calls[0]?.[0] as {
-      createdAt: Date
-    }
-    expect(mockContactInboxUpdateTracking).toHaveBeenCalledWith({
-      contactInboxId: "ci-1",
-      contactId: "contact-1",
-      workspaceId: "ws-1",
-      data: {
-        firstInteractionAt: messageInput.createdAt,
-        contactLastReadAt: messageInput.createdAt,
-        lastMessageAt: messageInput.createdAt,
-        lastIncomingMessageAt: messageInput.createdAt,
-        lastUserInput: "hello",
-        lastUserInputType: "text",
-      },
-    })
-  })
-
-  test("auto-unblocks using the resolved contact row after creating an inbound message", async () => {
-    await handleCreateWebchatMessage({
-      parsedInput: {
-        text: "hello",
-        workspaceId: "ws-1",
-        webchatId: "webchat-1",
-        guestConversationId: "guest-1",
-      },
-    })
-
-    expect(mockContactUnblockIfBlocked).toHaveBeenCalledWith(
-      { workspaceId: "ws-1", id: "contact-1" },
-      contact,
+    expect(mockRecordGuestMessage).toHaveBeenCalledWith(
+      expect.objectContaining({ contact }),
     )
   })
 
@@ -457,13 +617,39 @@ describe("handleCreateWebchatMessage", () => {
       },
     })
 
+    // The queue entry carries the stored row's own createdAt.
+    const stored = await mockRepositoryCreate.mock.results[0]?.value
     expect(mockAutomatedResponseEnqueue).toHaveBeenCalledWith({
       conversationId: "conv-1",
       contactInboxId: "ci-1",
       messageId: "msg-1",
+      messageCreatedAt: stored.createdAt,
       messageText: "hello",
+      attachmentFileTypes: [],
       workspaceId: "ws-1",
     })
+    expect(mockAutomatedResponseEnqueueHandoffReentry).not.toHaveBeenCalled()
+  })
+
+  test("enqueues handoff re-entry instead of automated response for inactive text messages", async () => {
+    mockConversationEnsureActive.mockResolvedValue(false)
+
+    await handleCreateWebchatMessage({
+      parsedInput: {
+        text: "hello",
+        workspaceId: "ws-1",
+        webchatId: "webchat-1",
+        guestConversationId: "guest-1",
+      },
+    })
+
+    expect(mockAutomatedResponseEnqueueHandoffReentry).toHaveBeenCalledWith({
+      conversationId: "conv-1",
+      contactInboxId: "ci-1",
+      messageId: "msg-1",
+      workspaceId: "ws-1",
+    })
+    expect(mockAutomatedResponseEnqueue).not.toHaveBeenCalled()
   })
 
   test("notifies staff instead of the bot when the conversation is in human mode", async () => {
@@ -509,6 +695,236 @@ describe("handleCreateWebchatMessage", () => {
     expect(mockAutomatedResponseEnqueue).not.toHaveBeenCalled()
   })
 
+  test("starts the postback flow only after the message is recorded (and an archived conversation reopened)", async () => {
+    const order: string[] = []
+    mockRecordGuestMessage.mockImplementationOnce(() => {
+      order.push("record")
+      return Promise.resolve()
+    })
+    mockAutomatedResponseEnqueueFlowAction.mockImplementationOnce(() => {
+      order.push("postback")
+      return Promise.resolve()
+    })
+
+    await handleCreateWebchatMessage({
+      parsedInput: {
+        text: "clicked",
+        postback: "button-a",
+        workspaceId: "ws-1",
+        webchatId: "webchat-1",
+        guestConversationId: "guest-1",
+      },
+    })
+
+    expect(order).toEqual(["record", "postback"])
+  })
+
+  describe("message_received webhook event", () => {
+    const send = (extra: Record<string, unknown>) =>
+      handleCreateWebchatMessage({
+        parsedInput: {
+          text: "hello",
+          workspaceId: "ws-1",
+          webchatId: "webchat-1",
+          guestConversationId: "guest-1",
+          ...extra,
+        },
+      })
+
+    test("a typed message is announced once, with no tap", async () => {
+      await send({})
+
+      expect(mockRecordWebhookEvent).toHaveBeenCalledTimes(1)
+      expect(mockRecordWebhookEvent).toHaveBeenCalledWith(
+        expect.objectContaining({
+          event: "received",
+          channelType: "webchat",
+          tap: undefined,
+        }),
+      )
+    })
+
+    test("a button tap with a visible title is a button_reply by its title only", async () => {
+      await send({ text: "Yes", postback: "button-a" })
+
+      expect(mockRecordWebhookEvent).toHaveBeenCalledWith(
+        expect.objectContaining({ tap: { title: "Yes" } }),
+      )
+    })
+
+    test("a Skip tap stays plain text", async () => {
+      await send({
+        text: "Skip",
+        postback: "STEP_INPUT_SKIP|11612473309626368",
+      })
+
+      expect(mockRecordWebhookEvent).toHaveBeenCalledWith(
+        expect.objectContaining({ tap: undefined }),
+      )
+    })
+
+    test("a postback with no message announces nothing", async () => {
+      await send({ text: undefined, postback: "button-a" })
+
+      expect(mockRecordWebhookEvent).not.toHaveBeenCalled()
+    })
+  })
+
+  describe("step input Skip tap", () => {
+    const CHALLENGE_ID = "11612473309626368"
+    const skipPostback = `STEP_INPUT_SKIP|${CHALLENGE_ID}`
+    const pendingStepChallenge = {
+      type: "step",
+      data: {
+        flowId: "flow-1",
+        nodeId: "node-1",
+        stepId: "step-1",
+        attempts: 1,
+        lastAttemptAt: new Date(),
+        challengeId: CHALLENGE_ID,
+      },
+    }
+
+    function tap(overrides: Record<string, unknown> = {}) {
+      return handleCreateWebchatMessage({
+        parsedInput: {
+          text: "Skip",
+          postback: skipPostback,
+          workspaceId: "ws-1",
+          webchatId: "webchat-1",
+          guestConversationId: "guest-1",
+          ...overrides,
+        },
+      })
+    }
+
+    beforeEach(() => {
+      mockConversationFindOrCreate.mockResolvedValue({
+        ...conversation,
+        additionalAttributes: { challenge: pendingStepChallenge },
+      })
+    })
+
+    test("is resolved by its own job after the tap's message is saved, never as a flow action", async () => {
+      await tap()
+
+      expect(mockAutomatedResponseEnqueueFlowAction).not.toHaveBeenCalled()
+      expect(mockIntegrationQueueAdd).toHaveBeenCalledWith(
+        "resolveStepInput",
+        {
+          type: "resolveStepInput",
+          data: {
+            conversationId: "conv-1",
+            contactInboxId: "ci-1",
+            challengeId: CHALLENGE_ID,
+            reason: "user_skipped",
+            messageId: "msg-1",
+            messageCreatedAt: expect.any(Date),
+          },
+        },
+        // Active-only dedup, never a fixed jobId: a retained completed job
+        // would silently drop a later tap.
+        { deduplication: { id: `step-input-conv-1-${CHALLENGE_ID}` } },
+      )
+      expect(mockRepositoryCreate.mock.invocationCallOrder[0]).toBeLessThan(
+        mockIntegrationQueueAdd.mock.invocationCallOrder[0] ?? 0,
+      )
+    })
+
+    test("a failed enqueue surfaces instead of being swallowed with the best-effort jobs", async () => {
+      mockIntegrationQueueAdd.mockImplementation((action: string) =>
+        action === "resolveStepInput"
+          ? Promise.reject(new Error("redis down"))
+          : Promise.resolve(undefined),
+      )
+
+      await expect(tap()).rejects.toThrow("redis down")
+
+      mockIntegrationQueueAdd.mockReset()
+      mockIntegrationQueueAdd.mockResolvedValue(undefined)
+    })
+
+    test("is never also run as a typed reply to the pending challenge", async () => {
+      await tap()
+
+      expect(mockIntegrationQueueAdd).not.toHaveBeenCalledWith(
+        "runChallenge",
+        expect.anything(),
+        expect.anything(),
+      )
+      expect(mockAutomatedResponseEnqueue).not.toHaveBeenCalled()
+    })
+
+    test.each([
+      ["a non-numeric id", "STEP_INPUT_SKIP|abc"],
+      ["an oversized id", "STEP_INPUT_SKIP|99999999999999999999"],
+    ])("treats %s as an ordinary postback", async (_label, postback) => {
+      await tap({ postback })
+
+      expect(mockAutomatedResponseEnqueueFlowAction).toHaveBeenCalledWith(
+        expect.objectContaining({ kind: "postback" }),
+      )
+      expect(mockIntegrationQueueAdd).not.toHaveBeenCalledWith(
+        "resolveStepInput",
+        expect.anything(),
+        expect.anything(),
+      )
+    })
+
+    test("an ordinary button tap on a pending step challenge keeps its existing behavior", async () => {
+      await tap({ postback: "button-a", text: "clicked" })
+
+      expect(mockAutomatedResponseEnqueueFlowAction).toHaveBeenCalled()
+      expect(mockIntegrationQueueAdd).toHaveBeenCalledWith(
+        "runChallenge",
+        expect.anything(),
+        expect.anything(),
+      )
+    })
+
+    test("each typed reply gets its own run, so a quick second answer is never dropped", async () => {
+      let created = 0
+      mockRepositoryCreate.mockImplementation((input) => {
+        created += 1
+        return Promise.resolve({
+          id: `msg-${created}`,
+          ...input,
+          sourceId: null,
+          updatedAt: input.createdAt,
+        })
+      })
+
+      await tap({ postback: undefined, text: "abc" })
+      await tap({ postback: undefined, text: "me@x.com" })
+
+      const runs = mockIntegrationQueueAdd.mock.calls.filter(
+        ([action]) => action === "runChallenge",
+      ) as [string, { data: { messageId: string } }, { jobId?: string }][]
+      expect(runs.map(([, job]) => job.data.messageId)).toEqual([
+        "msg-1",
+        "msg-2",
+      ])
+      expect(runs.map(([, , options]) => options.jobId)).toEqual([
+        "webchat-challenge-conv-1-msg-1",
+        "webchat-challenge-conv-1-msg-2",
+      ])
+      // A deduplicated (dropped) run would never process its message.
+      expect(runs[0]?.[2]).not.toHaveProperty("deduplication")
+    })
+
+    test("a typed reply names the message it answers, so it is judged on its own text", async () => {
+      await tap({ postback: undefined, text: "user@example.com" })
+
+      const [, job] = mockIntegrationQueueAdd.mock.calls.find(
+        ([action]) => action === "runChallenge",
+      ) as [string, { data: Record<string, unknown> }]
+      expect(job.data).toMatchObject({
+        messageId: "msg-1",
+        messageCreatedAt: expect.any(Date),
+      })
+    })
+  })
+
   test("rejects unauthorized webchat origins before resolving conversations", async () => {
     mockFindOrFail.mockResolvedValue({
       inboxId: "inbox-1",
@@ -531,6 +947,52 @@ describe("handleCreateWebchatMessage", () => {
     })
 
     expect(mockContactInboxFindLatest).not.toHaveBeenCalled()
+  })
+
+  test("allows the app's own host even when it is not in authorizedDomains (bot simulator)", async () => {
+    // The bot simulator's widget runs on the app host, not on the simulated
+    // website, so its parentOrigin is always the app host.
+    mockFindOrFail.mockResolvedValue({
+      inboxId: "inbox-1",
+      authorizedDomains: ["example.com"],
+    })
+    mockHeaders.mockResolvedValue(
+      new Headers({ "x-domain": "app.chatbotx.test" }),
+    )
+
+    await handleCreateWebchatMessage({
+      parsedInput: {
+        text: "hello",
+        workspaceId: "ws-1",
+        webchatId: "webchat-1",
+        guestConversationId: "guest-1",
+        parentOrigin: "https://app.chatbotx.test",
+      },
+    }).catch(() => undefined)
+
+    expect(mockContactInboxFindLatest).toHaveBeenCalled()
+  })
+
+  test("still rejects a third-party origin when the app host is known", async () => {
+    mockFindOrFail.mockResolvedValue({
+      inboxId: "inbox-1",
+      authorizedDomains: ["example.com"],
+    })
+    mockHeaders.mockResolvedValue(
+      new Headers({ "x-domain": "app.chatbotx.test" }),
+    )
+
+    await expect(
+      handleCreateWebchatMessage({
+        parsedInput: {
+          text: "hello",
+          workspaceId: "ws-1",
+          webchatId: "webchat-1",
+          guestConversationId: "guest-1",
+          parentOrigin: "https://attacker.test",
+        },
+      }),
+    ).rejects.toMatchObject({ code: "forbidden", httpStatusCode: 403 })
   })
 
   test("rejects an invalid access token even when no authorizedDomains are configured", async () => {
@@ -635,35 +1097,6 @@ describe("handleCreateWebchatMessage — MAC quota", () => {
     guestConversationId: "guest-1",
   }
 
-  const seedNewContactInserts = () => {
-    insertBuilder.returning
-      .mockResolvedValueOnce([
-        {
-          id: "contact-new",
-          workspaceId: "ws-1",
-          createdAt: new Date("2026-06-21T00:00:00Z"),
-        },
-      ])
-      .mockResolvedValueOnce([
-        {
-          id: "ci-new",
-          inboxId: "inbox-1",
-          contactId: "contact-new",
-          sourceId: "guest-1",
-          source: "webchat",
-          channel: "webchat",
-        },
-      ])
-      .mockResolvedValueOnce([
-        {
-          id: "conv-new",
-          workspaceId: "ws-1",
-          contactId: "contact-new",
-          additionalAttributes: null,
-        },
-      ])
-  }
-
   test("does not touch quota for an existing contact", async () => {
     mockContactInboxFindLatest.mockResolvedValue(contactInbox)
 
@@ -689,35 +1122,51 @@ describe("handleCreateWebchatMessage — MAC quota", () => {
 
   test("gates a new contact through the atomic MAC chokepoint", async () => {
     mockContactInboxFindLatest.mockResolvedValue(undefined)
-    seedNewContactInserts()
+    mockFindWebchatByIdForWorkspace.mockResolvedValue({
+      id: "webchat-1",
+      inboxId: "inbox-1",
+      authorizedDomains: [],
+      persistentMenus: [],
+    })
+    mockFindOrCreateGuestConversation.mockResolvedValue({
+      contact: { ...contact, id: "contact-new" },
+      contactInbox: { ...contactInbox, id: "ci-new", sourceId: "guest-1" },
+      conversation: { ...conversation, id: "conv-new" },
+    })
 
     await handleCreateWebchatMessage({ parsedInput: input })
 
-    expect(mockWorkspaceFind).toHaveBeenCalledWith({ where: { id: "ws-1" } })
-    // MAC is gated + consumed atomically with the insert (owner-derived). The
-    // info-only `contacts` counter is recorded inside this chokepoint too, so
-    // the action no longer increments it separately (that would double-count).
-    expect(mockCreateNewContactWithMac).toHaveBeenCalledTimes(1)
-    expect(mockCreateNewContactWithMac).toHaveBeenCalledWith(
-      expect.objectContaining({ ownerId: "owner-1", workspaceId: "ws-1" }),
-    )
-    expect(insertBuilder.values).toHaveBeenCalledWith(
+    // MAC is the owner-derived billing gate and a soft cap on resetting plans:
+    // Redis admission, transactional create, then commit/revoke, all inside
+    // integrationWebchatService.findOrCreateGuestConversation (covered by
+    // integration-webchat-service.test.ts, including the emitContactCreated
+    // call after commit). This action only has to delegate to it and never
+    // increment quota separately (that would double-count).
+    expect(mockFindOrCreateGuestConversation).toHaveBeenCalledWith(
       expect.objectContaining({
-        channel: "webchat",
-        source: "webchat",
+        guestConversationId: "guest-1",
+        integration: expect.objectContaining({ id: "webchat-1" }),
+        workspace: { ownerId: "owner-1" },
+        workspaceId: "ws-1",
       }),
     )
     expect(mockQuotaIncrement).not.toHaveBeenCalled()
   })
 
-  test("emits contact creation and queues the configured welcome flow for a new contact", async () => {
+  test("queues the configured welcome flow for a new contact", async () => {
     mockContactInboxFindLatest.mockResolvedValue(undefined)
-    mockFindOrFail.mockResolvedValue({
+    mockFindWebchatByIdForWorkspace.mockResolvedValue({
+      id: "webchat-1",
       inboxId: "inbox-1",
       authorizedDomains: [],
+      persistentMenus: [],
       welcomeFlowId: "flow-1",
     })
-    seedNewContactInserts()
+    mockFindOrCreateGuestConversation.mockResolvedValue({
+      contact: { ...contact, id: "contact-new" },
+      contactInbox: { ...contactInbox, id: "ci-new", sourceId: "guest-1" },
+      conversation: { ...conversation, id: "conv-new" },
+    })
 
     await handleCreateWebchatMessage({
       parsedInput: {
@@ -726,13 +1175,6 @@ describe("handleCreateWebchatMessage — MAC quota", () => {
       },
     })
 
-    expect(mockEmitContactCreated).toHaveBeenCalledWith(
-      "ws-1",
-      "contact-new",
-      undefined,
-      undefined,
-      undefined,
-    )
     expect(mockIntegrationQueueAdd).toHaveBeenCalledWith(
       "sendFlow",
       expect.objectContaining({
@@ -749,7 +1191,17 @@ describe("handleCreateWebchatMessage — MAC quota", () => {
 
   test("does not queue a welcome flow when it is not configured", async () => {
     mockContactInboxFindLatest.mockResolvedValue(undefined)
-    seedNewContactInserts()
+    mockFindWebchatByIdForWorkspace.mockResolvedValue({
+      id: "webchat-1",
+      inboxId: "inbox-1",
+      authorizedDomains: [],
+      persistentMenus: [],
+    })
+    mockFindOrCreateGuestConversation.mockResolvedValue({
+      contact: { ...contact, id: "contact-new" },
+      contactInbox: { ...contactInbox, id: "ci-new", sourceId: "guest-1" },
+      conversation: { ...conversation, id: "conv-new" },
+    })
 
     await handleCreateWebchatMessage({
       parsedInput: {
@@ -758,7 +1210,6 @@ describe("handleCreateWebchatMessage — MAC quota", () => {
       },
     })
 
-    expect(mockEmitContactCreated).toHaveBeenCalledTimes(1)
     expect(mockIntegrationQueueAdd).not.toHaveBeenCalledWith(
       "sendFlow",
       expect.anything(),
@@ -767,10 +1218,7 @@ describe("handleCreateWebchatMessage — MAC quota", () => {
 
   test("rejects and creates nothing when the MAC limit is reached", async () => {
     mockContactInboxFindLatest.mockResolvedValue(undefined)
-    mockCreateNewContactWithMac.mockResolvedValue({
-      ok: false,
-      level: "user",
-    })
+    mockFindOrCreateGuestConversation.mockResolvedValue(null)
 
     await expect(
       handleCreateWebchatMessage({ parsedInput: input }),
@@ -779,56 +1227,7 @@ describe("handleCreateWebchatMessage — MAC quota", () => {
       code: "quotaExceeded",
     })
 
-    expect(tx.insert).not.toHaveBeenCalled()
     expect(mockQuotaIncrement).not.toHaveBeenCalled()
-  })
-
-  test("stores locale and timezone on new webchat contacts", async () => {
-    mockContactInboxFindLatest.mockResolvedValue(undefined)
-    seedNewContactInserts()
-
-    await handleCreateWebchatMessage({
-      parsedInput: {
-        ...input,
-        locale: "vi-VN",
-        timezone: "Asia/Ho_Chi_Minh",
-      },
-    })
-
-    expect(insertBuilder.values).toHaveBeenCalledWith(
-      expect.objectContaining({
-        firstName: "Guest",
-        locale: "vi_VN",
-        timezone: "Asia/Ho_Chi_Minh",
-      }),
-    )
-    expect(insertBuilder.values).toHaveBeenCalledWith(
-      expect.objectContaining({
-        channel: "webchat",
-        language: "vi",
-      }),
-    )
-  })
-
-  test("creates new webchat contacts when locale and timezone are absent", async () => {
-    mockContactInboxFindLatest.mockResolvedValue(undefined)
-    seedNewContactInserts()
-
-    await handleCreateWebchatMessage({ parsedInput: input })
-
-    expect(insertBuilder.values).toHaveBeenCalledWith(
-      expect.objectContaining({
-        firstName: "Guest",
-        locale: undefined,
-        timezone: undefined,
-      }),
-    )
-    expect(insertBuilder.values).toHaveBeenCalledWith(
-      expect.objectContaining({
-        channel: "webchat",
-        language: undefined,
-      }),
-    )
   })
 
   test("does not create a contact for existing webchat inbox even with payload locale and timezone", async () => {
@@ -843,5 +1242,128 @@ describe("handleCreateWebchatMessage — MAC quota", () => {
     })
 
     expect(tx.insert).not.toHaveBeenCalled()
+  })
+})
+
+describe("handleCreateWebchatMessage — contact info capture event", () => {
+  const send = (text: string, targetCountry: string | null = "VN") => {
+    mockWorkspaceFind.mockResolvedValue({ ownerId: "owner-1", targetCountry })
+    return handleCreateWebchatMessage({
+      parsedInput: {
+        text,
+        workspaceId: "ws-1",
+        webchatId: "webchat-1",
+        guestConversationId: "guest-1",
+      },
+    })
+  }
+  const receivedPayload = () =>
+    mockEmit.mock.calls.find(([type]) => type === "message:received")?.[1]
+
+  beforeEach(() => {
+    resetCommonMocks()
+    mockAdsAttributionHints.mockReturnValue({})
+    mockContactInboxFindLatest.mockResolvedValue(contactInbox)
+  })
+
+  test("carries the attribution hints, read from the contact inbox as it was before the message", async () => {
+    const lastIncomingMessageAt = new Date("2026-11-01T00:00:00.000Z")
+    mockContactInboxFindLatest.mockResolvedValue({
+      ...contactInbox,
+      lastIncomingMessageAt,
+    })
+    mockAdsAttributionHints.mockReturnValue({
+      mayStartConversation: true,
+      hasPhone: true,
+    })
+
+    await send("0901234567", "VN")
+
+    expect(mockAdsAttributionHints).toHaveBeenCalledWith(
+      expect.objectContaining({
+        lastIncomingMessageAt,
+        infoTypes: ["phone"],
+      }),
+    )
+    expect(receivedPayload()).toMatchObject({
+      mayStartConversation: true,
+      hasPhone: true,
+    })
+  })
+
+  test("carries the kinds, conversation and its creation time, never the values", async () => {
+    await send("call me on +84901234567 or a@example.com")
+
+    const payload = receivedPayload()
+    expect(payload.origin).toBe("inbound")
+    expect(payload.messageId).toBe("msg-1")
+    expect(payload.contactInfoCapture).toEqual({
+      infoTypes: ["phone", "email"],
+      conversationId: "conv-1",
+      conversationCreatedAt: "2026-11-18T08:00:00.000Z",
+    })
+    const serialized = JSON.stringify(payload)
+    expect(serialized).not.toContain("84901234567")
+    expect(serialized).not.toContain("a@example.com")
+  })
+
+  test("a phone alone and an email alone each carry a single kind", async () => {
+    await send("+84901234567")
+    expect(receivedPayload().contactInfoCapture.infoTypes).toEqual(["phone"])
+
+    mockEmit.mockClear()
+    await send("write to a@example.com please")
+    expect(receivedPayload().contactInfoCapture.infoTypes).toEqual(["email"])
+  })
+
+  test("a national number is detected with the workspace target country and with none", async () => {
+    await send("0901234567", "VN")
+    expect(receivedPayload().contactInfoCapture.infoTypes).toEqual(["phone"])
+
+    mockEmit.mockClear()
+    await send("0901234567", null)
+    expect(receivedPayload().contactInfoCapture.infoTypes).toEqual(["phone"])
+  })
+
+  test("omits the field when the text holds neither, and for very short text", async () => {
+    await send("just chatting here")
+    expect(receivedPayload().contactInfoCapture).toBeUndefined()
+
+    mockEmit.mockClear()
+    await send("ok")
+    expect(receivedPayload().contactInfoCapture).toBeUndefined()
+  })
+
+  test("the capture statistic reads the phone in the text", async () => {
+    await send("call me on +84901234567")
+
+    expect(receivedPayload().contactInfoCapture.infoTypes).toEqual(["phone"])
+  })
+
+  test("never writes the contact: webchat keeps not storing phone/email from messages", async () => {
+    await send("+84901234567 a@example.com")
+
+    expect(mockDbUpdate).not.toHaveBeenCalled()
+  })
+
+  test("adds no queries, queue jobs or lookups to the hot path", async () => {
+    const counts = () => ({
+      workspace: mockWorkspaceFind.mock.calls.length,
+      conversation: mockConversationFindOrCreate.mock.calls.length,
+      contact: mockContactFindById.mock.calls.length,
+      dbUpdate: mockDbUpdate.mock.calls.length,
+      create: mockRepositoryCreate.mock.calls.length,
+      activity: mockRecordGuestMessage.mock.calls.length,
+      chat: mockChatQueueAdd.mock.calls.length,
+      integration: mockIntegrationQueueAdd.mock.calls.length,
+    })
+
+    await send("just chatting here")
+    const without = counts()
+    resetCommonMocks()
+    mockContactInboxFindLatest.mockResolvedValue(contactInbox)
+    await send("+84901234567 a@example.com")
+
+    expect(counts()).toEqual(without)
   })
 })

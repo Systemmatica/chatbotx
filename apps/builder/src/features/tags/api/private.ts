@@ -1,14 +1,17 @@
-import { zodBigintAsString } from "@chatbotx.io/utils"
-import z from "zod"
+import { tagService } from "@chatbotx.io/business"
+import { requireContactAccessForMember } from "@/features/contacts/permissions"
 import { withWorkspaceIdSchema } from "@/features/workspaces/schema/resource"
 import { workspaceAuthorizedMidddleware } from "@/middlewares/auth"
 import { authorizedAPI } from "@/orpc"
-import { createTag } from "../actions/create-tag-action"
-import { deleteTags } from "../actions/delete-tag-action"
-import { updateTag } from "../actions/update-tag-action"
 import { listTags } from "../queries"
-import { createTagRequest, updateTagSchema } from "../schema/action"
-import { listTagsRequest, listTagsResponse } from "../schema/query"
+import {
+  listAppliedTagIdsRequest,
+  listAppliedTagIdsResponse,
+  listTagOptionsRequest,
+  listTagOptionsResponse,
+  listTagsRequest,
+  listTagsResponse,
+} from "../schema/query"
 
 const privateListWorkspaceTagsAPI = authorizedAPI
   .route({
@@ -22,71 +25,56 @@ const privateListWorkspaceTagsAPI = authorizedAPI
   .output(listTagsResponse)
   .handler(async ({ input }) => await listTags(input))
 
-const privateCreateWorkspaceTagAPI = authorizedAPI
+const privateListWorkspaceTagOptionsAPI = authorizedAPI
+  .route({
+    method: "GET",
+    path: "/workspaces/{workspaceId}/tag-options",
+    summary: "List tags as picker options (id, name, color; no contact counts)",
+    tags: ["Tags"],
+  })
+  .input(listTagOptionsRequest)
+  .use(workspaceAuthorizedMidddleware, (input) => input.workspaceId)
+  .output(listTagOptionsResponse)
+  .handler(async ({ input, context }) => {
+    if (input.contactId) {
+      // Same gate as the by-id tag actions and `getContact`: a contact outside
+      // the member's scope or workspace is not found.
+      await requireContactAccessForMember({
+        permissions: context.workspaceMember.permissions,
+        userId: context.user.id,
+        workspaceId: input.workspaceId,
+        contactId: input.contactId,
+      })
+    }
+    return await tagService.listOptions(input)
+  })
+
+// Realtime/UI plumbing (AGENTS.md invariant 23 exemption, like the tag preview
+// refresh endpoint): it lets the composer grid re-check the tags it already
+// shows after a `contactTagsChanged` echo without refetching every page. The
+// public equivalent is `contacts.listTags`.
+const privateListAppliedTagIdsAPI = authorizedAPI
   .route({
     method: "POST",
-    path: "/workspaces/{workspaceId}/tags",
-    summary: "Create a tag",
+    path: "/workspaces/{workspaceId}/contacts/{contactId}/applied-tag-ids",
+    summary: "Which of the given tags a contact has (grid refresh)",
     tags: ["Tags"],
   })
-  .input(createTagRequest.and(withWorkspaceIdSchema))
+  .input(listAppliedTagIdsRequest)
   .use(workspaceAuthorizedMidddleware, (input) => input.workspaceId)
-  .output(z.object({ id: zodBigintAsString() }))
-  .handler(async ({ input }) => {
-    const { data } = await createTag(input)
-    return { id: data.id }
-  })
-
-const privateUpdateTagAPI = authorizedAPI
-  .route({
-    method: "PUT",
-    path: "/workspaces/{workspaceId}/tags/{id}",
-    summary: "Update tag",
-    tags: ["Tags"],
-  })
-  .input(
-    updateTagSchema.and(withWorkspaceIdSchema).and(
-      z.object({
-        id: zodBigintAsString(),
-      }),
-    ),
-  )
-  .use(workspaceAuthorizedMidddleware, (input) => input.workspaceId)
-  .handler(async ({ input }) => {
-    const { id, workspaceId, ...rest } = input
-    return await updateTag({
-      workspaceId,
-      id,
-      parsedInput: rest,
+  .output(listAppliedTagIdsResponse)
+  .handler(async ({ input, context }) => {
+    await requireContactAccessForMember({
+      permissions: context.workspaceMember.permissions,
+      userId: context.user.id,
+      workspaceId: input.workspaceId,
+      contactId: input.contactId,
     })
-  })
-
-const privateDeleteTagsAPI = authorizedAPI
-  .route({
-    method: "DELETE",
-    path: "/workspaces/{workspaceId}/tags/{id}",
-    summary: "Delete tag",
-    tags: ["Tags"],
-  })
-  .input(
-    withWorkspaceIdSchema.and(
-      z.object({
-        id: zodBigintAsString(),
-      }),
-    ),
-  )
-  .use(workspaceAuthorizedMidddleware, (input) => input.workspaceId)
-  .handler(async ({ input }) => {
-    const { workspaceId, id } = input
-    return await deleteTags({
-      workspaceId,
-      ids: [id],
-    })
+    return { appliedTagIds: await tagService.listAppliedTagIds(input) }
   })
 
 export const privateTagsAPI = {
+  privateListAppliedTagIdsAPI,
+  privateListWorkspaceTagOptionsAPI,
   privateListWorkspaceTagsAPI,
-  privateCreateWorkspaceTagAPI,
-  privateUpdateTagAPI,
-  privateDeleteTagsAPI,
 }

@@ -1,7 +1,8 @@
-import { type AIProvider, aiProviders } from "../schemas/ai-model"
+import { type AIByokProvider, aiProviders } from "../schemas/ai-model"
 import { claudeModelOptions, claudeModels } from "./claude"
 import { deepseekModelOptions, deepseekModels } from "./deepseek"
 import { geminiModelOptions, geminiModels } from "./gemini"
+import { museModelOptions, museModels } from "./muse"
 import { openaiModelOptions, openaiModels } from "./openai"
 import { openrouterModelOptions, openrouterModels } from "./openrouter"
 
@@ -13,7 +14,8 @@ export type AiChatModelOption = { label: string; value: string }
  * new provider here automatically surfaces it in the agent model picker.
  */
 export type AiChatProviderConfig = {
-  provider: AIProvider
+  // BYOK only: AI Platform has no key of its own to connect.
+  provider: AIByokProvider
   modelOptions: AiChatModelOption[]
   defaultModel: string
 }
@@ -43,11 +45,16 @@ export const aiChatProviders: readonly AiChatProviderConfig[] = [
   {
     provider: aiProviders.enum.deepseek,
     modelOptions: deepseekModelOptions,
-    defaultModel: deepseekModels.enum["deepseek-v4-flash"],
+    defaultModel: deepseekModels.enum["deepseek-flash"],
   },
   {
     provider: aiProviders.enum.openrouter,
     modelOptions: openrouterModelOptions,
     defaultModel: openrouterModels.enum["openai/gpt-5.4-mini"],
+  },
+  {
+    provider: aiProviders.enum.muse,
+    modelOptions: museModelOptions,
+    defaultModel: museModels.enum["muse-spark-1.3"],
   },
 ]

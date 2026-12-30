@@ -208,6 +208,27 @@ class QuestionnaireSubmissionService extends BaseService {
     }
   }
 
+  /**
+   * The contact's newest completed submission that carries a score, across all
+   * questionnaires. Backs the `{{last_points}}` variable, so it is a single
+   * indexed `LIMIT 1` read (QuestionnaireSubmission_workspaceId_contactId_completedAt_idx).
+   */
+  async findLatestCompletedForContact(input: {
+    workspaceId: string
+    contactId: string
+  }) {
+    return await db.query.questionnaireSubmissionModel.findFirst({
+      where: {
+        workspaceId: input.workspaceId,
+        contactId: input.contactId,
+        status: "completed",
+        totalPoints: { isNotNull: true },
+      },
+      orderBy: { completedAt: "desc" },
+      columns: { id: true, totalPoints: true },
+    })
+  }
+
   async startOrResume(input: {
     workspaceId: string
     questionnaireId: string
@@ -431,7 +452,8 @@ class QuestionnaireSubmissionService extends BaseService {
     attempts: number
     triggerMessageId?: string
   }) {
-    return await db.transaction(async (tx) => {
+    const afterCommit: Array<() => Promise<void>> = []
+    const result = await db.transaction(async (tx) => {
       await tx.execute(sql`
         SELECT 1
         FROM ${questionnaireSubmissionModel}
@@ -520,11 +542,12 @@ class QuestionnaireSubmissionService extends BaseService {
           const nextQuestion = questions[currentIndex + 1]
 
           if (!nextQuestion) {
+            const completedAt = new Date()
             await tx
               .update(questionnaireSubmissionModel)
               .set({
                 status: "completed",
-                completedAt: new Date(),
+                completedAt,
                 currentQuestionId: null,
                 currentQuestionSentAt: null,
                 lastAnsweredMessageId: input.triggerMessageId ?? null,
@@ -534,6 +557,7 @@ class QuestionnaireSubmissionService extends BaseService {
               status: "completed" as const,
               submissionId: submission.id,
               triggerFlowId: questionnaire.triggerFlowId,
+              completedAt,
             }
           }
 
@@ -622,7 +646,9 @@ class QuestionnaireSubmissionService extends BaseService {
           contactId: input.contactId,
           fieldName: question.systemFieldKey,
           value: this.answerValueToString(parsed.value),
+          provenance: "customerProvided",
           tx,
+          afterCommit: (callback) => afterCommit.push(callback),
         })
       }
 
@@ -647,12 +673,13 @@ class QuestionnaireSubmissionService extends BaseService {
         : null
 
       if (!nextQuestion) {
+        const completedAt = new Date()
         await tx
           .update(questionnaireSubmissionModel)
           .set({
             status: "completed",
             totalPoints,
-            completedAt: new Date(),
+            completedAt,
             currentQuestionId: null,
             currentQuestionSentAt: null,
             lastAnsweredMessageId: input.triggerMessageId ?? null,
@@ -662,6 +689,7 @@ class QuestionnaireSubmissionService extends BaseService {
           status: "completed" as const,
           submissionId: submission.id,
           triggerFlowId: questionnaire.triggerFlowId,
+          completedAt,
         }
       }
 
@@ -682,6 +710,10 @@ class QuestionnaireSubmissionService extends BaseService {
         sentAt,
       }
     })
+    for (const callback of afterCommit) {
+      await callback()
+    }
+    return result
   }
 
   async cancel(

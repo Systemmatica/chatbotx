@@ -1,7 +1,7 @@
 "use client"
 
 import { useCallback, useEffect, useMemo, useState } from "react"
-import type { ContactFilterCriteria } from "@/features/contact-filter/schemas"
+import type { ContactFilterCriteria } from "@/features/contact-filter/schema"
 import type { KanbanBoardResource } from "@/features/kanban/schemas/resource"
 import type { LeadMagnetWithStatsResource } from "@/features/lead-magnets/schemas/resource"
 import { client } from "@/lib/orpc/orpc"

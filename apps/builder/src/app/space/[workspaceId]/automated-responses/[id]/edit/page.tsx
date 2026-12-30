@@ -1,6 +1,7 @@
 import { notFound } from "next/navigation"
 import EditAutomatedResponseForm from "@/features/automated-response/edit-automated-response-form"
 import { findAutomatedResponse } from "@/features/automated-response/queries"
+import { LockedEditorGuard } from "@/features/templates/components/locked-editor-guard"
 import { withWorkspaceIdAndIdSchema } from "@/features/workspaces/schema/resource"
 
 export default async function EditAutomatedResponePage({
@@ -14,15 +15,26 @@ export default async function EditAutomatedResponePage({
   }
 
   const { workspaceId, id } = data
-  const automatedResponse = await findAutomatedResponse({ workspaceId, id })
+  const automatedResponse = await findAutomatedResponse({
+    workspaceId,
+    id,
+    type: "inbound",
+  })
   if (!automatedResponse) {
     return notFound()
   }
 
   return (
-    <EditAutomatedResponseForm
-      automatedResponse={automatedResponse}
+    <LockedEditorGuard
+      resourceId={id}
+      resourceKind="automatedResponse"
       workspaceId={workspaceId}
-    />
+    >
+      <EditAutomatedResponseForm
+        automatedResponse={automatedResponse}
+        type="inbound"
+        workspaceId={workspaceId}
+      />
+    </LockedEditorGuard>
   )
 }

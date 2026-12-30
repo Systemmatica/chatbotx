@@ -6,6 +6,7 @@ import {
 import { AuthType, type SecretTextAuthValue } from "@chatbotx.io/sdk"
 import { createId } from "@chatbotx.io/utils"
 import { BaseService } from "../base.service"
+import { validationException } from "../errors"
 import {
   normalizeOpenaiCompatibleBaseUrl,
   validateOpenaiCompatibleBaseUrlForEnvironment,
@@ -127,6 +128,8 @@ class IntegrationOpenaiCompatibleService extends BaseService {
       }
       throw error
     }
+
+    await this.audit("connect", "connected a new OpenAI-compatible integration")
   }
 
   async update(
@@ -157,6 +160,18 @@ class IntegrationOpenaiCompatibleService extends BaseService {
             )
     }
 
+    if (
+      apiKey === undefined &&
+      baseURL !== undefined &&
+      existing.auth &&
+      new URL(existing.baseURL).origin !== new URL(baseURL).origin
+    ) {
+      throw validationException(
+        "apiKey",
+        "Enter the API key again to use a different base URL origin",
+      )
+    }
+
     try {
       await db
         .update(integrationOpenaiCompatibleModel)
@@ -177,6 +192,11 @@ class IntegrationOpenaiCompatibleService extends BaseService {
       }
       throw error
     }
+
+    await this.audit(
+      "update",
+      "updated the OpenAI-compatible integration configuration",
+    )
   }
 
   async disconnect(workspaceId: string, id: string) {
@@ -187,6 +207,11 @@ class IntegrationOpenaiCompatibleService extends BaseService {
     await db
       .delete(integrationModel)
       .where(eq(integrationModel.id, existing.integrationId))
+
+    await this.audit(
+      "disconnect",
+      "disconnected the OpenAI-compatible integration",
+    )
   }
 
   private createAuth(apiKey?: string | null): SecretTextAuthValue | null {

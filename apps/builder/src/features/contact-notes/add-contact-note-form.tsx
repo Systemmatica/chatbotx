@@ -9,7 +9,7 @@ import { useTranslations } from "next-intl"
 import { toast } from "sonner"
 import { createContactNoteAction } from "./actions/create-contact-note.action"
 import { MentionTextareaField } from "./components/mention-textarea-field"
-import { addContactNoteRequest } from "./schemas/action"
+import { addContactNoteRequest } from "./schema/action"
 
 export function AddContactForm({
   workspaceId,

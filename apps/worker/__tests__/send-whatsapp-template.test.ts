@@ -8,8 +8,6 @@ const {
   mockRepositoryCreate,
   mockRepositoryUpdateSourceId,
   mockCreateMessageRepository,
-  mockDbInsert,
-  mockDbUpdate,
   mockBroadcast,
   mockEmit,
   mockValidateTemplate,
@@ -19,22 +17,14 @@ const {
   mockConvertButtons,
   mockParseSdkError,
   mockRecordSendFailure,
-  mockDbSet,
+  mockRecordOutboundMessageActivity,
+  mockInvalidateTracking,
   mockEnqueueIntegrationJob,
+  mockFindSendableBroadcast,
+  mockResolveSendAfterBroadcastStop,
+  mockMarkReadByOutbound,
+  mockMarkStatusBranch,
 } = vi.hoisted(() => {
-  const mockDbSet = vi.fn()
-  const updateChain = { set: mockDbSet, where: vi.fn() }
-  updateChain.set.mockReturnValue(updateChain)
-  updateChain.where.mockResolvedValue(undefined)
-  const mockDbUpdate = vi.fn().mockReturnValue(updateChain)
-
-  const insertChain = {
-    values: vi.fn(),
-    returning: vi.fn().mockResolvedValue([]),
-  }
-  insertChain.values.mockReturnValue(insertChain)
-  const mockDbInsert = vi.fn().mockReturnValue(insertChain)
-
   const mockRepositoryCreate = vi.fn().mockResolvedValue({
     id: "msg-created",
     contactInboxId: "ci-1",
@@ -61,8 +51,6 @@ const {
     mockRepositoryCreate,
     mockRepositoryUpdateSourceId,
     mockCreateMessageRepository,
-    mockDbInsert,
-    mockDbUpdate,
     mockBroadcast: vi.fn(),
     mockEmit: vi.fn().mockResolvedValue(undefined),
     mockValidateTemplate: vi.fn().mockResolvedValue({
@@ -78,12 +66,19 @@ const {
     mockContactVariables: vi.fn().mockResolvedValue([]),
     mockSendFlowStep: vi
       .fn()
-      .mockResolvedValue({ messageIds: ["provider-wa-1"] }),
+      .mockResolvedValue({ messageIds: ["provider-wa-1"], sentCount: 1 }),
     mockConvertButtons: vi.fn().mockReturnValue([]),
     mockParseSdkError: vi.fn().mockResolvedValue({ message: "sdk error" }),
     mockRecordSendFailure: vi.fn().mockResolvedValue(undefined),
-    mockDbSet,
+    mockRecordOutboundMessageActivity: vi
+      .fn()
+      .mockResolvedValue({ cacheTags: ["contacts:contact-1:contact-inboxes"] }),
+    mockInvalidateTracking: vi.fn().mockResolvedValue(undefined),
     mockEnqueueIntegrationJob: vi.fn().mockResolvedValue(undefined),
+    mockFindSendableBroadcast: vi.fn().mockResolvedValue({ id: "broadcast-1" }),
+    mockResolveSendAfterBroadcastStop: vi.fn().mockResolvedValue(false),
+    mockMarkReadByOutbound: vi.fn().mockResolvedValue(true),
+    mockMarkStatusBranch: vi.fn().mockResolvedValue(undefined),
   }
 })
 
@@ -93,22 +88,6 @@ const {
 
 vi.mock("@chatbotx.io/database/repositories", () => ({
   createMessageRepository: mockCreateMessageRepository,
-}))
-
-vi.mock("@chatbotx.io/database/client", () => ({
-  db: {
-    insert: mockDbInsert,
-    update: mockDbUpdate,
-    transaction: vi
-      .fn()
-      .mockImplementation((fn: (tx: unknown) => unknown) =>
-        fn({ update: mockDbUpdate }),
-      ),
-    query: {
-      conversationModel: { findFirst: vi.fn().mockResolvedValue(null) },
-    },
-  },
-  eq: vi.fn((col: unknown, val: unknown) => ({ __eq: [col, val] })),
 }))
 
 vi.mock("@chatbotx.io/database/schema", () => ({
@@ -125,14 +104,63 @@ vi.mock("@chatbotx.io/worker-config", () => ({
 }))
 
 vi.mock("@chatbotx.io/business", () => ({
-  broadcastToWorkspaceParty: mockBroadcast,
+  recordStoredMessageWebhookEventBestEffort: vi
+    .fn()
+    .mockResolvedValue(undefined),
+  recordMessageWebhookEventBestEffort: vi.fn().mockResolvedValue(undefined),
+  recordMessageWebhookEvent: vi.fn().mockResolvedValue(undefined),
+  publishWorkspaceRealtimeEvent: mockBroadcast,
+  queueWorkspaceRealtimeEvent: mockBroadcast,
+  queueMessageCreatedEvent: (
+    workspaceId: string,
+    data: unknown,
+    conversation: {
+      assignedInboxTeamId?: string | null
+      assignedUserId?: string | null
+      inboxId?: string | null
+    },
+  ) =>
+    mockBroadcast(workspaceId, {
+      eventType: "messageCreated",
+      data,
+      route: {
+        assignedTeamIds: conversation.assignedInboxTeamId
+          ? [conversation.assignedInboxTeamId]
+          : [],
+        assignedUserIds: conversation.assignedUserId
+          ? [conversation.assignedUserId]
+          : [],
+        ...(conversation.inboxId ? { inboxId: conversation.inboxId } : {}),
+      },
+    }),
+  messageStatusBranchService: { mark: mockMarkStatusBranch },
   contactInboxService: {
-    recordOutboundMessageCreated: vi
-      .fn()
-      .mockResolvedValue({ cacheTags: ["contacts:contact-1:contact-inboxes"] }),
-    recordOutboundMessageSent: vi.fn().mockResolvedValue(undefined),
     recordSendFailure: mockRecordSendFailure,
-    invalidateTracking: vi.fn().mockResolvedValue(undefined),
+    invalidateTracking: mockInvalidateTracking,
+  },
+  conversationService: {
+    markReadByOutbound: mockMarkReadByOutbound,
+    recordOutboundMessageActivity: mockRecordOutboundMessageActivity,
+  },
+  broadcastService: {
+    findSendableBroadcast: mockFindSendableBroadcast,
+    resolveSendAfterBroadcastStop: mockResolveSendAfterBroadcastStop,
+  },
+  messageService: {
+    create: async (...args: unknown[]) =>
+      (await mockCreateMessageRepository()).create(...args),
+    updateSourceId: async (input: {
+      createdAt: Date
+      id: string
+      sourceId: string
+      workspaceId: string
+    }) =>
+      (await mockCreateMessageRepository()).updateSourceId(
+        input.id,
+        input.sourceId,
+        input.workspaceId,
+        input.createdAt,
+      ),
   },
 }))
 
@@ -140,8 +168,9 @@ vi.mock("@chatbotx.io/event-bus", () => ({
   emit: mockEmit,
 }))
 
-vi.mock("@chatbotx.io/partysocket-config", () => ({
+vi.mock("@chatbotx.io/realtime-protocol", () => ({
   RealtimeEventType: { messageCreated: "messageCreated" },
+  routeForConversation: vi.fn(),
 }))
 
 vi.mock("@chatbotx.io/sdk", async (importOriginal) => {
@@ -184,8 +213,34 @@ vi.mock("../src/lib/logger", () => ({
   logger: { error: vi.fn(), warn: vi.fn(), info: vi.fn(), debug: vi.fn() },
 }))
 
+// The delivery helpers are stubbed with the real contract (sentCount > 0 →
+// delivered; mark-read forwards to conversationService.markReadByOutbound) so
+// this file checks the handler's wiring; the helpers themselves are covered by
+// send-message-handler.test.ts.
+const mockRecordTemplateSent = vi.hoisted(() =>
+  vi.fn().mockResolvedValue(undefined),
+)
+
+vi.mock("../src/chat/handlers/record-template-sent", () => ({
+  recordTemplateSent: mockRecordTemplateSent,
+}))
+
+const mockSettleFailedTemplateMessage = vi.hoisted(() =>
+  vi.fn().mockResolvedValue("removed"),
+)
+
+const mockRecordOutgoingWebhookEvent = vi.hoisted(() =>
+  vi.fn().mockResolvedValue(undefined),
+)
+
 vi.mock("../src/chat/handlers/send-message", () => ({
+  recordOutgoingWebhookEvent: mockRecordOutgoingWebhookEvent,
+  isDeliveredDirectMessage: ({ result }: { result: { sentCount: number } }) =>
+    result.sentCount > 0,
+  markConversationReadAfterDelivery: (props: unknown) =>
+    mockMarkReadByOutbound(props),
   sendFlowStepToChannel: mockSendFlowStep,
+  settleFailedTemplateMessage: mockSettleFailedTemplateMessage,
 }))
 
 vi.mock("../src/chat/handlers/send-flow-step", () => ({
@@ -198,9 +253,11 @@ vi.mock("../src/chat/handlers/send-flow-step", () => ({
 
 import type { ProcessWhatsappTemplateParams } from "../src/chat/handlers/send-whatsapp-template"
 
-const { processWhatsappTemplate, sendWhatsappTemplateMessage } = await import(
-  "../src/chat/handlers/send-whatsapp-template"
-)
+const {
+  processWhatsappTemplate,
+  sendWhatsappTemplateMessage,
+  sendWhatsappTemplateToConversation,
+} = await import("../src/chat/handlers/send-whatsapp-template")
 const { ChannelError, ChannelErrorCategory } = await import("@chatbotx.io/sdk")
 
 // ---------------------------------------------------------------------------
@@ -276,8 +333,34 @@ describe("processWhatsappTemplate", () => {
     })
     mockReplaceVariables.mockResolvedValue([])
     mockContactVariables.mockResolvedValue([])
-    mockSendFlowStep.mockResolvedValue({ messageIds: ["provider-wa-1"] })
+    mockSendFlowStep.mockResolvedValue({
+      messageIds: ["provider-wa-1"],
+      sentCount: 1,
+    })
     mockEmit.mockResolvedValue(undefined)
+  })
+
+  test.each([
+    ["inbox", true],
+    ["api", true],
+    [undefined, false],
+  ] as const)("a flow template sent with sendFrom %s stamps the member: %s", async (sendFrom, stamped) => {
+    await processWhatsappTemplate({
+      conversation: fakeConversation,
+      contactInbox: fakeContactInbox,
+      template: fakeTemplate,
+      sentByUserId: "user-1",
+      sendFrom,
+    })
+
+    const [created] = mockRepositoryCreate.mock.calls[0] as [
+      { contentAttributes: Record<string, unknown> },
+    ]
+    if (stamped) {
+      expect(created.contentAttributes).toHaveProperty("sentByUserId", "user-1")
+    } else {
+      expect(created.contentAttributes).not.toHaveProperty("sentByUserId")
+    }
   })
 
   test("calls repository.create() to insert outbound message", async () => {
@@ -297,20 +380,36 @@ describe("processWhatsappTemplate", () => {
         conversationId: "conv-1",
       }),
     )
+    // Template sends honour the inbox option like any other bot message.
+    expect(mockMarkReadByOutbound).toHaveBeenCalledWith({
+      workspaceId: "ws-1",
+      conversationId: "conv-1",
+      inboxId: "inbox-1",
+      readAt: new Date("2026-01-01T00:00:00Z"),
+      silent: false,
+    })
   })
 
-  test("does NOT call db.insert directly for message creation", async () => {
+  test("does not mark the conversation read when the provider accepted nothing", async () => {
+    mockSendFlowStep.mockResolvedValueOnce({ messageIds: [], sentCount: 0 })
+
     await processWhatsappTemplate({
       conversation: fakeConversation,
       contactInbox: fakeContactInbox,
       template: fakeTemplate,
     })
 
-    const messageModelMock = (await import("@chatbotx.io/database/schema"))
-      .messageModel
-    for (const call of mockDbInsert.mock.calls) {
-      expect(call[0]).not.toBe(messageModelMock)
-    }
+    expect(mockMarkReadByOutbound).not.toHaveBeenCalled()
+  })
+
+  test("does NOT call db.insert directly for message creation — goes through the message repository", async () => {
+    await processWhatsappTemplate({
+      conversation: fakeConversation,
+      contactInbox: fakeContactInbox,
+      template: fakeTemplate,
+    })
+
+    expect(mockRepositoryCreate).toHaveBeenCalledTimes(1)
   })
 
   test("broadcasts realtime event after message created", async () => {
@@ -323,6 +422,47 @@ describe("processWhatsappTemplate", () => {
     expect(mockBroadcast).toHaveBeenCalledWith(
       "ws-1",
       expect.objectContaining({ eventType: "messageCreated" }),
+    )
+  })
+
+  test("keeps bulk template persistence and delivery silent", async () => {
+    await processWhatsappTemplate({
+      conversation: fakeConversation,
+      contactInbox: fakeContactInbox,
+      template: fakeTemplate,
+      metadata: {
+        type: "sequenceSchedule",
+        sequenceStepId: "sequence-step-1",
+        sequenceId: "sequence-1",
+        dispatchId: "dispatch-1",
+        contactInboxId: "ci-1",
+      },
+    })
+
+    expect(mockBroadcast).not.toHaveBeenCalled()
+    expect(mockRecordOutboundMessageActivity).toHaveBeenCalledWith(
+      expect.objectContaining({ closeHumanReplyWindow: false }),
+    )
+    expect(mockMarkReadByOutbound).toHaveBeenCalledWith(
+      expect.objectContaining({ silent: true }),
+    )
+  })
+
+  test("builds the variable context with the inbox sender of the running flow", async () => {
+    await processWhatsappTemplate({
+      conversation: fakeConversation,
+      contactInbox: fakeContactInbox,
+      template: {
+        id: "tmpl-wa-1",
+        name: "wa-template",
+        language: "en",
+        params: { body: [{ type: "text", text: "{{admin_name}}" }] },
+      } as unknown as ProcessWhatsappTemplateParams["template"],
+      sentByUserId: "user-1",
+    })
+
+    expect(mockContactVariables).toHaveBeenCalledWith(
+      expect.objectContaining({ sentByUserId: "user-1" }),
     )
   })
 
@@ -347,6 +487,18 @@ describe("processWhatsappTemplate", () => {
     expect(mockSendFlowStep).toHaveBeenCalledTimes(1)
     const sentStep = mockSendFlowStep.mock.calls[0][0].step
     expect(sentStep.template.params).toEqual(resolvedParams)
+    expect(mockSendFlowStep).toHaveBeenCalledWith(
+      expect.objectContaining({
+        botSentAnalytics: {
+          triggerHandler: "processWhatsappTemplate",
+          triggerType: "message_bot_sent_whatsapp_template",
+        },
+      }),
+    )
+    expect(mockEmit).not.toHaveBeenCalledWith(
+      "analytics:dashboard",
+      expect.objectContaining({ eventType: "message:bot_sent" }),
+    )
   })
 
   test("throws when validateWhatsappTemplate returns null — repository.create not called", async () => {
@@ -376,7 +528,10 @@ describe("processWhatsappTemplate", () => {
   })
 
   test("calls repository.updateSourceId when provider returns providerMessageId", async () => {
-    mockSendFlowStep.mockResolvedValue({ messageIds: ["prov-123"] })
+    mockSendFlowStep.mockResolvedValue({
+      messageIds: ["prov-123"],
+      sentCount: 1,
+    })
     const createdAt = new Date("2026-01-01T00:00:00Z")
 
     await processWhatsappTemplate({
@@ -391,15 +546,110 @@ describe("processWhatsappTemplate", () => {
       "ws-1",
       createdAt,
     )
-    expect(mockDbUpdate).toHaveBeenCalledTimes(1)
-    expect(mockDbSet).toHaveBeenCalledWith({ lastActivityAt: createdAt })
+    expect(mockRecordOutboundMessageActivity).toHaveBeenCalledWith({
+      workspaceId: "ws-1",
+      conversationId: "conv-1",
+      contactInboxId: "ci-1",
+      contactId: undefined,
+      at: createdAt,
+      closeHumanReplyWindow: false,
+    })
+    expect(mockInvalidateTracking).toHaveBeenCalledWith({
+      cacheTags: ["contacts:contact-1:contact-inboxes"],
+    })
+  })
+
+  test("records the wired statuses as a status-branch marker", async () => {
+    mockSendFlowStep.mockResolvedValue({
+      messageIds: ["prov-123"],
+      sentCount: 1,
+    })
+    mockRepositoryUpdateSourceId.mockResolvedValueOnce({ id: "msg-created" })
+
+    await processWhatsappTemplate({
+      conversation: fakeConversation,
+      contactInbox: fakeContactInbox,
+      template: fakeTemplate,
+      statusBranches: ["delivered"],
+    })
+
+    expect(mockMarkStatusBranch).toHaveBeenCalledWith({
+      channel: fakeContactInbox.channel,
+      providerMessageId: "prov-123",
+      statuses: ["delivered"],
+    })
+    // The marker comes after the sourceId, so a status kept on `integration`
+    // by it always finds its message.
+    expect(mockMarkStatusBranch.mock.invocationCallOrder[0]).toBeGreaterThan(
+      mockRepositoryUpdateSourceId.mock.invocationCallOrder[0],
+    )
+  })
+
+  test("records no marker when no status button leads anywhere", async () => {
+    mockSendFlowStep.mockResolvedValue({
+      messageIds: ["prov-123"],
+      sentCount: 1,
+    })
+
+    await processWhatsappTemplate({
+      conversation: fakeConversation,
+      contactInbox: fakeContactInbox,
+      template: fakeTemplate,
+    })
+
+    expect(mockMarkStatusBranch).not.toHaveBeenCalled()
+  })
+
+  test.each([
+    [
+      "was not found",
+      () => mockRepositoryUpdateSourceId.mockResolvedValueOnce(null),
+    ],
+    [
+      "failed",
+      () =>
+        mockRepositoryUpdateSourceId.mockRejectedValueOnce(
+          new Error("db down"),
+        ),
+    ],
+  ])("records no marker when saving the sourceId %s, so the status is routed to low", async (_label, arrange) => {
+    mockSendFlowStep.mockResolvedValue({
+      messageIds: ["prov-123"],
+      sentCount: 1,
+    })
+    arrange()
+
+    await processWhatsappTemplate({
+      conversation: fakeConversation,
+      contactInbox: fakeContactInbox,
+      template: fakeTemplate,
+      statusBranches: ["delivered"],
+    })
+
+    expect(mockMarkStatusBranch).not.toHaveBeenCalled()
+  })
+
+  test("records no marker when the provider returned no message id", async () => {
+    mockSendFlowStep.mockResolvedValue({ messageIds: [], sentCount: 0 })
+
+    await processWhatsappTemplate({
+      conversation: fakeConversation,
+      contactInbox: fakeContactInbox,
+      template: fakeTemplate,
+      statusBranches: ["delivered"],
+    })
+
+    expect(mockMarkStatusBranch).not.toHaveBeenCalled()
   })
 
   test("does not rethrow when persisting sourceId fails after a successful send", async () => {
     // Regression: the template was already sent (billable, non-idempotent) —
     // a thrown error here must not propagate, or BullMQ redelivers the job
     // and sends the same template a second time.
-    mockSendFlowStep.mockResolvedValue({ messageIds: ["prov-123"] })
+    mockSendFlowStep.mockResolvedValue({
+      messageIds: ["prov-123"],
+      sentCount: 1,
+    })
     mockRepositoryUpdateSourceId.mockRejectedValueOnce(
       new Error("shard write failed"),
     )
@@ -415,30 +665,32 @@ describe("processWhatsappTemplate", () => {
     expect(mockSendFlowStep).toHaveBeenCalledTimes(1)
   })
 
-  test("enqueues ads conversion evaluation after a successful template send", async () => {
-    await processWhatsappTemplate({
+  // The templateSent rule's occurrence is stored by the sender itself once the
+  // provider accepted the template, never by a follow-up job on the busy queue.
+  test("records the template-sent occurrence of the delivered message and enqueues no evaluation job", async () => {
+    const result = await processWhatsappTemplate({
       conversation: fakeConversation,
       contactInbox: fakeContactInbox,
       template: fakeTemplate,
     })
 
-    expect(mockEnqueueIntegrationJob).toHaveBeenCalledWith(
-      {
-        type: "evaluateTemplateSent",
-        data: {
-          workspaceId: "ws-1",
-          integrationWhatsappId: "iw-1",
-          contactInboxId: "ci-1",
-          templateId: "tmpl-wa-1",
-        },
-      },
-      { jobId: "ads-conversion-evaluate-template-msg-created" },
+    expect(mockRecordTemplateSent).toHaveBeenCalledTimes(1)
+    expect(mockRecordTemplateSent).toHaveBeenCalledWith(
+      expect.objectContaining({
+        workspaceId: fakeConversation.workspaceId,
+        contactInbox: fakeContactInbox,
+        templateId: fakeTemplate.id,
+        message: expect.objectContaining({ id: result?.messageId }),
+      }),
     )
-    expect(mockEnqueueIntegrationJob.mock.calls[0][1].jobId).not.toContain(":")
+    const enqueuedTypes = mockEnqueueIntegrationJob.mock.calls.map(
+      ([job]: [{ type: string }]) => job.type,
+    )
+    expect(enqueuedTypes).not.toContain("evaluateTemplateSent")
   })
 
-  test("swallows ads conversion evaluation enqueue failures after send success", async () => {
-    mockEnqueueIntegrationJob.mockRejectedValueOnce(new Error("redis down"))
+  test("does not record an occurrence when the send fails", async () => {
+    mockRepositoryCreate.mockRejectedValue(new Error("db fail"))
 
     await expect(
       processWhatsappTemplate({
@@ -446,10 +698,9 @@ describe("processWhatsappTemplate", () => {
         contactInbox: fakeContactInbox,
         template: fakeTemplate,
       }),
-    ).resolves.toBeDefined()
+    ).rejects.toThrow("db fail")
 
-    expect(mockSendFlowStep).toHaveBeenCalledTimes(1)
-    expect(mockEnqueueIntegrationJob).toHaveBeenCalledTimes(1)
+    expect(mockRecordTemplateSent).not.toHaveBeenCalled()
   })
 
   test("emits message:failed on error and rethrows", async () => {
@@ -490,9 +741,9 @@ describe("processWhatsappTemplate", () => {
 
   test("rethrows retryable ChannelError from WhatsApp broadcast template send", async () => {
     const error = new ChannelError(
-      "rate limited",
-      ChannelErrorCategory.RATE_LIMITED,
-      { code: "rate_limited" },
+      "network failed",
+      ChannelErrorCategory.NETWORK_ERROR,
+      { code: "network_error" },
     )
     mockSendFlowStep.mockRejectedValueOnce(error)
 
@@ -501,6 +752,25 @@ describe("processWhatsappTemplate", () => {
     ).rejects.toBe(error)
 
     expect(mockSendFlowStep).toHaveBeenCalledTimes(1)
+  })
+
+  test("does not retry a rate-limited WhatsApp broadcast template send, and records it as final", async () => {
+    const error = new ChannelError(
+      "rate limited",
+      ChannelErrorCategory.RATE_LIMITED,
+      { code: "rate_limited" },
+    )
+    mockSendFlowStep.mockRejectedValueOnce(error)
+
+    await expect(
+      sendWhatsappTemplateMessage(broadcastTemplateJobData, true),
+    ).resolves.toBeUndefined()
+
+    expect(mockSendFlowStep).toHaveBeenCalledTimes(1)
+    expect(mockEmit).toHaveBeenCalledWith(
+      "message:failed",
+      expect.objectContaining({ willRetry: false }),
+    )
   })
 
   test("rethrows non-ChannelError from WhatsApp broadcast template send", async () => {
@@ -514,22 +784,316 @@ describe("processWhatsappTemplate", () => {
     expect(mockSendFlowStep).toHaveBeenCalledTimes(1)
   })
 
+  describe("outbound webhook events", () => {
+    const send = (extra: Record<string, unknown> = {}) =>
+      processWhatsappTemplate({
+        conversation: fakeConversation,
+        contactInbox: fakeContactInbox,
+        template: fakeTemplate,
+        ...extra,
+      })
+
+    test("announces message_sent once the provider accepted the template", async () => {
+      await send()
+
+      expect(mockRecordOutgoingWebhookEvent).toHaveBeenCalledTimes(1)
+      expect(mockRecordOutgoingWebhookEvent).toHaveBeenCalledWith(
+        expect.objectContaining({
+          message: expect.objectContaining({ id: "msg-created" }),
+        }),
+        { event: "sent" },
+      )
+    })
+
+    test("announces nothing when nothing was sent", async () => {
+      mockSendFlowStep.mockResolvedValueOnce({ messageIds: [], sentCount: 0 })
+
+      await send()
+
+      expect(mockRecordOutgoingWebhookEvent).not.toHaveBeenCalled()
+    })
+
+    test("a final failure announces message_failed before the row is settled", async () => {
+      mockSendFlowStep.mockRejectedValueOnce(new Error("provider down"))
+
+      await expect(send()).rejects.toThrow("provider down")
+
+      expect(mockRecordOutgoingWebhookEvent).toHaveBeenCalledWith(
+        expect.objectContaining({
+          message: expect.objectContaining({ id: "msg-created" }),
+        }),
+        expect.objectContaining({ event: "failed" }),
+      )
+      expect(
+        mockRecordOutgoingWebhookEvent.mock.invocationCallOrder[0],
+      ).toBeLessThan(
+        mockSettleFailedTemplateMessage.mock.invocationCallOrder[0],
+      )
+    })
+
+    test("an attempt BullMQ will retry announces nothing", async () => {
+      mockSendFlowStep.mockRejectedValueOnce(
+        new ChannelError("rate limited", ChannelErrorCategory.RATE_LIMITED, {
+          code: "rate_limited",
+        }),
+      )
+
+      await expect(send({ willRetryOnThrow: true })).rejects.toBeInstanceOf(
+        ChannelError,
+      )
+
+      expect(mockRecordOutgoingWebhookEvent).not.toHaveBeenCalled()
+    })
+
+    test("a throw after the channel accepted the template announces message_sent, never message_failed", async () => {
+      mockSendFlowStep.mockImplementationOnce(
+        (input: { dispatch: { accepted: boolean } }) => {
+          input.dispatch.accepted = true
+          return Promise.reject(new Error("bookkeeping failed"))
+        },
+      )
+
+      await expect(send()).rejects.toThrow("bookkeeping failed")
+
+      expect(mockRecordOutgoingWebhookEvent).toHaveBeenCalledTimes(1)
+      expect(mockRecordOutgoingWebhookEvent).toHaveBeenCalledWith(
+        expect.anything(),
+        { event: "sent" },
+      )
+    })
+  })
+
+  describe("settling the message of a failed send", () => {
+    const rateLimited = () =>
+      new ChannelError("rate limited", ChannelErrorCategory.RATE_LIMITED, {
+        code: "rate_limited",
+      })
+
+    test("a final failure settles the attempt's row by the inbox rule", async () => {
+      mockSendFlowStep.mockRejectedValueOnce(new Error("provider down"))
+
+      await expect(
+        processWhatsappTemplate({
+          conversation: fakeConversation,
+          contactInbox: fakeContactInbox,
+          template: fakeTemplate,
+          sendFrom: "inbox",
+        }),
+      ).rejects.toThrow("provider down")
+
+      expect(mockSettleFailedTemplateMessage).toHaveBeenCalledWith({
+        message: expect.objectContaining({ id: "msg-created" }),
+        conversationId: "conv-1",
+        workspaceId: "ws-1",
+        errorMessage: "sdk error",
+        sendFrom: "inbox",
+        silent: false,
+        willRetry: false,
+      })
+    })
+
+    test("an attempt BullMQ will retry hands its row over for removal, so a retry leaves no duplicate", async () => {
+      mockSendFlowStep.mockRejectedValueOnce(rateLimited())
+
+      await expect(
+        processWhatsappTemplate({
+          conversation: fakeConversation,
+          contactInbox: fakeContactInbox,
+          template: fakeTemplate,
+          willRetryOnThrow: true,
+        }),
+      ).rejects.toBeInstanceOf(ChannelError)
+
+      expect(mockSettleFailedTemplateMessage).toHaveBeenCalledWith(
+        expect.objectContaining({
+          message: expect.objectContaining({ id: "msg-created" }),
+          willRetry: true,
+        }),
+      )
+    })
+
+    test("a broadcast failure settles silently", async () => {
+      mockSendFlowStep.mockRejectedValueOnce(new Error("provider down"))
+
+      await sendWhatsappTemplateMessage(broadcastTemplateJobData).catch(
+        () => undefined,
+      )
+
+      expect(mockSettleFailedTemplateMessage).toHaveBeenCalledWith(
+        expect.objectContaining({ silent: true }),
+      )
+    })
+
+    test("a failure after the provider accepted the template leaves the delivered row alone", async () => {
+      mockMarkStatusBranch.mockRejectedValueOnce(new Error("redis down"))
+
+      await expect(
+        processWhatsappTemplate({
+          conversation: fakeConversation,
+          contactInbox: fakeContactInbox,
+          template: fakeTemplate,
+          statusBranches: ["failed"] as never,
+        }),
+      ).rejects.toThrow("redis down")
+
+      expect(mockSettleFailedTemplateMessage).not.toHaveBeenCalled()
+    })
+
+    test("a failure before any row was written settles nothing", async () => {
+      mockValidateTemplate.mockResolvedValueOnce(null)
+
+      await expect(
+        processWhatsappTemplate({
+          conversation: fakeConversation,
+          contactInbox: fakeContactInbox,
+          template: fakeTemplate,
+        }),
+      ).rejects.toThrow()
+
+      expect(mockSettleFailedTemplateMessage).not.toHaveBeenCalled()
+    })
+
+    test("a template sent from the Inbox stamps its row", async () => {
+      await sendWhatsappTemplateToConversation({
+        conversation: fakeConversation,
+        contactInbox: { ...fakeContactInbox, contactId: "contact-1" },
+        templateId: "tmpl-wa-1",
+        initiatedBy: "user",
+        adminId: "admin-1",
+        sendFrom: "inbox",
+      })
+
+      expect(mockRepositoryCreate).toHaveBeenCalledWith(
+        expect.objectContaining({
+          contentAttributes: expect.objectContaining({ sentFromInbox: true }),
+        }),
+      )
+    })
+
+    test("a member template stamps the member on its row", async () => {
+      await sendWhatsappTemplateToConversation({
+        conversation: fakeConversation,
+        contactInbox: { ...fakeContactInbox, contactId: "contact-1" },
+        templateId: "tmpl-wa-1",
+        initiatedBy: "user",
+        adminId: "admin-1",
+        sendFrom: "api",
+      })
+
+      expect(mockRepositoryCreate).toHaveBeenCalledWith(
+        expect.objectContaining({
+          contentAttributes: expect.objectContaining({
+            sentByUserId: "admin-1",
+          }),
+        }),
+      )
+    })
+
+    test("a workspace-token template carries no member stamp", async () => {
+      await sendWhatsappTemplateToConversation({
+        conversation: fakeConversation,
+        contactInbox: { ...fakeContactInbox, contactId: "contact-1" },
+        templateId: "tmpl-wa-1",
+        initiatedBy: "api",
+        sendFrom: "api",
+      })
+
+      const [created] = mockRepositoryCreate.mock.calls[0] as [
+        { contentAttributes: Record<string, unknown> },
+      ]
+      expect(created.contentAttributes).not.toHaveProperty("sentByUserId")
+    })
+
+    test("an API template stamps its row sentFromInbox: false", async () => {
+      await sendWhatsappTemplateToConversation({
+        conversation: fakeConversation,
+        contactInbox: { ...fakeContactInbox, contactId: "contact-1" },
+        templateId: "tmpl-wa-1",
+        initiatedBy: "api",
+        sendFrom: "api",
+      })
+
+      const [created] = mockRepositoryCreate.mock.calls[0] as [
+        { contentAttributes: Record<string, unknown> },
+      ]
+      expect(created.contentAttributes).toHaveProperty("sentFromInbox", false)
+    })
+  })
+
   test("template-not-found failure emits message:failed with inboxId in context", async () => {
     mockValidateTemplate.mockResolvedValueOnce(null)
 
     await expect(
       sendWhatsappTemplateMessage(broadcastTemplateJobData),
-    ).rejects.toThrow("WhatsApp template not found")
+    ).rejects.toMatchObject({ code: "messageTemplateUnavailable" })
 
     expect(mockEmit).toHaveBeenCalledWith(
       "message:failed",
       expect.objectContaining({
+        errorData: expect.objectContaining({
+          code: "messageTemplateUnavailable",
+        }),
         context: expect.objectContaining({
           contactInboxId: "ci-1",
           inboxId: "inbox-1",
         }),
       }),
     )
+  })
+})
+
+describe("sendWhatsappTemplateMessage — stop/resume guard", () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    mockFindSendableBroadcast.mockResolvedValue({ id: "broadcast-1" })
+    mockResolveSendAfterBroadcastStop.mockResolvedValue(false)
+    mockValidateTemplate.mockResolvedValue({
+      inbox: { integrationWhatsapp: { id: "iw-1" } },
+      template: {
+        id: "tmpl-wa-1",
+        name: "wa-template",
+        language: "en",
+        components: [],
+      },
+    })
+    mockReplaceVariables.mockResolvedValue([])
+    mockContactVariables.mockResolvedValue([])
+    mockSendFlowStep.mockResolvedValue({
+      messageIds: ["provider-wa-1"],
+      sentCount: 1,
+    })
+    mockEmit.mockResolvedValue(undefined)
+  })
+
+  test("checks findSendableBroadcast before doing anything else", async () => {
+    await sendWhatsappTemplateMessage(broadcastTemplateJobData)
+
+    expect(mockFindSendableBroadcast).toHaveBeenCalledWith("broadcast-1")
+  })
+
+  test("skips the send and resets the recipient when the broadcast is no longer sendable", async () => {
+    mockFindSendableBroadcast.mockResolvedValue(null)
+
+    const result = await sendWhatsappTemplateMessage(broadcastTemplateJobData)
+
+    expect(result).toBeUndefined()
+    expect(mockValidateTemplate).not.toHaveBeenCalled()
+    expect(mockSendFlowStep).not.toHaveBeenCalled()
+    expect(mockResolveSendAfterBroadcastStop).toHaveBeenCalledWith({
+      broadcastId: "broadcast-1",
+      contactKey: { contactId: "contact-1" },
+    })
+  })
+
+  test("proceeds with the send when the broadcast is still sendable", async () => {
+    mockFindSendableBroadcast.mockResolvedValue({ id: "broadcast-1" })
+
+    await sendWhatsappTemplateMessage(broadcastTemplateJobData)
+
+    expect(mockSendFlowStep).toHaveBeenCalledTimes(1)
+    expect(mockResolveSendAfterBroadcastStop).not.toHaveBeenCalled()
+    // A broadcast template is a bot DM like any other: one mark-read per recipient.
+    expect(mockMarkReadByOutbound).toHaveBeenCalledTimes(1)
   })
 })
 
@@ -596,7 +1160,10 @@ describe("processWhatsappTemplate — template quick-reply flow routing", () => 
     })
     mockReplaceVariables.mockResolvedValue({})
     mockContactVariables.mockResolvedValue([])
-    mockSendFlowStep.mockResolvedValue({ messageIds: ["provider-wa-1"] })
+    mockSendFlowStep.mockResolvedValue({
+      messageIds: ["provider-wa-1"],
+      sentCount: 1,
+    })
     mockConvertButtons.mockReturnValue(encodedFlowButtons)
     mockEmit.mockResolvedValue(undefined)
   })
@@ -704,6 +1271,116 @@ describe("processWhatsappTemplate — template quick-reply flow routing", () => 
     const sentStep = mockSendFlowStep.mock.calls[0][0].step
     expect(sentStep.template.params.button).toBeUndefined()
   })
+
+  test("marks the send as a template so the conversation-routing gate lets it through", async () => {
+    await processWhatsappTemplate({
+      conversation: fakeConversation,
+      contactInbox: fakeContactInbox,
+      template: fakeTemplate,
+    })
+
+    expect(mockSendFlowStep.mock.calls[0][0].isTemplateMessage).toBe(true)
+  })
+})
+
+describe("processWhatsappTemplate — payment request guard", () => {
+  const pixComponents = [
+    {
+      type: "BUTTONS",
+      buttons: [
+        {
+          type: "PAYMENT_REQUEST",
+          text: "Copy Pix code",
+          payment_setting: { type: "pix_dynamic_code" },
+        },
+      ],
+    },
+  ]
+  const pixParams = (code: string) => ({
+    button: [
+      {
+        sub_type: "payment_request",
+        index: 0,
+        payment_request: { method: "pix", code },
+      },
+    ],
+  })
+
+  beforeEach(() => {
+    vi.clearAllMocks()
+    mockCreateMessageRepository.mockResolvedValue({
+      create: mockRepositoryCreate,
+      updateSourceId: mockRepositoryUpdateSourceId,
+    })
+    mockValidateTemplate.mockResolvedValue({
+      inbox: { integrationWhatsapp: { id: "iw-1" } },
+      template: {
+        id: "tmpl-wa-1",
+        name: "wa-template",
+        language: "pt_BR",
+        category: "UTILITY",
+        components: pixComponents,
+      },
+    })
+    mockContactVariables.mockResolvedValue([])
+    mockSendFlowStep.mockResolvedValue({
+      messageIds: ["provider-wa-1"],
+      sentCount: 1,
+    })
+    mockEmit.mockResolvedValue(undefined)
+  })
+
+  test("a resolved payment request is sent", async () => {
+    mockReplaceVariables.mockResolvedValue(pixParams("000201"))
+
+    await processWhatsappTemplate({
+      conversation: fakeConversation,
+      contactInbox: fakeContactInbox,
+      template: fakeTemplate,
+    })
+
+    expect(mockSendFlowStep).toHaveBeenCalledTimes(1)
+  })
+
+  test("an unresolved variable never reaches the channel and fails permanently", async () => {
+    mockReplaceVariables.mockResolvedValue(pixParams("{{pix_code}}"))
+
+    const error = await processWhatsappTemplate({
+      conversation: fakeConversation,
+      contactInbox: fakeContactInbox,
+      template: fakeTemplate,
+    }).catch((e) => e as InstanceType<typeof ChannelError>)
+
+    expect(error).toBeInstanceOf(ChannelError)
+    expect(error.category).toBe(ChannelErrorCategory.PAYLOAD_INVALID)
+    expect(mockSendFlowStep).not.toHaveBeenCalled()
+    expect(mockRepositoryCreate).not.toHaveBeenCalled()
+    expect(mockEmit).toHaveBeenCalledWith(
+      "message:failed",
+      expect.objectContaining({ willRetry: false }),
+    )
+  })
+
+  test("a payment request that does not match the template button is refused", async () => {
+    mockReplaceVariables.mockResolvedValue({
+      button: [
+        {
+          sub_type: "payment_request",
+          index: 0,
+          payment_request: { method: "boleto", digitableLine: "0339" },
+        },
+      ],
+    })
+
+    await expect(
+      processWhatsappTemplate({
+        conversation: fakeConversation,
+        contactInbox: fakeContactInbox,
+        template: fakeTemplate,
+      }),
+    ).rejects.toBeInstanceOf(ChannelError)
+    expect(mockSendFlowStep).not.toHaveBeenCalled()
+  })
 })
 
 describe("processWhatsappTemplate — BSUID auth-template guard (D5)", () => {
@@ -733,7 +1410,10 @@ describe("processWhatsappTemplate — BSUID auth-template guard (D5)", () => {
     })
     mockReplaceVariables.mockResolvedValue([])
     mockContactVariables.mockResolvedValue([])
-    mockSendFlowStep.mockResolvedValue({ messageIds: ["provider-wa-1"] })
+    mockSendFlowStep.mockResolvedValue({
+      messageIds: ["provider-wa-1"],
+      sentCount: 1,
+    })
     mockEmit.mockResolvedValue(undefined)
   })
 
@@ -831,5 +1511,92 @@ describe("processWhatsappTemplate — BSUID auth-template guard (D5)", () => {
     ).resolves.toBeDefined()
 
     expect(mockSendFlowStep).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe("sendWhatsappTemplateToConversation — who sent it", () => {
+  const sentAt = new Date("2026-01-01T00:00:00Z")
+
+  beforeEach(() => {
+    vi.clearAllMocks()
+    mockRepositoryCreate.mockResolvedValue({
+      id: "msg-created",
+      contactInboxId: "ci-1",
+      workspaceId: "ws-1",
+      conversationId: "conv-1",
+      messageType: "outgoing",
+      contentType: "text",
+      senderType: "bot",
+      sourceId: null,
+      text: "Template: wa-template",
+      contentAttributes: {},
+      createdAt: sentAt,
+      updatedAt: sentAt,
+    })
+    mockCreateMessageRepository.mockResolvedValue({
+      create: mockRepositoryCreate,
+      updateSourceId: mockRepositoryUpdateSourceId,
+    })
+    mockValidateTemplate.mockResolvedValue({
+      inbox: { integrationWhatsapp: { id: "iw-1" } },
+      template: {
+        id: "tmpl-wa-1",
+        name: "wa-template",
+        language: "en",
+        components: [],
+      },
+    })
+    mockReplaceVariables.mockResolvedValue([])
+    mockContactVariables.mockResolvedValue([])
+    mockSendFlowStep.mockResolvedValue({
+      messageIds: ["provider-wa-1"],
+      sentCount: 1,
+    })
+    mockEmit.mockResolvedValue(undefined)
+  })
+
+  const job = (
+    extra: Partial<
+      Parameters<typeof sendWhatsappTemplateToConversation>[0]
+    > = {},
+  ): Parameters<typeof sendWhatsappTemplateToConversation>[0] => ({
+    conversation: fakeConversation,
+    contactInbox: { ...fakeContactInbox, contactId: "contact-1" },
+    templateId: "tmpl-wa-1",
+    ...extra,
+  })
+
+  test("a member-initiated template is recorded as a human message", async () => {
+    await sendWhatsappTemplateToConversation(
+      job({ initiatedBy: "user", adminId: "admin-1" }),
+    )
+
+    expect(mockSendFlowStep).toHaveBeenCalledWith(
+      expect.objectContaining({
+        humanSender: { adminId: "admin-1", occurredAt: sentAt },
+      }),
+    )
+  })
+
+  test.each([
+    ["a public API call", { initiatedBy: "api" as const }],
+    ["a job queued before the origin existed", {}],
+    ["a user origin without an admin id", { initiatedBy: "user" as const }],
+  ])("%s stays a bot message", async (_name, extra) => {
+    await sendWhatsappTemplateToConversation(job(extra))
+
+    expect(mockSendFlowStep).toHaveBeenCalledWith(
+      expect.objectContaining({ humanSender: undefined }),
+    )
+  })
+
+  test("a broadcast template never carries a human sender", async () => {
+    mockFindSendableBroadcast.mockResolvedValue({ id: "broadcast-1" })
+
+    await sendWhatsappTemplateMessage(broadcastTemplateJobData)
+
+    expect(mockSendFlowStep).toHaveBeenCalledWith(
+      expect.objectContaining({ humanSender: undefined }),
+    )
   })
 })

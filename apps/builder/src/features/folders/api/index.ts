@@ -1,7 +1,5 @@
-import { foldersAuthenticatedAPI } from "./authenticated"
-import foldersWorkspaceTokenAPIs from "./workspace-token"
+import { foldersAuthenticatedAPI } from "./private"
 
 export const foldersAPI = {
-  ...foldersWorkspaceTokenAPIs,
   ...foldersAuthenticatedAPI,
 }

@@ -6,7 +6,7 @@ import type { UserModel, WorkspaceModel } from "@chatbotx.io/database/types"
 import { generateLeadAdsAuthUrl } from "@chatbotx.io/integration-messenger"
 import { redirect } from "next/navigation"
 import { getTranslations } from "next-intl/server"
-import { workspaceIdrequestParams } from "@/features/common/schemas"
+import { workspaceIdrequestParams } from "@/features/common/schema"
 import { getOriginUrlFromHeader } from "@/lib/domain"
 import { resolveOwnerForWorkspace } from "@/lib/platform-credential-owner"
 import { buildProviderCallbackUrl } from "@/lib/provider-origin"
@@ -42,7 +42,7 @@ export const connectLeadAdsAction = workspaceActionClient
       )
       const baseUrl = await getOriginUrlFromHeader()
       const referer = new URL(
-        `/space/${ctx.workspace.id}/fb-lead-ads`,
+        `/space/${ctx.workspace.id}/ads/leads`,
         baseUrl,
       ).toString()
 

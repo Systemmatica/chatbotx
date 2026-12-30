@@ -1,7 +1,17 @@
-import { db } from "@chatbotx.io/database/client"
-import type { IntegrationWhatsappModel } from "@chatbotx.io/database/types"
+import {
+  inboxService,
+  whatsappMessageTemplateService,
+} from "@chatbotx.io/business"
+import type {
+  IntegrationWhatsappModel,
+  WhatsappMessageTemplateModel,
+} from "@chatbotx.io/database/types"
 import {
   extractTemplateParams,
+  type PaymentRequest,
+  paymentRequestFieldNames,
+  paymentRequestSchema,
+  readPaymentRequestField,
   type SendWaTemplateMessageStepSchema,
   type TemplateComponent,
 } from "@chatbotx.io/flow-config"
@@ -9,6 +19,31 @@ import {
   contactVariableService,
   type ReplaceVariableProps,
 } from "@chatbotx.io/variables"
+
+/** Resolves `{{variables}}` in every value of a payment request. */
+async function replacePaymentRequestVariables(
+  request: PaymentRequest,
+  variables: ReplaceVariableProps,
+): Promise<PaymentRequest> {
+  const replaced = await Promise.all(
+    paymentRequestFieldNames(request.method).flatMap((field) => {
+      const text = readPaymentRequestField(request, field)
+      return text
+        ? [
+            contactVariableService
+              .replaceAll({ text, variables })
+              // Trimmed once here, so the value that is validated is exactly
+              // the value that is sent.
+              .then((resolved) => [field, resolved.trim()] as const),
+          ]
+        : []
+    }),
+  )
+  return paymentRequestSchema.parse({
+    ...request,
+    ...Object.fromEntries(replaced),
+  })
+}
 
 export async function replaceWhatsappTemplateVariables(props: {
   templateParams: SendWaTemplateMessageStepSchema["template"]["params"]
@@ -66,6 +101,12 @@ export async function replaceWhatsappTemplateVariables(props: {
           text: param.text || "",
           variables,
         }),
+        ...(param.payment_request && {
+          payment_request: await replacePaymentRequestVariables(
+            param.payment_request,
+            variables,
+          ),
+        }),
       })),
     )
   }
@@ -75,35 +116,33 @@ export async function replaceWhatsappTemplateVariables(props: {
 
 export type ValidatedWhatsappTemplate = {
   inbox: NonNullable<
-    Awaited<ReturnType<typeof db.query.inboxModel.findFirst>>
+    Awaited<
+      ReturnType<typeof inboxService.findWithIntegrationWhatsappByIdUnscoped>
+    >
   > & {
     integrationWhatsapp: IntegrationWhatsappModel
   }
-  template: NonNullable<
-    Awaited<ReturnType<typeof db.query.whatsappMessageTemplateModel.findFirst>>
-  >
+  template: WhatsappMessageTemplateModel
 }
 
 export async function validateWhatsappTemplate(
   templateId: string,
   inboxId: string,
 ): Promise<ValidatedWhatsappTemplate | null> {
-  const inbox = await db.query.inboxModel.findFirst({
-    where: { id: inboxId },
-    with: { integrationWhatsapp: true },
+  const inbox = await inboxService.findWithIntegrationWhatsappByIdUnscoped({
+    id: inboxId,
   })
 
   if (!inbox?.integrationWhatsapp) {
     return null
   }
 
-  const template = await db.query.whatsappMessageTemplateModel.findFirst({
-    where: {
+  const template =
+    await whatsappMessageTemplateService.findApprovedByIdForIntegration({
       id: templateId,
       integrationWhatsappId: inbox.integrationWhatsapp.id,
-      status: "APPROVED",
-    },
-  })
+      workspaceId: inbox.workspaceId,
+    })
 
   if (!template) {
     return null

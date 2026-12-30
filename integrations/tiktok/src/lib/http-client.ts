@@ -1,6 +1,11 @@
 import ky, { isHTTPError, type KyInstance, type Options } from "ky"
-import { API_BASE_URL, BUSINESS_API_BASE_URL } from "../constants"
-import { parseOriginError, TiktokAPIException } from "../exception"
+import { API_URL, BUSINESS_API_URL } from "../constants"
+import {
+  isAccessTokenRejection,
+  parseOriginError,
+  TiktokAPIException,
+  TiktokAuthException,
+} from "../exception"
 import { logger } from "./logger"
 
 const RETRY_OPTIONS = {
@@ -38,10 +43,21 @@ abstract class BaseTiktokHttpClient {
     })
   }
 
-  private toException(error: unknown): TiktokAPIException {
+  private toException(
+    error: unknown,
+  ): TiktokAPIException | TiktokAuthException {
     const sdkException = parseOriginError(error)
+    const message = sdkException.message ?? "TikTok API call failed"
+    if (isAccessTokenRejection(sdkException)) {
+      return new TiktokAuthException(
+        message,
+        sdkException.httpStatusCode,
+        sdkException.code ?? "tiktokAuthError",
+        error,
+      )
+    }
     return new TiktokAPIException(
-      sdkException.message ?? "TikTok API call failed",
+      message,
       sdkException.httpStatusCode,
       sdkException.code,
       sdkException.subCode,
@@ -72,14 +88,14 @@ abstract class BaseTiktokHttpClient {
 
 class TiktokHttpClient extends BaseTiktokHttpClient {
   constructor(accessToken: string) {
-    super(API_BASE_URL, { Authorization: `Bearer ${accessToken}` })
+    super(API_URL, { Authorization: `Bearer ${accessToken}` })
   }
 }
 
 // Business API client — uses business-api.tiktok.com with Access-Token header (not Bearer)
 class TiktokBusinessHttpClient extends BaseTiktokHttpClient {
   constructor(accessToken: string) {
-    super(BUSINESS_API_BASE_URL, { "Access-Token": accessToken })
+    super(BUSINESS_API_URL, { "Access-Token": accessToken })
   }
 
   postFormData<T>(endpoint: string, body: FormData): Promise<T> {

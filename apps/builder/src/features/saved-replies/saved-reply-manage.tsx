@@ -8,9 +8,13 @@ import {
 } from "@chatbotx.io/ui/components/ui/popover"
 import { Loader2Icon, MessageSquareMoreIcon, PlusIcon } from "lucide-react"
 import { useTranslations } from "next-intl"
-import { useEffect, useMemo, useState } from "react"
+import { useMemo, useState } from "react"
+import { TemplateLockedList } from "@/features/templates/components/lock-context"
 import { useWorkspaceId } from "@/hooks/routing"
-import { useSavedReplyStore } from "./provider/saved-reply-store-context"
+import {
+  useSavedReplies,
+  useSavedReplyCache,
+} from "./provider/saved-reply-hook"
 import { SavedReplyCreateForm } from "./saved-reply-create-form"
 import { SavedReplyEditForm } from "./saved-reply-edit-form"
 import { SavedReplyItem } from "./saved-reply-item"
@@ -21,20 +25,19 @@ type ViewState =
   | { type: "create" }
   | { type: "edit"; item: SavedReplyResource }
 
-const SavedReplyManage = (props: { onSelect: (text: string) => void }) => {
+const SavedReplyManage = (props: {
+  onSelect: (savedReply: SavedReplyResource) => void
+}) => {
   const t = useTranslations()
   const workspaceId = useWorkspaceId()
 
   const [open, setOpen] = useState(false)
   const [view, setView] = useState<ViewState>({ type: "list" })
-  const {
-    savedReplies,
-    isLoading: isLoadingSavedReplies,
-    getAllSavedReplies,
-    deleteSavedReply: deleteSavedReplyFromStore,
-  } = useSavedReplyStore((state) => state)
-
-  const upsertSavedReply = useSavedReplyStore((state) => state.upsertSavedReply)
+  const { data: savedReplies = [], isLoading } = useSavedReplies(workspaceId, {
+    enabled: open,
+  })
+  const { remove: deleteSavedReplyFromStore, upsert: upsertSavedReply } =
+    useSavedReplyCache(workspaceId)
 
   const editingSavedReply = useMemo(
     () => (view.type === "edit" ? view.item : null),
@@ -42,7 +45,7 @@ const SavedReplyManage = (props: { onSelect: (text: string) => void }) => {
   )
 
   const onSelectSavedReply = (item: SavedReplyResource) => {
-    props.onSelect(item.text)
+    props.onSelect(item)
     setOpen(false)
     setView({ type: "list" })
   }
@@ -54,12 +57,6 @@ const SavedReplyManage = (props: { onSelect: (text: string) => void }) => {
     }
   }
 
-  useEffect(() => {
-    if (open) {
-      getAllSavedReplies()
-    }
-  }, [open, getAllSavedReplies])
-
   return (
     <Popover onOpenChange={setOpen} open={open}>
       <PopoverTrigger
@@ -69,71 +66,77 @@ const SavedReplyManage = (props: { onSelect: (text: string) => void }) => {
           </Button>
         }
       />
-      <PopoverContent align="end" className="w-100 p-0">
-        {view.type === "create" ? (
-          <SavedReplyCreateForm
-            onCancel={() => setView({ type: "list" })}
-            onSaved={upsertSavedReply}
-            workspaceId={workspaceId}
-          />
-        ) : null}
-        {view.type === "edit" && editingSavedReply ? (
-          <SavedReplyEditForm
-            editingSavedReply={editingSavedReply}
-            onCancel={() => setView({ type: "list" })}
-            onSaved={upsertSavedReply}
-            workspaceId={workspaceId}
-          />
-        ) : null}
+      <PopoverContent align="end" className="w-[min(100vw-2rem,25rem)] p-0">
+        <TemplateLockedList
+          resourceKind="savedReply"
+          rows={savedReplies}
+          workspaceId={workspaceId}
+        >
+          {view.type === "create" ? (
+            <SavedReplyCreateForm
+              onCancel={() => setView({ type: "list" })}
+              onSaved={upsertSavedReply}
+              workspaceId={workspaceId}
+            />
+          ) : null}
+          {view.type === "edit" && editingSavedReply ? (
+            <SavedReplyEditForm
+              editingSavedReply={editingSavedReply}
+              onCancel={() => setView({ type: "list" })}
+              onSaved={upsertSavedReply}
+              workspaceId={workspaceId}
+            />
+          ) : null}
 
-        {view.type === "list" ? (
-          <div>
-            <div className="flex items-center justify-between border-b px-4 py-3">
-              <h3 className="font-semibold text-xl">
-                {t("fields.savedReplies.label")}
-              </h3>
-              <Button
-                onClick={() => setView({ type: "create" })}
-                size="sm"
-                type="button"
-                variant="ghost"
-              >
-                <PlusIcon />
-                {t("actions.addNew")}
-              </Button>
+          {view.type === "list" ? (
+            <div>
+              <div className="flex items-center justify-between border-b px-4 py-3">
+                <h3 className="font-semibold text-xl">
+                  {t("fields.savedReplies.label")}
+                </h3>
+                <Button
+                  onClick={() => setView({ type: "create" })}
+                  size="sm"
+                  type="button"
+                  variant="ghost"
+                >
+                  <PlusIcon />
+                  {t("actions.addNew")}
+                </Button>
+              </div>
+
+              <div className="max-h-75 overflow-y-auto">
+                {isLoading ? (
+                  <div className="flex items-center justify-center py-8">
+                    <Loader2Icon className="animate-spin" />
+                  </div>
+                ) : null}
+
+                {!isLoading && savedReplies.length === 0 ? (
+                  <div className="px-4 py-8 text-center text-muted-foreground text-sm">
+                    {t("messages.noDataAvailable")}
+                  </div>
+                ) : null}
+
+                {isLoading
+                  ? null
+                  : savedReplies.map((item, index) => (
+                      <SavedReplyItem
+                        isLast={index === savedReplies.length - 1}
+                        item={item}
+                        key={item.id}
+                        onDeleteSuccess={onDeleteSavedReply}
+                        onEdit={(savedReply) =>
+                          setView({ type: "edit", item: savedReply })
+                        }
+                        onSelect={onSelectSavedReply}
+                        workspaceId={workspaceId}
+                      />
+                    ))}
+              </div>
             </div>
-
-            <div className="max-h-75 overflow-y-auto">
-              {isLoadingSavedReplies ? (
-                <div className="flex items-center justify-center py-8">
-                  <Loader2Icon className="animate-spin" />
-                </div>
-              ) : null}
-
-              {!isLoadingSavedReplies && savedReplies.length === 0 ? (
-                <div className="px-4 py-8 text-center text-muted-foreground text-sm">
-                  {t("messages.noDataAvailable")}
-                </div>
-              ) : null}
-
-              {isLoadingSavedReplies
-                ? null
-                : savedReplies.map((item, index) => (
-                    <SavedReplyItem
-                      isLast={index === savedReplies.length - 1}
-                      item={item}
-                      key={item.id}
-                      onDeleteSuccess={onDeleteSavedReply}
-                      onEdit={(savedReply) =>
-                        setView({ type: "edit", item: savedReply })
-                      }
-                      onSelect={onSelectSavedReply}
-                      workspaceId={workspaceId}
-                    />
-                  ))}
-            </div>
-          </div>
-        ) : null}
+          ) : null}
+        </TemplateLockedList>
       </PopoverContent>
     </Popover>
   )

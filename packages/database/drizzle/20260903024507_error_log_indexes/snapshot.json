@@ -1,0 +1,296 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "f40180a7-aff9-4f16-9af0-f8a08c7947c2",
+  "prevIds": [
+    "f06851c2-4b11-4e07-8235-1cfb395ae89c"
+  ],
+  "footprints": [
+    {
+      "statementType": "drop_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "PlatformCredential"
+      ],
+      "writes": [
+        "s|fk|public.PlatformCredential.PlatformCredential_userId_User_id_fkey",
+        "n|fk|public.PlatformCredential.PlatformCredential_userId_User_id_fkey",
+        "e|fk|public.PlatformCredential.PlatformCredential_userId_User_id_fkey",
+        "n|con|public.PlatformCredential.PlatformCredential_userId_User_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.PlatformCredential",
+        "n|sch|public",
+        "e|col|public.PlatformCredential.userId"
+      ]
+    },
+    {
+      "statementType": "drop_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "Workspace"
+      ],
+      "writes": [
+        "s|fk|public.Workspace.Workspace_ownerId_User_id_fkey",
+        "n|fk|public.Workspace.Workspace_ownerId_User_id_fkey",
+        "e|fk|public.Workspace.Workspace_ownerId_User_id_fkey",
+        "n|con|public.Workspace.Workspace_ownerId_User_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.Workspace",
+        "n|sch|public",
+        "e|col|public.Workspace.ownerId"
+      ]
+    },
+    {
+      "statementType": "drop_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "Broadcast",
+        "Broadcast_deletedAt_idx"
+      ],
+      "writes": [
+        "s|idx|public.Broadcast_deletedAt_idx",
+        "n|idx|public.Broadcast_deletedAt_idx",
+        "e|idx|public.Broadcast_deletedAt_idx",
+        "n|rel|public.Broadcast_deletedAt_idx"
+      ],
+      "reads": [
+        "e|tbl|public.Broadcast",
+        "n|sch|public",
+        "e|col|public.Broadcast.deletedAt"
+      ],
+      "sharedWrites": []
+    },
+    {
+      "statementType": "drop_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "ContactOnBroadcast",
+        "ContactOnBroadcast_unsent_idx"
+      ],
+      "writes": [
+        "s|idx|public.ContactOnBroadcast_unsent_idx",
+        "n|idx|public.ContactOnBroadcast_unsent_idx",
+        "e|idx|public.ContactOnBroadcast_unsent_idx",
+        "n|rel|public.ContactOnBroadcast_unsent_idx"
+      ],
+      "reads": [
+        "e|tbl|public.ContactOnBroadcast",
+        "n|sch|public",
+        "e|col|public.ContactOnBroadcast.broadcastId"
+      ],
+      "sharedWrites": []
+    },
+    {
+      "statementType": "recreate_enum",
+      "statementTarget": [
+        "enum",
+        "public",
+        "broadcastStatus"
+      ],
+      "writes": [
+        "s|enum|public.broadcastStatus",
+        "n|enum|public.broadcastStatus",
+        "e|enum|public.broadcastStatus",
+        "n|type|public.broadcastStatus",
+        "s|colprop|public.Broadcast.status.type",
+        "s|colprop|public.Broadcast.status.default"
+      ],
+      "reads": [
+        "n|sch|public",
+        "n|tbl|public.Broadcast",
+        "n|sch|public",
+        "n|col|public.Broadcast.status"
+      ],
+      "sqlHash": "5eb07bd9c1201f44"
+    },
+    {
+      "statementType": "drop_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "Broadcast",
+        "handoffCompletedAt"
+      ],
+      "writes": [
+        "s|col|public.Broadcast.handoffCompletedAt",
+        "n|col|public.Broadcast.handoffCompletedAt",
+        "e|col|public.Broadcast.handoffCompletedAt"
+      ],
+      "reads": [
+        "n|tbl|public.Broadcast",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "drop_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "Broadcast",
+        "deletedAt"
+      ],
+      "writes": [
+        "s|col|public.Broadcast.deletedAt",
+        "n|col|public.Broadcast.deletedAt",
+        "e|col|public.Broadcast.deletedAt"
+      ],
+      "reads": [
+        "n|tbl|public.Broadcast",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "drop_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "Broadcast",
+        "resumeCount"
+      ],
+      "writes": [
+        "s|col|public.Broadcast.resumeCount",
+        "n|col|public.Broadcast.resumeCount",
+        "e|col|public.Broadcast.resumeCount"
+      ],
+      "reads": [
+        "n|tbl|public.Broadcast",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "PlatformCredential"
+      ],
+      "writes": [
+        "s|fk|public.PlatformCredential.Credential_userId_User_id_fkey",
+        "n|fk|public.PlatformCredential.Credential_userId_User_id_fkey",
+        "e|fk|public.PlatformCredential.Credential_userId_User_id_fkey",
+        "n|con|public.PlatformCredential.Credential_userId_User_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.PlatformCredential",
+        "n|sch|public",
+        "n|tbl|public.User",
+        "n|sch|public",
+        "n|col|public.PlatformCredential.userId",
+        "n|col|public.User.id",
+        "e|uniqueness|public.User.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "Workspace"
+      ],
+      "writes": [
+        "s|fk|public.Workspace.Workspace_userId_User_id_fkey",
+        "n|fk|public.Workspace.Workspace_userId_User_id_fkey",
+        "e|fk|public.Workspace.Workspace_userId_User_id_fkey",
+        "n|con|public.Workspace.Workspace_userId_User_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.Workspace",
+        "n|sch|public",
+        "n|tbl|public.User",
+        "n|sch|public",
+        "n|col|public.Workspace.ownerId",
+        "n|col|public.User.id",
+        "e|uniqueness|public.User.id"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"Broadcast\",\"handoffCompletedAt\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"Broadcast\",\"deletedAt\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"Broadcast\",\"resumeCount\"]"
+    },
+    {
+      "op": "drop",
+      "key": "indexes\u0000[\"public\",\"Broadcast_deletedAt_idx\"]"
+    },
+    {
+      "op": "drop",
+      "key": "indexes\u0000[\"public\",\"ContactOnBroadcast_unsent_idx\"]"
+    },
+    {
+      "op": "alter",
+      "key": "enums\u0000[\"public\",\"broadcastStatus\"]",
+      "set": {
+        "values": [
+          "scheduled",
+          "sent",
+          "sending",
+          "cancelled"
+        ]
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "PlatformCredential",
+        "name": "Credential_userId_User_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "userId"
+        ],
+        "schemaTo": "public",
+        "tableTo": "User",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "CASCADE",
+        "onDelete": "CASCADE",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "Workspace",
+        "name": "Workspace_userId_User_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "ownerId"
+        ],
+        "schemaTo": "public",
+        "tableTo": "User",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "CASCADE",
+        "onDelete": "RESTRICT",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "drop",
+      "key": "fks\u0000[\"public\",\"PlatformCredential\",\"PlatformCredential_userId_User_id_fkey\"]"
+    },
+    {
+      "op": "drop",
+      "key": "fks\u0000[\"public\",\"Workspace\",\"Workspace_ownerId_User_id_fkey\"]"
+    }
+  ]
+}

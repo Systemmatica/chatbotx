@@ -28,6 +28,7 @@ const findByWorkspaceIdAndUserIdMock = vi.hoisted(() =>
   vi.fn(async () => ({ userId: "admin-1" })),
 )
 const updateAssignmentMock = vi.hoisted(() => vi.fn(async () => undefined))
+const isUserOnShiftMock = vi.hoisted(() => vi.fn(async () => true))
 const handoffExecuteMock = vi.hoisted(() => vi.fn(async () => undefined))
 
 // ---------------------------------------------------------------------------
@@ -48,6 +49,7 @@ vi.mock("@chatbotx.io/business", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@chatbotx.io/business")>()
   return {
     ...actual,
+    isUserOnShift: isUserOnShiftMock,
     contactService: {
       setRichSystemFieldByKey: setRichSystemFieldByKeyMock,
       unsetRichSystemFieldByKey: unsetRichSystemFieldByKeyMock,
@@ -87,6 +89,7 @@ vi.mock("../src/lib/logger", () => ({
     warn: loggerWarnMock,
     error: vi.fn(),
     info: vi.fn(),
+    debug: vi.fn(),
   },
 }))
 
@@ -550,8 +553,29 @@ describe("executeRichActions", () => {
       contactId: ctx.contactId,
       fieldName: "email",
       value: "foo@bar.com",
+      provenance: "customerProvided",
+      blankPhoneClears: true,
     })
     expect(setValueByKeyMock).not.toHaveBeenCalled()
+  })
+
+  test.each([
+    "phone",
+    "phone_number",
+  ] as const)("set_field_value with a blank %s asks the service to treat it as a deliberate clear", async (fieldName) => {
+    await executeRichActions(
+      [{ action: "set_field_value", field_name: fieldName, value: " " }],
+      ctx,
+    )
+
+    expect(setRichSystemFieldByKeyMock).toHaveBeenCalledWith({
+      workspaceId: ctx.workspaceId,
+      contactId: ctx.contactId,
+      fieldName,
+      value: " ",
+      provenance: "customerProvided",
+      blankPhoneClears: true,
+    })
   })
 
   test("set_field_value routes custom fields to contactCustomFieldService", async () => {
@@ -670,6 +694,22 @@ describe("executeRichActions", () => {
     )
   })
 
+  test("assign_conversation skips an agent who is off shift", async () => {
+    isUserOnShiftMock.mockResolvedValueOnce(false)
+
+    const result = await executeRichActions(
+      [{ action: "assign_conversation", admin_id: "admin-1" }],
+      ctx,
+    )
+
+    expect(isUserOnShiftMock).toHaveBeenCalledWith({
+      workspaceId: ctx.workspaceId,
+      userId: "admin-1",
+    })
+    expect(updateAssignmentMock).not.toHaveBeenCalled()
+    expect(result.failed).toHaveLength(0)
+  })
+
   test("assign_conversation throws when admin not in workspace", async () => {
     findByWorkspaceIdAndUserIdMock.mockResolvedValue(undefined)
 
@@ -706,6 +746,7 @@ describe("executeRichActions", () => {
         contactId: ctx.contactId,
         reason: "user_requested_human",
         source: "ai_system_tool",
+        reopenUnansweredHumanReplyWindow: true,
       }),
     )
   })

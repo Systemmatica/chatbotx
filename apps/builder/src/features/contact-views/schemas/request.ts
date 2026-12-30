@@ -1,7 +1,7 @@
 import { contactViewGroupBySchema } from "@chatbotx.io/database/partials"
 import { zodBigintAsString } from "@chatbotx.io/utils"
 import { z } from "zod"
-import { contactFilterCriteriaSchema } from "@/features/contact-filter/schemas"
+import { contactFilterCriteriaSchema } from "@/features/contact-filter/schema"
 import { withWorkspaceIdSchema } from "@/features/workspaces/schema/resource"
 import { contactViewConfigInputSchema, contactViewNameSchema } from "./config"
 

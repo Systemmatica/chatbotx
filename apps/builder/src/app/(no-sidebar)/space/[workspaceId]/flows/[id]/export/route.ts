@@ -1,4 +1,4 @@
-import { buildFlowExport } from "@/features/flows/lib/flow-export"
+import { flowService } from "@chatbotx.io/business"
 import { withWorkspaceIdAndIdSchema } from "@/features/workspaces/schema/resource"
 import {
   hasWorkspacePermission,
@@ -36,20 +36,21 @@ export async function GET(
     return new Response(null, { status: 404 })
   }
 
-  const result = await buildFlowExport({
+  const result = await flowService.buildExport({
     workspaceId: data.workspaceId,
-    flowId: data.id,
+    id: data.id,
   })
-  if (result.status === "notFound") {
-    return new Response(null, { status: 404 })
-  }
-  if (result.status === "notPublished") {
-    return Response.json({ code: "notPublished" }, { status: 409 })
+  if (!result.ok) {
+    if (result.reason === "notFound") {
+      return new Response(null, { status: 404 })
+    }
+    return Response.json(
+      { code: result.reason },
+      { status: result.reason === "viewOnly" ? 403 : 409 },
+    )
   }
 
-  const body = JSON.stringify(result.envelope, null, 2)
-
-  return new Response(body, {
+  return new Response(JSON.stringify(result.envelope, null, 2), {
     headers: {
       "Content-Type": "application/json",
       "Content-Disposition": `attachment; filename="${result.fileName}"`,

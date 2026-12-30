@@ -1,11 +1,12 @@
 "use client"
 
 import { Button } from "@chatbotx.io/ui/components/ui/button"
+import type { DateTimePickerProps } from "@chatbotx.io/ui/components/ui/date-picker"
 import { cn } from "@chatbotx.io/ui/lib/utils"
 import { ListPlusIcon, Trash2Icon } from "lucide-react"
 import { useTranslations } from "next-intl"
 import { useState } from "react"
-import type { ContactFilterCondition, ContactFilterGroup } from "../schemas"
+import type { ContactFilterCondition, ContactFilterGroup } from "../schema"
 import { ContactFilterConditionEditDialog } from "./contact-filter-condition-dialog"
 import { ContactFilterConditionForm } from "./contact-filter-condition-form"
 import { ContactFilterConditionRow } from "./contact-filter-condition-row"
@@ -35,6 +36,9 @@ type ContactFilterGroupBlockProps = {
   conditionOptions: ConditionOption[]
   operatorLabelByValue: Map<string, string>
   enableVariables?: boolean
+  hourCycle?: DateTimePickerProps["hourCycle"]
+  /** Fields the viewer may not see or change: their rows render locked. */
+  lockedFields?: ReadonlySet<string>
   onChange: (group: ContactFilterGroup) => void
   onRemove: () => void
 }
@@ -51,6 +55,8 @@ export const ContactFilterGroupBlock = ({
   conditionOptions,
   operatorLabelByValue,
   enableVariables = false,
+  hourCycle,
+  lockedFields,
   onChange,
   onRemove,
 }: ContactFilterGroupBlockProps) => {
@@ -62,6 +68,10 @@ export const ContactFilterGroupBlock = ({
 
   const editingCondition =
     editingIndex === null ? null : (group.conditions[editingIndex] ?? null)
+  // Removing the group would drop its locked conditions and widen the audience.
+  const hasLockedCondition = group.conditions.some((condition) =>
+    lockedFields?.has(condition.field),
+  )
 
   return (
     <fieldset
@@ -86,17 +96,19 @@ export const ContactFilterGroupBlock = ({
             ? t("fields.contactFilter.groupMatchAll")
             : t("fields.contactFilter.groupMatchAny")}
         </button>
-        <Button
-          aria-label={t("fields.contactFilter.removeGroup")}
-          className="ms-auto size-8 shrink-0 text-muted-foreground hover:text-destructive"
-          onClick={onRemove}
-          size="icon"
-          title={t("fields.contactFilter.removeGroup")}
-          type="button"
-          variant="ghost"
-        >
-          <Trash2Icon size={16} />
-        </Button>
+        {hasLockedCondition ? null : (
+          <Button
+            aria-label={t("fields.contactFilter.removeGroup")}
+            className="ms-auto size-8 shrink-0 text-muted-foreground hover:text-destructive"
+            onClick={onRemove}
+            size="icon"
+            title={t("fields.contactFilter.removeGroup")}
+            type="button"
+            variant="ghost"
+          >
+            <Trash2Icon size={16} />
+          </Button>
+        )}
       </div>
 
       {group.conditions.length === 0 ? (
@@ -109,6 +121,7 @@ export const ContactFilterGroupBlock = ({
         <ContactFilterConditionRow
           configs={configs}
           key={getContactFilterConditionKey(condition, index)}
+          locked={lockedFields?.has(condition.field)}
           onEdit={() => setEditingIndex(index)}
           onRemove={() =>
             setConditions(group.conditions.filter((_, i) => i !== index))
@@ -122,6 +135,7 @@ export const ContactFilterGroupBlock = ({
         conditionOptions={conditionOptions}
         configs={filteredConfigs}
         enableVariables={enableVariables}
+        hourCycle={hourCycle}
         onAdd={(condition) => setConditions([...group.conditions, condition])}
       />
 
@@ -131,6 +145,7 @@ export const ContactFilterGroupBlock = ({
           conditionOptions={conditionOptions}
           configs={filteredConfigs}
           enableVariables={enableVariables}
+          hourCycle={hourCycle}
           key={editingIndex}
           onClose={() => setEditingIndex(null)}
           onSubmit={(data) => {

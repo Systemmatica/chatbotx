@@ -1,28 +1,14 @@
 ---
 name: integration-channel
 description: >-
-  Create and modify integration channels (messenger, whatsapp, zalo, tiktok, webchat,
-  etc.) for the chatbot platform. Use when adding a new channel integration,
-  modifying webhook handlers, working with message send/receive, or connecting
-  external platforms.
+  Create and modify integration channels (messenger, whatsapp, zalo, tiktok, threads,
+  webchat, etc.) for the chatbot platform. Use when adding a new channel integration,
+  modifying webhook handlers, working with message send/receive or comment handlers,
+  adding a multi-account connect picker, registering a channel in builder/worker, or
+  connecting external platforms.
 ---
 
 # Integration Channel Development
-
-## Table of Contents
-
-1. [Architecture Overview](#architecture-overview)
-2. [Pre-Creation Confirmation](#pre-creation-confirmation-mandatory) — resolve name, auth type, platform credentials before coding
-3. [Phase 1: Integration Package](#phase-1-integration-package) — create `integrations/<channel>/`
-4. [Phase 2: Database](#phase-2-database) — schema + register in 7 files
-5. [Phase 3: Registration](#phase-3-registration) — builder, worker, UI
-6. [Phase 4: Builder Feature](#phase-4-builder-feature--settings-page) — settings page + feature directory
-7. [Post-Creation Verification](#post-creation-verification) — lint, install, build
-8. [Platform Credentials](#platform-credentials-only-if-needed) — optional OAuth app credentials
-9. [Webhook Flow](#webhook-flow)
-10. [Existing Integrations Reference](#existing-integrations-reference)
-
----
 
 ## Architecture Overview
 
@@ -42,8 +28,8 @@ Channel name → determines package name (`@chatbotx.io/integration-<channel>`),
 
 | Base                          | When to use                                               | Examples                          |
 | ----------------------------- | --------------------------------------------------------- | --------------------------------- |
-| `customAuthSchema` (from SDK) | User provides credentials directly. No OAuth.             | email, webchat                    |
-| `Oauth2AuthValue` (from SDK)  | Platform uses OAuth2 with clientId/clientSecret + tokens. | messenger, whatsapp, zalo, tiktok |
+| `customAuthSchema` (from SDK) | User provides credentials directly. No OAuth.             | smtp, webchat, telegram           |
+| `Oauth2AuthValue` (from SDK)  | Platform uses OAuth2 with clientId/clientSecret + tokens. | messenger, whatsapp, zalo, tiktok, threads |
 
 For EACH field: name, Zod type, required or optional. Infer types from context (e.g. "port" → `z.number().int().positive()`).
 
@@ -51,8 +37,8 @@ For EACH field: name, Zod type, required or optional. Infer types from context (
 
 | Scenario                                                   | Platform credentials? | Examples                          |
 | ---------------------------------------------------------- | --------------------- | --------------------------------- |
-| OAuth app (clientId/clientSecret shared across workspaces) | YES                   | messenger, whatsapp, zalo, tiktok |
-| Per-workspace credentials only                             | NO                    | email, webchat, smtp              |
+| OAuth app (clientId/clientSecret shared across workspaces) | YES                   | messenger, whatsapp, zalo, tiktok, threads |
+| Per-workspace credentials only                             | NO                    | smtp, webchat, telegram           |
 | Shared third-party API key                                 | YES                   | giphy, stripe                     |
 
 ### Confirmation Summary
@@ -72,392 +58,33 @@ Wait for user confirmation before proceeding.
 
 ## Creating a New Integration — Execution Plan
 
-After confirmation, execute these 4 phases **in order**. Each phase ends with a verification step.
-
-### Phase 1: Integration Package (create `integrations/<channel>/`)
-
-Create 5 files. All are boilerplate — write them in a single batch.
-
-**Directory structure:**
-
-```
-integrations/<channel>/
-  package.json
-  tsconfig.json
-  src/
-    index.ts
-    schema.ts
-    integration.ts
-    handlers/
-      webhook.ts
-```
-
-**`package.json`:**
-
-```json
-{
-  "name": "@chatbotx.io/integration-<channel>",
-  "version": "0.0.1",
-  "private": true,
-  "type": "module",
-  "exports": {
-    ".": "./src/index.ts",
-    "./**/*": "./src/**/*.ts"
-  },
-  "dependencies": {
-    "@chatbotx.io/sdk": "workspace:*",
-    "zod": "^4.3.6"
-  },
-  "devDependencies": {
-    "@chatbotx.io/typescript-config": "workspace:*",
-    "@types/node": "^24.10.4",
-    "typescript": "^5"
-  }
-}
-```
-
-**`tsconfig.json`:**
-
-```json
-{
-  "extends": "@chatbotx.io/typescript-config/base.json",
-  "include": ["src/**/*.ts"],
-  "compilerOptions": { "strictNullChecks": true }
-}
-```
-
-**`src/index.ts`:**
-
-```typescript
-export * from "./integration";
-```
-
-**`src/schema.ts`** — fill in auth fields from confirmation:
-
-```typescript
-import type { BaseConfig } from "@chatbotx.io/sdk"
-import { customAuthSchema } from "@chatbotx.io/sdk"
-import { z } from "zod"
-
-export type <Channel>Config = BaseConfig
-
-export const <channel>AuthSchema = customAuthSchema.extend({
-  // confirmed auth fields here
-})
-export type <Channel>AuthValue = z.infer<typeof <channel>AuthSchema>
-
-export type <Channel>Actions = Record<string, never>
-```
-
-**`src/integration.ts`:**
-
-```typescript
-import {
-  type BaseConfig,
-  type HandleRequestProps,
-  Integration,
-  type IntegrationDefinition,
-  type Oauth2AuthValue,
-} from "@chatbotx.io/sdk"
-import { webhookHandler } from "./handlers/webhook"
-import type { <Channel>Actions, <Channel>AuthValue } from "./schema"
-
-const config: IntegrationDefinition<BaseConfig, <Channel>AuthValue, <Channel>Actions> = {
-  name: "<channel>",
-  channels: { channel: { message: {} } },
-  actions: {},
-  async handleRequest(props: HandleRequestProps<BaseConfig>): Promise<string | number | Oauth2AuthValue> {
-    const segments = new URL(props.req.url).pathname.split("/")
-    const action = segments.pop()
-    switch (action) {
-      case "webhook":
-        return await webhookHandler(props)
-      default:
-        throw new Error(`Not implemented: ${props.req.method} ${props.req.url}`)
-    }
-  },
-  disconnect(_props: <Channel>AuthValue): Promise<void> {
-    throw new Error("Method is not implemented.")
-  },
-}
-
-export const integration = new Integration(config)
-```
-
-**`src/handlers/webhook.ts`:**
-
-```typescript
-import type { HandleRequestProps } from "@chatbotx.io/sdk"
-import type { <Channel>Config } from "../schema"
-
-export const webhookHandler = async (props: HandleRequestProps<<Channel>Config>) => {
-  const payload = await props.req.json()
-  await props.queue?.add("incomingMessage", {
-    type: "incomingMessage",
-    data: {
-      integrationType: "<channel>",
-      integrationIdentifier: payload.identifier,
-      payload,
-    },
-  })
-  return "OK"
-}
-```
-
-### Phase 2: Database (create schema + register in 7 files)
-
-Create 2 new files, edit 5 existing files. Do all edits in a single batch.
-
-**Create `packages/database/src/schema/integration-<channel>.ts`:**
-
-```typescript
-import { index, jsonb, pgTable, text, uniqueIndex } from "drizzle-orm/pg-core"
-import { bigintAsString, sharedColumns } from "../partials/shared"
-import { flowModel } from "./flow"
-import { inboxModel } from "./inbox"
-import { workspaceModel } from "./workspace"
-
-export const integration<Channel>Model = pgTable(
-  "Integration<Channel>",
-  {
-    ...sharedColumns,
-    auth: jsonb().notNull(),
-    name: text().notNull(),
-    workspaceId: bigintAsString().notNull()
-      .references(() => workspaceModel.id, { onDelete: "cascade", onUpdate: "cascade" }),
-    inboxId: bigintAsString().notNull()
-      .references(() => inboxModel.id, { onDelete: "cascade", onUpdate: "cascade" }),
-  },
-  (table) => [
-    index("Integration<Channel>_workspaceId_idx").using("btree", table.workspaceId.asc().nullsLast()),
-    uniqueIndex("Integration<Channel>_inboxId_key").using("btree", table.inboxId.asc().nullsLast()),
-  ],
-)
-```
-
-**Create `packages/database/src/relations/integration-<channel>.ts`:**
-
-```typescript
-import { defineRelationsPart } from "drizzle-orm"
-// biome-ignore lint/performance/noNamespaceImport: drizzle schema
-import * as schema from "../schema"
-
-export const integration<Channel>Relations = defineRelationsPart(schema, (r) => ({
-  integration<Channel>Model: {
-    workspace: r.one.workspaceModel({
-      from: r.integration<Channel>Model.workspaceId, to: r.workspaceModel.id, optional: false,
-    }),
-    inbox: r.one.inboxModel({
-      from: r.integration<Channel>Model.inboxId, to: r.inboxModel.id, optional: false,
-    }),
-  },
-}))
-```
-
-**Edit 5 registration files (all in one batch):**
-
-| #   | File                                            | Edit                                                                                               |
-| --- | ----------------------------------------------- | -------------------------------------------------------------------------------------------------- |
-| 1   | `packages/database/src/partials/channel.ts`     | Add `"<channel>"` to `channelTypes` z.enum array                                                   |
-| 2   | `packages/database/src/partials/integration.ts` | Add `"<channel>"` to `integrationTypes` z.enum array                                               |
-| 3   | `packages/database/src/schema/index.ts`         | Add `export * from "./integration-<channel>"`                                                      |
-| 4   | `packages/database/src/relations/index.ts`      | Add import at top AND spread in `relations` object                                                 |
-| 5   | `packages/database/src/types.ts`                | Add `export type Integration<Channel>Model = typeof schema.integration<Channel>Model.$inferSelect` |
-
-**CRITICAL — `relations/index.ts` needs TWO edits:**
-
-1. Import: `import { integration<Channel>Relations } from "./integration-<channel>"`
-2. Spread: `...integration<Channel>Relations,` in the relations object
-
-After editing, immediately read back each file to verify both import AND spread are present.
-
-### Phase 3: Registration (edit 6 files)
-
-**Integration registration (4 files, single batch):**
-
-| #   | File                                       | Edit                                                                                                                                           |
-| --- | ------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------- |
-| 1   | `apps/builder/src/integration.ts`          | Add `import { integration as integration<Channel> } from "@chatbotx.io/integration-<channel>"` AND `<channel>: integration<Channel>` in object |
-| 2   | `apps/worker/src/services/integrations.ts` | Add `import ...` AND `<channel>: integration<Channel>` in `allIntegrations`                                                                    |
-| 3   | `apps/builder/package.json`                | Add `"@chatbotx.io/integration-<channel>": "workspace:*"` to dependencies                                                                      |
-| 4   | `apps/worker/package.json`                 | Add `"@chatbotx.io/integration-<channel>": "workspace:*"` to dependencies                                                                      |
-
-**CRITICAL — verify imports:** After each StrReplace on `integration.ts` and `integrations.ts`, immediately read back lines 1-10 to confirm the import line is actually present. The `import` and the usage are TWO separate edits.
-
-**UI registration (3 files):**
-
-| #   | File                                                               | Edit                                                                                                             |
-| --- | ------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------- |
-| 5   | `apps/builder/src/features/inboxes/components/inbox-icon.tsx`      | Add icon to lucide import AND entry in `INBOX_ICON_CONFIG`                                                       |
-| 6   | `apps/builder/src/features/inboxes/components/inbox-card-list.tsx` | Add `<channel>: undefined` to `cardConfigs`                                                                      |
-| 7   | `packages/utils/src/channel.ts`                                    | Add `CHANNEL_CAPABILITIES` entry (`creatable`, `manageable`, `requiresCredential`, `order`) — `CREATABLE_CHANNELS`/`MANAGEABLE_CHANNELS` derive from it, so the create picker and the settings accordion row appear automatically |
-
-**CRITICAL — `ChannelType` cascade:** Adding a value to the `channelTypes` enum causes compile errors in every `Record<ChannelType, ...>` that doesn't include the new key. Grep for `Record<ChannelType` and `Record<\n\s*ChannelType` (multiline) to find and fix ALL hits.
-
-**Phase 3 checkpoint:** Run `pnpm lint` and `pnpm --filter <touched-workspace> check-types` on the modified files. Fix any undeclared-variable or missing-import errors before continuing.
-
-### Phase 4: Builder Feature + Settings Page
-
-Create the feature directory and settings page. This is standard feature-scaffold work.
-
-**Directory structure:**
-
-```
-apps/builder/src/features/integration-<channel>/
-  schema/
-    mutation.ts
-    resource.ts
-  actions/
-    create-<channel>.action.ts
-    update-<channel>.action.ts
-    delete-<channel>.action.ts
-  queries/
-    index.ts
-  components/
-    create-<channel>-form.tsx
-    <channel>-disconnect.tsx
-  <channel>-manage.tsx
-```
-
-**Key patterns for integration features:**
-
-**`schema/mutation.ts`** — Zod schemas for create/update:
-
-```typescript
-import { zodBigintAsString } from "@chatbotx.io/utils"
-import { z } from "zod"
-
-export const create<Channel>Request = z.object({
-  name: z.string().min(1).max(40),
-  workspaceId: zodBigintAsString().nullish(),
-  // auth fields from confirmation
-})
-export type Create<Channel>Request = z.infer<typeof create<Channel>Request>
-
-export const update<Channel>Request = create<Channel>Request.partial()
-export type Update<Channel>Request = z.infer<typeof update<Channel>Request>
-```
-
-**`schema/resource.ts`** — Select schema for responses:
-
-```typescript
-import { createSelectSchema, integration<Channel>Model } from "@chatbotx.io/database/schema"
-import type { z } from "zod"
-
-export const integration<Channel>Resource = createSelectSchema(integration<Channel>Model).pick({
-  id: true,
-  name: true,
-})
-export type Integration<Channel>Resource = z.infer<typeof integration<Channel>Resource>
-```
-
-**`actions/create-<channel>.action.ts`** — Create action pattern:
-
-- Uses `workspaceActionClient.bindArgsSchemas(workspaceIdrequestParams).inputSchema(schema).action(...)`
-- Creates `Inbox` + `Integration<Channel>` in a DB transaction
-- The inbox `channel` value must match the enum value added in Phase 2: `channelTypes.enum.<channel>`
-- The inbox `name` should be set from `parsedInput.name`
-- All auth fields go into the `auth` JSONB column
-
-**`actions/delete-<channel>.action.ts`** — Delete action pattern:
-
-- Uses `workspaceActionClient.bindArgsSchemas([zodBigintAsString(), zodBigintAsString()]).action(...)`
-- **No `.inputSchema()`** — delete has no input
-- Runs the integration delete and `inboxService.disconnect({ inboxId, tx })` inside the same `db.transaction(...)`
-- Imports `inboxService` from `@chatbotx.io/business`; do not inline the inbox status update in the action
-- **CRITICAL:** Every channel delete action must call `inboxService.disconnect()` inside its transaction after deleting the integration row. This keeps disconnected inboxes out of active inbox queries and prevents channel-specific drift.
-
-**`queries/index.ts`** — Server-side queries:
-
-```typescript
-"use server"
-import { db, findOrFail } from "@chatbotx.io/database/client"
-import { integration<Channel>Model } from "@chatbotx.io/database/schema"
-import type { Integration<Channel>Model } from "@chatbotx.io/database/types"
-import { assertCurrentUserCanAccessChatbot } from "@/lib/auth/utils"
-
-export const listIntegration<Channel>s = async (input: { workspaceId: string }) => {
-  await assertCurrentUserCanAccessChatbot(input.workspaceId)
-  const data = await db.query.integration<Channel>Model.findMany({
-    where: { workspaceId: input.workspaceId },
-    orderBy: { createdAt: "desc" },
-  })
-  return { data }
-}
-```
-
-**`components/create-<channel>-form.tsx`** — Form pattern:
-
-- Uses `useHookFormAction(createAction.bind(null, workspaceId), zodResolver(schema), ...)`
-- **CRITICAL:** Must call `.bind(null, workspaceId)` because the action uses `bindArgsSchemas`
-
-**`components/<channel>-disconnect.tsx`** — Disconnect pattern:
-
-- Renders `<DisconnectIntegrationDialog>` from `@/features/common/components/disconnect-integration-dialog`
-- Passes `featureLabel`, `open`, `onOpenChange`, `isPending`, and `onConfirm` to the shared dialog
-- Binds the action with `useAction(deleteAction.bind(null, workspaceId, integrationId), ...)` and calls `execute()` with NO arguments
-
-**`<channel>-manage.tsx`** — Manage table:
-
-- Uses `use(promises)` to unwrap server promises
-- Shows table with integration data
-- Add button links to `/channels/create?channel=<channel>&workspaceId=...`
-
-**Settings page — create `settings/channels/<channel>/page.tsx`:**
-
-Each channel's settings panel is a real nested route
-(`apps/builder/src/app/space/[workspaceId]/(settings)/settings/channels/<channel>/page.tsx`),
-not a parallel-route slot. The accordion rows render in `layout.tsx` (from
-`MANAGEABLE_CHANNELS` filtered by visibility policy); opening a row navigates
-to this route so only this channel's server/client graph loads. Guard the page
-with `requireVisibleChannel` — it 404s for hidden channels and returns the
-request-scoped `ChannelPolicy`:
-
-```typescript
-import { getIdFromParams } from "@chatbotx.io/utils"
-import { notFound } from "next/navigation"
-import { <Channel>Manage } from "@/features/integration-<channel>/<channel>-manage"
-import { listIntegration<Channel>s } from "@/features/integration-<channel>/queries"
-import { requireVisibleChannel } from "@/lib/workspace/require-visible-channel"
-import { resolveChannelCreatable } from "@/lib/workspace/resolve-channel-creatable"
-
-export default async function SettingChannel<Channel>Page(props: {
-  params: Promise<{ workspaceId: string }>
-}) {
-  const workspaceId = getIdFromParams(await props.params, "workspaceId")
-  if (!workspaceId) return notFound()
-
-  await requireVisibleChannel(workspaceId, "<channel>")
-
-  const promises = listIntegration<Channel>s({ workspaceId })
-  const canCreate = await resolveChannelCreatable(workspaceId, "<channel>")
-  return <<Channel>Manage canCreate={canCreate} promises={promises} workspaceId={workspaceId} />
-}
-```
-
-For credential-backed channels, keep the policy the guard returns — its
-`ownerId` is the tenant-aware owner, so no extra workspace/owner fetch:
-
-```typescript
-const policy = await requireVisibleChannel(workspaceId, "<channel>")
-const credential = await platformCredentialService.resolveForOwner({
-  ownerId: policy.ownerId,
-  type: "<channel>",
-})
-```
-
-No settings-layout edit is needed: the row appears once the
-`CHANNEL_CAPABILITIES` entry marks the channel `manageable` (Phase 3, file 7).
-A capability entry without this page 404s loudly when the row is clicked.
+After confirmation, execute these 4 phases **in order**. Each phase ends with a verification step. Read the phase file before starting it.
+
+| Phase | Do | Read |
+|---|---|---|
+| 1. Package | `cp -r integrations/telegram integrations/<channel>`, rename, strip Telegram logic | [phase-1-package.md](references/phase-1-package.md) |
+| 2. Database | Create schema + relations files, edit 5 registration files | [phase-2-database.md](references/phase-2-database.md) |
+| 3. Registration | Edit 4 integration files + 3 UI files | [phase-3-registration.md](references/phase-3-registration.md) |
+| 4. Builder feature | Feature directory + settings page | [phase-4-builder-feature.md](references/phase-4-builder-feature.md) |
+
+### Traps that fail silently
+
+- **`relations/index.ts` needs TWO edits** — the import AND the spread in the `relations` object. Read each file back after editing.
+- **Import and usage are separate edits** in `apps/builder/src/integration.ts` and `apps/worker/src/services/integrations.ts` — read back lines 1-10 to confirm the import exists.
+- **`ChannelType` cascade** — adding a value to `channelTypes` (defined in `packages/utils/src/channel.ts`) breaks every `Record<ChannelType, ...>`; grep `Record<ChannelType` and multiline `Record<\n\s*ChannelType` and fix ALL hits. A `CHANNEL_CAPABILITIES` entry marked `manageable` needs the Phase 4 settings page, or the row 404s.
+- **Webhook URLs on white-label** — register provider webhook URLs on the broker host (`getBrokerOrigin()` / `buildBrokerCallbackUrl()`), not the tenant's custom domain; see [webhook-flow.md](references/webhook-flow.md).
+- **Phase 3 checkpoint:** run `pnpm lint` and `pnpm --filter <touched-workspace> check-types`; fix undeclared-variable / missing-import errors before continuing.
+- **Connection authorization backup:** a new connect path must call `userService.recordConnectionAuthorization` once it holds an `AuthValue` (AGENTS.md invariant 26); a rejected credential records nothing.
+- **Outbound message webhooks (`message_received` etc.):** map a new inbound content kind to a `PublicMessageContent` kind or stamp it `unsupported_content`, and set `messageReceipts` in `CHANNEL_CAPABILITIES`. See the `outbound-webhooks` skill.
+- **Logging:** use the structured logger, never `console`, and log with `{ err: error }` (AGENTS.md invariant 20).
 
 ## Post-Creation Verification
 
 Run these checks **in order**:
 
-1. **`ReadLints`** on ALL modified files
-2. **`pnpm fix`** — auto-fix formatting (ignore pre-existing errors in other files)
-3. **`CI=true pnpm install --no-frozen-lockfile`** — link new workspace package (use `CI=true` to avoid TTY prompt)
-4. **`pnpm turbo build`** — if it fails, read errors, fix, re-run
+1. **`CI=true pnpm install --no-frozen-lockfile`** — link the new workspace package (`CI=true` avoids the TTY prompt)
+2. **`pnpm fix`** then **`pnpm lint`** — auto-fix formatting, then confirm clean (ignore pre-existing errors in untouched files)
+3. **`pnpm turbo build`** — if it fails, read errors, fix, re-run
 
 ### Common Build Errors
 
@@ -470,99 +97,20 @@ Run these checks **in order**:
 | `Type 'string' is not assignable to type ChannelType`                  | Passing untyped string to InboxIcon                     | Cast with `as ChannelType` and add import                      |
 | `Argument of type '{}' ... parameter of type 'void'`                   | Calling `execute({})` on no-input action                | Use `execute()` with no arguments                              |
 
-## Platform Credentials (only if needed)
+## References
 
-If platform credentials ARE needed, also update:
+| File | Read when |
+|---|---|
+| [references/phase-1-package.md](references/phase-1-package.md) | Creating the `integrations/<channel>/` package (files to change) |
+| [references/phase-2-database.md](references/phase-2-database.md) | Adding the Drizzle schema, relations, and the 5 registration edits |
+| [references/phase-3-registration.md](references/phase-3-registration.md) | Registering in builder/worker/UI and `CHANNEL_CAPABILITIES` |
+| [references/phase-4-builder-feature.md](references/phase-4-builder-feature.md) | Building the feature directory and settings page |
+| [references/platform-credentials.md](references/platform-credentials.md) | Channel needs shared OAuth app / API-key platform credentials |
+| [references/webhook-flow.md](references/webhook-flow.md) | Writing a webhook handler or registering webhook URLs (incl. white-label broker host) |
+| [references/comment-handler-pattern.md](references/comment-handler-pattern.md) | Adding or changing a `comment` channel (handlers layout). For auto-reply/like/hide behaviour see the `comment-automation` skill |
+| [references/multi-account-pickers.md](references/multi-account-pickers.md) | Channel returns a list of connectable accounts (pages, phone numbers) |
+| [references/existing-integrations.md](references/existing-integrations.md) | Checking auth type / credentials of existing integrations, channel vs integration |
 
-| #   | File                                           | What to add                                                                                                                       |
-| --- | ---------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
-| 1   | `packages/database/src/partials/credential.ts` | New `<channel>CredentialSchema` + add to `platformCredentialSchema`                                                               |
-| 2   | `apps/builder/src/features/platform-settings/` | Settings panel component + action                                                                                                 |
-| 3   | `manage-platform-settings.tsx`                 | Import and render new panel                                                                                                       |
-| 4   | `<channel>-manage.tsx`                         | Gate "Add" button on presence of a verified credential via `platformCredentialService.findForUser({ userId, type: '<channel>' })` |
+## Templates
 
-## Logging
-
-Never use `console` in integration code. Import `@chatbotx.io/logger` for shared packages, or the app-local logger for worker/builder code.
-
-```typescript
-import logger from "@chatbotx.io/logger";
-
-// ✅ correct — preserves stack trace
-logger.error({ err: error, channel: "<channel>" }, "Webhook handler failed");
-
-// ❌ wrong — stack trace lost
-logger.error({ error }, "Webhook handler failed");
-```
-
-Always use `err: error` (not `error: error`) — pino's built-in serializer is registered under the `err` key.
-
-## Comment Handler Pattern
-
-Some integrations (messenger, instagram-facebook) expose a `comment` channel alongside `message`. The structure mirrors `message` handlers:
-
-```
-handlers/
-  comment/
-    index.ts                    ← exports commentHandlers object
-    actions.ts                  ← deleteComment, hideComment, likeComment, editComment
-    outgoing-comment/
-      index.ts                  ← sendComment
-```
-
-**`index.ts`:**
-
-```typescript
-import { deleteComment, editComment, hideComment, likeComment } from "./actions"
-import { sendComment } from "./outgoing-comment"
-
-export const commentHandlers = {
-  sendComment,
-  editComment,
-  deleteComment,
-  likeComment,
-  hideComment,
-}
-```
-
-**`actions.ts`** — wrap API calls, catch errors, re-throw as `mapToChannelError(error)`.
-
-**`sendComment`** — requires `message.contentAttributes.replyToCommentId` (string); throw `ChannelError(PAYLOAD_INVALID)` if missing.
-
-**`editComment`** — if the platform does not support editing comments (e.g. Facebook/Instagram), resolve immediately with no-op and log a warning.
-
-**Webhook routing** — comment events arrive as `changes` entries with `field === "comments"`. Parse with a typed Zod schema, then `queue.add("incomingComment", { type: "incomingComment", data: { commentData: {...} } })`.
-
-## Webhook Flow
-
-1. External platform sends webhook to `/integrations/<channel>/webhook`
-2. Builder route resolves integration config
-3. `handleRequest` receives `{ config, req, queue }`
-4. Handler enqueues job: `queue.add("incomingMessage", { type, data })`
-5. Integration worker calls `allIntegrations[type].channels.channel.message.receiveMessage`
-
-### White-label: register webhook URLs on the broker host
-
-When white-label custom domains are in use, webhook URLs registered with the provider
-(and any URL shown in a platform-credential settings card for the reseller to copy) must
-use the **broker host** — `getBrokerOrigin()` / `buildBrokerCallbackUrl()`
-(`apps/builder/src/lib/oauth-broker.ts`) — not the tenant's custom domain. Providers that
-validate the registered host (e.g. WhatsApp/Meta, TikTok) cannot reach an unregistered
-branded domain, so a webhook on the reseller domain silently fails. See
-`features/integration-whatsapp/actions/webhook-url.ts` and `docs/tenancy.md`
-(provider-console registration runbook).
-
-## Existing Integrations Reference
-
-| Integration         | Auth type | Platform credentials? | Notes                                                                                                                              |
-| ------------------- | --------- | --------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
-| messenger           | OAuth2    | YES                   | clientId/clientSecret as platform credential                                                                                       |
-| whatsapp            | OAuth2    | YES                   | clientId/clientSecret + systemUser as platform credential                                                                          |
-| zalo                | OAuth2    | YES                   | clientId/clientSecret as platform credential                                                                                       |
-| tiktok              | OAuth2    | YES                   | clientId/clientSecret as platform credential                                                                                       |
-| google-sheets       | OAuth2    | YES                   | clientId/clientSecret as platform credential                                                                                       |
-| instagram-facebook  | OAuth2    | YES                   | Meta/Facebook app (clientId/clientSecret); auth via Facebook Graph API for Instagram Business/Creator accounts linked to FB Pages; handles DMs + post comments; Personal accounts filtered out; integration name in code: `instagramFacebook` |
-| email               | Custom    | NO                    | SMTP credentials per workspace                                                                                                     |
-| smtp                | Custom    | NO                    | SMTP with provider presets                                                                                                         |
-| webchat             | Custom    | NO                    | PartySocket-based                                                                                                                  |
-| chatbotx            | Custom    | NO                    | Internal chatbot                                                                                                                   |
+A new channel that can own an inbox binding (comment, story, inbound-webhook or leaderboard scopes) must be considered by the Templates engine: every `Record<ChannelType, …>` the template adapters use (inbox binding, leaderboard platform) needs the new key, and the account-type check that decides whether a re-bound inbox fits the automation lives with the channel (`listAutomationAccounts`), not in shared template code. See `template-integration`.

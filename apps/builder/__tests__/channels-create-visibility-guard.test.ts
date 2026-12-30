@@ -12,7 +12,9 @@ import { beforeEach, describe, expect, test, vi } from "vitest"
 
 const { mockRequireWorkspacePermission, mockResolveVisibleChannels } =
   vi.hoisted(() => ({
-    mockRequireWorkspacePermission: vi.fn(async () => undefined),
+    mockRequireWorkspacePermission: vi.fn(async () => ({
+      targetWorkspace: { tenantId: "1" },
+    })),
     mockResolveVisibleChannels: vi.fn(),
   }))
 
@@ -34,12 +36,26 @@ vi.mock("next/navigation", () => ({
 }))
 
 vi.mock("@chatbotx.io/business", () => ({
+  templateInstallIntentService: { clear: vi.fn(async () => undefined) },
   platformCredentialService: {
     resolveForOwner: vi.fn(async () => null),
   },
   tenantService: {
     resolveVisibleChannels: mockResolveVisibleChannels,
   },
+}))
+
+// The pending-approval channel allowlist (Threads) reads the session. These
+// suites cover tenant channel policy, not that gate, so it is stubbed as
+// "previewer" and passes every channel through untouched.
+vi.mock("@/lib/workspace/preview-channels", () => ({
+  PREVIEW_CHANNELS: ["threads"],
+  canSeePreviewChannels: vi.fn(async () => true),
+  filterPreviewChannels: vi.fn(async (channels: string[]) => [...channels]),
+}))
+
+vi.mock("@/lib/tenant/request-tenant", () => ({
+  resolveRequestTenantId: vi.fn(async () => "1"),
 }))
 
 vi.mock("@/lib/platform-credential-owner", () => ({
@@ -54,12 +70,6 @@ vi.mock(
   "@/features/integration-instagram/components/instagram-login-select",
   () => ({ InstagramLoginSelect: () => null }),
 )
-vi.mock("@/features/integration-instagram/libs/oauth", () => ({
-  generateInstagramRedirectUri: vi.fn(async () => ""),
-}))
-vi.mock("@/features/integration-instagram/libs/oauth-facebook", () => ({
-  generateInstagramFacebookRedirectUri: vi.fn(async () => ""),
-}))
 vi.mock("@/features/integration-telegram/components/telegram-connect", () => ({
   TelegramConnect: () => null,
 }))

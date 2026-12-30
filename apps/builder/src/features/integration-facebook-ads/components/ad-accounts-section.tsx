@@ -10,56 +10,21 @@ import {
   TableHeader,
   TableRow,
 } from "@chatbotx.io/ui/components/ui/table"
+import { useQuery } from "@tanstack/react-query"
 import { Loader2Icon } from "lucide-react"
 import { useTranslations } from "next-intl"
-import { useAction } from "next-safe-action/hooks"
 import type { ReactNode } from "react"
-import { toast } from "sonner"
-import useSWR from "swr"
-import { client } from "@/lib/orpc/orpc"
-import { connectFacebookAds } from "../actions/connect.action"
+import { orpc } from "@/lib/orpc/query"
+import { useConnectMeta } from "../hooks/use-connect-meta"
 
-type FacebookAdsStatus = {
-  connected: boolean
-  needsReconnect: boolean
-}
-
-type AdAccountsState = "notConnected" | "needsReconnect" | "connected"
 type AdAccountsListState = "loading" | "error" | "empty" | "ready"
-
-type AdAccountsResponse = Awaited<
-  ReturnType<typeof client.integrationFacebookAdsAPI.listAdAccounts>
->
-
-function ConnectFacebookAdsButton({
-  isPending,
-  label,
-  onConnect,
-  variant = "secondary",
-}: {
-  isPending: boolean
-  label: string
-  onConnect: () => void
-  variant?: "outline" | "secondary"
-}) {
-  return (
-    <Button
-      disabled={isPending}
-      onClick={onConnect}
-      size="sm"
-      variant={variant}
-    >
-      {isPending && <Loader2Icon className="animate-spin" />}
-      {label}
-    </Button>
-  )
-}
 
 function ConnectedAdAccounts({ workspaceId }: { workspaceId: string }) {
   const t = useTranslations()
-  const adAccounts = useSWR<AdAccountsResponse>(
-    ["facebook-ads-ad-accounts", workspaceId] as const,
-    () => client.integrationFacebookAdsAPI.listAdAccounts({ workspaceId }),
+  const adAccounts = useQuery(
+    orpc.integrationFacebookAdsAPI.listAdAccounts.queryOptions({
+      input: { workspaceId },
+    }),
   )
   const listStateOrder = [
     "loading",
@@ -69,7 +34,7 @@ function ConnectedAdAccounts({ workspaceId }: { workspaceId: string }) {
   ] as const satisfies readonly AdAccountsListState[]
   const listStateMatches = {
     loading: adAccounts.isLoading,
-    error: Boolean(adAccounts.error),
+    error: adAccounts.isError,
     empty: (adAccounts.data?.data ?? []).length === 0,
     ready: true,
   } satisfies Record<AdAccountsListState, boolean>
@@ -123,67 +88,34 @@ function ConnectedAdAccounts({ workspaceId }: { workspaceId: string }) {
 }
 
 export function AdAccountsSection({
-  facebookAds,
+  needsReconnect,
   workspaceId,
 }: {
-  facebookAds: FacebookAdsStatus
+  needsReconnect: boolean
   workspaceId: string
 }) {
   const t = useTranslations()
-  const { execute, isPending } = useAction(
-    connectFacebookAds.bind(null, workspaceId),
-    {
-      onError: ({ error }) => {
-        if (error.serverError) {
-          toast.error(error.serverError)
-        }
-      },
-    },
-  )
-  const onConnect = () => execute()
-  const stateOrder = [
-    "notConnected",
-    "needsReconnect",
-    "connected",
-  ] as const satisfies readonly AdAccountsState[]
-  const stateMatches = {
-    notConnected: !facebookAds.connected,
-    needsReconnect: facebookAds.connected && facebookAds.needsReconnect,
-    connected: facebookAds.connected && !facebookAds.needsReconnect,
-  } satisfies Record<AdAccountsState, boolean>
-  const state = stateOrder.find((status) => stateMatches[status]) ?? "connected"
-
-  const stateContent = {
-    notConnected: (
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <p className="text-muted-foreground text-sm">
-          {t("ads.connectAccounts.adAccountsNotConnected")}
-        </p>
-        <ConnectFacebookAdsButton
-          isPending={isPending}
-          label={t("ads.connectAccounts.connectAdAccount")}
-          onConnect={onConnect}
-        />
-      </div>
-    ),
-    needsReconnect: (
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-amber-200 bg-amber-50 px-4 py-3 text-amber-900 text-sm dark:border-amber-900/50 dark:bg-amber-950/30 dark:text-amber-200">
-        <span>{t("ads.connectAccounts.adAccountsReconnectBanner")}</span>
-        <ConnectFacebookAdsButton
-          isPending={isPending}
-          label={t("ads.connectAccounts.reconnect")}
-          onConnect={onConnect}
-          variant="outline"
-        />
-      </div>
-    ),
-    connected: <ConnectedAdAccounts workspaceId={workspaceId} />,
-  } satisfies Record<AdAccountsState, ReactNode>
+  const { connect, isPending } = useConnectMeta(workspaceId, "settings")
 
   return (
     <Card>
       <CardContent className="flex flex-col gap-4 px-4">
-        {stateContent[state]}
+        {needsReconnect ? (
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-amber-200 bg-amber-50 px-4 py-3 text-amber-900 text-sm dark:border-amber-900/50 dark:bg-amber-950/30 dark:text-amber-200">
+            <span>{t("ads.connectAccounts.adAccountsReconnectBanner")}</span>
+            <Button
+              disabled={isPending}
+              onClick={connect}
+              size="sm"
+              variant="outline"
+            >
+              {isPending && <Loader2Icon className="animate-spin" />}
+              {t("ads.connectAccounts.reconnect")}
+            </Button>
+          </div>
+        ) : (
+          <ConnectedAdAccounts workspaceId={workspaceId} />
+        )}
       </CardContent>
     </Card>
   )

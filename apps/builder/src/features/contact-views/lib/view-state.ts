@@ -1,7 +1,7 @@
 import {
   type ContactFilterCriteria,
   countContactFilterLeafConditions,
-} from "@/features/contact-filter/schemas"
+} from "@/features/contact-filter/schema"
 import { DEFAULT_VISIBLE_COLUMNS } from "@/features/contacts/lib/custom-field-columns"
 import type {
   ContactViewConfigInput,

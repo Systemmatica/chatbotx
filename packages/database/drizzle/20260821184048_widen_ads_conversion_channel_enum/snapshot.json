@@ -1,0 +1,971 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "ad09d921-f92e-45bd-b875-0d19077a4b01",
+  "prevIds": [
+    "088dfcab-4d67-4a37-85d4-91e77381488b"
+  ],
+  "footprints": [
+    {
+      "statementType": "alter_enum",
+      "statementTarget": [
+        "enum",
+        "public",
+        "adsConversionChannel"
+      ],
+      "writes": [
+        "s|enum|public.adsConversionChannel"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "drop_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "MinigameContact"
+      ],
+      "writes": [
+        "s|fk|public.MinigameContact.MinigameContact_minigameId_Minigame_id_fkey",
+        "n|fk|public.MinigameContact.MinigameContact_minigameId_Minigame_id_fkey",
+        "e|fk|public.MinigameContact.MinigameContact_minigameId_Minigame_id_fkey",
+        "n|con|public.MinigameContact.MinigameContact_minigameId_Minigame_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.MinigameContact",
+        "n|sch|public",
+        "e|col|public.MinigameContact.minigameId"
+      ]
+    },
+    {
+      "statementType": "drop_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "MinigamePlay"
+      ],
+      "writes": [
+        "s|fk|public.MinigamePlay.MinigamePlay_minigameId_Minigame_id_fkey",
+        "n|fk|public.MinigamePlay.MinigamePlay_minigameId_Minigame_id_fkey",
+        "e|fk|public.MinigamePlay.MinigamePlay_minigameId_Minigame_id_fkey",
+        "n|con|public.MinigamePlay.MinigamePlay_minigameId_Minigame_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.MinigamePlay",
+        "n|sch|public",
+        "e|col|public.MinigamePlay.minigameId"
+      ]
+    },
+    {
+      "statementType": "drop_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "TemplateInstallation"
+      ],
+      "writes": [
+        "s|fk|public.TemplateInstallation.TemplateInstallation_templateId_Template_id_fkey",
+        "n|fk|public.TemplateInstallation.TemplateInstallation_templateId_Template_id_fkey",
+        "e|fk|public.TemplateInstallation.TemplateInstallation_templateId_Template_id_fkey",
+        "n|con|public.TemplateInstallation.TemplateInstallation_templateId_Template_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.TemplateInstallation",
+        "n|sch|public",
+        "e|col|public.TemplateInstallation.templateId"
+      ]
+    },
+    {
+      "statementType": "drop_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "TemplateInstalledResource"
+      ],
+      "writes": [
+        "s|fk|public.TemplateInstalledResource.TemplateInstalledResource_a0BqwWeO96EB_fkey",
+        "n|fk|public.TemplateInstalledResource.TemplateInstalledResource_a0BqwWeO96EB_fkey",
+        "e|fk|public.TemplateInstalledResource.TemplateInstalledResource_a0BqwWeO96EB_fkey",
+        "n|con|public.TemplateInstalledResource.TemplateInstalledResource_a0BqwWeO96EB_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.TemplateInstalledResource",
+        "n|sch|public",
+        "e|col|public.TemplateInstalledResource.installationId"
+      ]
+    },
+    {
+      "statementType": "drop_table",
+      "statementTarget": [
+        "table",
+        "public",
+        "UserDeviceToken"
+      ],
+      "writes": [
+        "s|tbl|public.UserDeviceToken",
+        "n|tbl|public.UserDeviceToken",
+        "e|tbl|public.UserDeviceToken",
+        "n|rel|public.UserDeviceToken",
+        "n|type|public.UserDeviceToken"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "drop_table",
+      "statementTarget": [
+        "table",
+        "public",
+        "IntegrationApi"
+      ],
+      "writes": [
+        "s|tbl|public.IntegrationApi",
+        "n|tbl|public.IntegrationApi",
+        "e|tbl|public.IntegrationApi",
+        "n|rel|public.IntegrationApi",
+        "n|type|public.IntegrationApi"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "drop_table",
+      "statementTarget": [
+        "table",
+        "public",
+        "Minigame"
+      ],
+      "writes": [
+        "s|tbl|public.Minigame",
+        "n|tbl|public.Minigame",
+        "e|tbl|public.Minigame",
+        "n|rel|public.Minigame",
+        "n|type|public.Minigame"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "drop_table",
+      "statementTarget": [
+        "table",
+        "public",
+        "MinigameContact"
+      ],
+      "writes": [
+        "s|tbl|public.MinigameContact",
+        "n|tbl|public.MinigameContact",
+        "e|tbl|public.MinigameContact",
+        "n|rel|public.MinigameContact",
+        "n|type|public.MinigameContact"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "drop_table",
+      "statementTarget": [
+        "table",
+        "public",
+        "MinigamePlay"
+      ],
+      "writes": [
+        "s|tbl|public.MinigamePlay",
+        "n|tbl|public.MinigamePlay",
+        "e|tbl|public.MinigamePlay",
+        "n|rel|public.MinigamePlay",
+        "n|type|public.MinigamePlay"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "drop_table",
+      "statementTarget": [
+        "table",
+        "public",
+        "Template"
+      ],
+      "writes": [
+        "s|tbl|public.Template",
+        "n|tbl|public.Template",
+        "e|tbl|public.Template",
+        "n|rel|public.Template",
+        "n|type|public.Template"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "drop_table",
+      "statementTarget": [
+        "table",
+        "public",
+        "TemplateInstallation"
+      ],
+      "writes": [
+        "s|tbl|public.TemplateInstallation",
+        "n|tbl|public.TemplateInstallation",
+        "e|tbl|public.TemplateInstallation",
+        "n|rel|public.TemplateInstallation",
+        "n|type|public.TemplateInstallation"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "drop_table",
+      "statementTarget": [
+        "table",
+        "public",
+        "TemplateInstalledResource"
+      ],
+      "writes": [
+        "s|tbl|public.TemplateInstalledResource",
+        "n|tbl|public.TemplateInstalledResource",
+        "e|tbl|public.TemplateInstalledResource",
+        "n|rel|public.TemplateInstalledResource",
+        "n|type|public.TemplateInstalledResource"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "drop_enum",
+      "statementTarget": [
+        "enum",
+        "public",
+        "devicePlatform"
+      ],
+      "writes": [
+        "s|enum|public.devicePlatform",
+        "n|enum|public.devicePlatform",
+        "e|enum|public.devicePlatform",
+        "n|type|public.devicePlatform"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "drop_enum",
+      "statementTarget": [
+        "enum",
+        "public",
+        "minigameType"
+      ],
+      "writes": [
+        "s|enum|public.minigameType",
+        "n|enum|public.minigameType",
+        "e|enum|public.minigameType",
+        "n|type|public.minigameType"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "drop_enum",
+      "statementTarget": [
+        "enum",
+        "public",
+        "templateInstallationStatus"
+      ],
+      "writes": [
+        "s|enum|public.templateInstallationStatus",
+        "n|enum|public.templateInstallationStatus",
+        "e|enum|public.templateInstallationStatus",
+        "n|type|public.templateInstallationStatus"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "drop_enum",
+      "statementTarget": [
+        "enum",
+        "public",
+        "templateResourceCategory"
+      ],
+      "writes": [
+        "s|enum|public.templateResourceCategory",
+        "n|enum|public.templateResourceCategory",
+        "e|enum|public.templateResourceCategory",
+        "n|type|public.templateResourceCategory"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "drop",
+      "key": "tables\u0000[\"public\",\"UserDeviceToken\"]"
+    },
+    {
+      "op": "drop",
+      "key": "tables\u0000[\"public\",\"IntegrationApi\"]"
+    },
+    {
+      "op": "drop",
+      "key": "tables\u0000[\"public\",\"Minigame\"]"
+    },
+    {
+      "op": "drop",
+      "key": "tables\u0000[\"public\",\"MinigameContact\"]"
+    },
+    {
+      "op": "drop",
+      "key": "tables\u0000[\"public\",\"MinigamePlay\"]"
+    },
+    {
+      "op": "drop",
+      "key": "tables\u0000[\"public\",\"Template\"]"
+    },
+    {
+      "op": "drop",
+      "key": "tables\u0000[\"public\",\"TemplateInstallation\"]"
+    },
+    {
+      "op": "drop",
+      "key": "tables\u0000[\"public\",\"TemplateInstalledResource\"]"
+    },
+    {
+      "op": "drop",
+      "key": "enums\u0000[\"public\",\"devicePlatform\"]"
+    },
+    {
+      "op": "drop",
+      "key": "enums\u0000[\"public\",\"minigameType\"]"
+    },
+    {
+      "op": "drop",
+      "key": "enums\u0000[\"public\",\"templateInstallationStatus\"]"
+    },
+    {
+      "op": "drop",
+      "key": "enums\u0000[\"public\",\"templateResourceCategory\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"UserDeviceToken\",\"id\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"UserDeviceToken\",\"createdAt\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"UserDeviceToken\",\"updatedAt\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"UserDeviceToken\",\"userId\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"UserDeviceToken\",\"workspaceId\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"UserDeviceToken\",\"platform\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"UserDeviceToken\",\"token\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"UserDeviceToken\",\"lastSeenAt\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"IntegrationApi\",\"id\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"IntegrationApi\",\"createdAt\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"IntegrationApi\",\"updatedAt\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"IntegrationApi\",\"auth\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"IntegrationApi\",\"name\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"IntegrationApi\",\"tokenHash\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"IntegrationApi\",\"tokenPrefix\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"IntegrationApi\",\"callbackUrl\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"IntegrationApi\",\"enabled\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"IntegrationApi\",\"workspaceId\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"IntegrationApi\",\"inboxId\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"Minigame\",\"id\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"Minigame\",\"createdAt\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"Minigame\",\"updatedAt\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"Minigame\",\"workspaceId\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"Minigame\",\"name\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"Minigame\",\"type\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"Minigame\",\"enabled\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"Minigame\",\"generalSettings\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"Minigame\",\"appearance\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"Minigame\",\"playerSettings\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"Minigame\",\"prizeSettings\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"Minigame\",\"winningMessageSettings\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"Minigame\",\"nonWinningMessageSettings\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"MinigameContact\",\"id\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"MinigameContact\",\"createdAt\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"MinigameContact\",\"updatedAt\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"MinigameContact\",\"minigameId\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"MinigameContact\",\"contactId\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"MinigameContact\",\"openedAt\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"MinigameContact\",\"played\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"MinigameContact\",\"remaining\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"MinigameContact\",\"referrerContactId\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"MinigamePlay\",\"id\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"MinigamePlay\",\"createdAt\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"MinigamePlay\",\"updatedAt\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"MinigamePlay\",\"minigameId\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"MinigamePlay\",\"contactId\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"MinigamePlay\",\"isWinning\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"MinigamePlay\",\"prizeId\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"MinigamePlay\",\"prizeName\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"Template\",\"id\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"Template\",\"createdAt\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"Template\",\"updatedAt\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"Template\",\"workspaceId\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"Template\",\"tenantId\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"Template\",\"name\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"Template\",\"description\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"Template\",\"imageUrl\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"Template\",\"publisherName\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"Template\",\"youtubeVideoId\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"Template\",\"testLink\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"Template\",\"selection\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"Template\",\"payload\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"Template\",\"categoryCounts\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"Template\",\"formatVersion\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"Template\",\"shareToken\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"Template\",\"shareEnabled\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"Template\",\"shareExpiresAt\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"Template\",\"defaultPermissions\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"Template\",\"createInstallFolder\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"Template\",\"defaultAutoUpdate\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"Template\",\"installCount\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"Template\",\"createdBy\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"Template\",\"deletedAt\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"TemplateInstallation\",\"id\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"TemplateInstallation\",\"createdAt\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"TemplateInstallation\",\"updatedAt\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"TemplateInstallation\",\"workspaceId\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"TemplateInstallation\",\"templateId\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"TemplateInstallation\",\"templateName\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"TemplateInstallation\",\"sourceWorkspaceId\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"TemplateInstallation\",\"formatVersion\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"TemplateInstallation\",\"status\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"TemplateInstallation\",\"permissions\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"TemplateInstallation\",\"warnings\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"TemplateInstallation\",\"warningCount\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"TemplateInstallation\",\"errorMessage\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"TemplateInstallation\",\"resourceCount\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"TemplateInstallation\",\"installFolderId\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"TemplateInstallation\",\"autoUpdate\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"TemplateInstallation\",\"sourceUpdatedAt\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"TemplateInstallation\",\"installedBy\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"TemplateInstallation\",\"completedAt\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"TemplateInstalledResource\",\"id\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"TemplateInstalledResource\",\"createdAt\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"TemplateInstalledResource\",\"updatedAt\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"TemplateInstalledResource\",\"installationId\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"TemplateInstalledResource\",\"workspaceId\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"TemplateInstalledResource\",\"category\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"TemplateInstalledResource\",\"resourceKind\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"TemplateInstalledResource\",\"resourceId\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"TemplateInstalledResource\",\"sourceResourceId\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"TemplateInstalledResource\",\"wasExisting\"]"
+    },
+    {
+      "op": "drop",
+      "key": "indexes\u0000[\"public\",\"UserDeviceToken_userId_idx\"]"
+    },
+    {
+      "op": "drop",
+      "key": "indexes\u0000[\"public\",\"IntegrationApi_workspaceId_idx\"]"
+    },
+    {
+      "op": "drop",
+      "key": "indexes\u0000[\"public\",\"IntegrationApi_inboxId_key\"]"
+    },
+    {
+      "op": "drop",
+      "key": "indexes\u0000[\"public\",\"IntegrationApi_tokenHash_key\"]"
+    },
+    {
+      "op": "drop",
+      "key": "indexes\u0000[\"public\",\"Minigame_workspaceId_idx\"]"
+    },
+    {
+      "op": "drop",
+      "key": "indexes\u0000[\"public\",\"Minigame_workspaceId_name_key\"]"
+    },
+    {
+      "op": "drop",
+      "key": "indexes\u0000[\"public\",\"MinigameContact_minigameId_idx\"]"
+    },
+    {
+      "op": "drop",
+      "key": "indexes\u0000[\"public\",\"MinigameContact_contactId_idx\"]"
+    },
+    {
+      "op": "drop",
+      "key": "indexes\u0000[\"public\",\"MinigameContact_minigameId_contactId_key\"]"
+    },
+    {
+      "op": "drop",
+      "key": "indexes\u0000[\"public\",\"MinigamePlay_minigameId_contactId_idx\"]"
+    },
+    {
+      "op": "drop",
+      "key": "indexes\u0000[\"public\",\"MinigamePlay_contactId_idx\"]"
+    },
+    {
+      "op": "drop",
+      "key": "indexes\u0000[\"public\",\"Template_workspaceId_idx\"]"
+    },
+    {
+      "op": "drop",
+      "key": "indexes\u0000[\"public\",\"Template_tenantId_idx\"]"
+    },
+    {
+      "op": "drop",
+      "key": "indexes\u0000[\"public\",\"Template_shareToken_key\"]"
+    },
+    {
+      "op": "drop",
+      "key": "indexes\u0000[\"public\",\"TemplateInstallation_workspaceId_idx\"]"
+    },
+    {
+      "op": "drop",
+      "key": "indexes\u0000[\"public\",\"TemplateInstallation_templateId_idx\"]"
+    },
+    {
+      "op": "drop",
+      "key": "indexes\u0000[\"public\",\"TemplateInstallation_workspaceId_status_idx\"]"
+    },
+    {
+      "op": "drop",
+      "key": "indexes\u0000[\"public\",\"TemplateInstalledResource_installationId_idx\"]"
+    },
+    {
+      "op": "drop",
+      "key": "indexes\u0000[\"public\",\"TemplateInstalledResource_workspaceId_resourceKind_resourceId_idx\"]"
+    },
+    {
+      "op": "drop",
+      "key": "fks\u0000[\"public\",\"UserDeviceToken\",\"UserDeviceToken_userId_User_id_fkey\"]"
+    },
+    {
+      "op": "drop",
+      "key": "fks\u0000[\"public\",\"UserDeviceToken\",\"UserDeviceToken_workspaceId_Workspace_id_fkey\"]"
+    },
+    {
+      "op": "drop",
+      "key": "fks\u0000[\"public\",\"IntegrationApi\",\"IntegrationApi_workspaceId_Workspace_id_fkey\"]"
+    },
+    {
+      "op": "drop",
+      "key": "fks\u0000[\"public\",\"IntegrationApi\",\"IntegrationApi_inboxId_Inbox_id_fkey\"]"
+    },
+    {
+      "op": "drop",
+      "key": "fks\u0000[\"public\",\"Minigame\",\"Minigame_workspaceId_Workspace_id_fkey\"]"
+    },
+    {
+      "op": "drop",
+      "key": "fks\u0000[\"public\",\"MinigameContact\",\"MinigameContact_minigameId_Minigame_id_fkey\"]"
+    },
+    {
+      "op": "drop",
+      "key": "fks\u0000[\"public\",\"MinigameContact\",\"MinigameContact_contactId_Contact_id_fkey\"]"
+    },
+    {
+      "op": "drop",
+      "key": "fks\u0000[\"public\",\"MinigameContact\",\"MinigameContact_referrerContactId_Contact_id_fkey\"]"
+    },
+    {
+      "op": "drop",
+      "key": "fks\u0000[\"public\",\"MinigamePlay\",\"MinigamePlay_minigameId_Minigame_id_fkey\"]"
+    },
+    {
+      "op": "drop",
+      "key": "fks\u0000[\"public\",\"MinigamePlay\",\"MinigamePlay_contactId_Contact_id_fkey\"]"
+    },
+    {
+      "op": "drop",
+      "key": "fks\u0000[\"public\",\"Template\",\"Template_workspaceId_Workspace_id_fkey\"]"
+    },
+    {
+      "op": "drop",
+      "key": "fks\u0000[\"public\",\"Template\",\"Template_tenantId_Tenant_id_fkey\"]"
+    },
+    {
+      "op": "drop",
+      "key": "fks\u0000[\"public\",\"Template\",\"Template_createdBy_User_id_fkey\"]"
+    },
+    {
+      "op": "drop",
+      "key": "fks\u0000[\"public\",\"TemplateInstallation\",\"TemplateInstallation_workspaceId_Workspace_id_fkey\"]"
+    },
+    {
+      "op": "drop",
+      "key": "fks\u0000[\"public\",\"TemplateInstallation\",\"TemplateInstallation_templateId_Template_id_fkey\"]"
+    },
+    {
+      "op": "drop",
+      "key": "fks\u0000[\"public\",\"TemplateInstallation\",\"TemplateInstallation_installFolderId_Folder_id_fkey\"]"
+    },
+    {
+      "op": "drop",
+      "key": "fks\u0000[\"public\",\"TemplateInstallation\",\"TemplateInstallation_installedBy_User_id_fkey\"]"
+    },
+    {
+      "op": "drop",
+      "key": "fks\u0000[\"public\",\"TemplateInstalledResource\",\"TemplateInstalledResource_a0BqwWeO96EB_fkey\"]"
+    },
+    {
+      "op": "drop",
+      "key": "fks\u0000[\"public\",\"TemplateInstalledResource\",\"TemplateInstalledResource_workspaceId_Workspace_id_fkey\"]"
+    },
+    {
+      "op": "drop",
+      "key": "pks\u0000[\"public\",\"UserDeviceToken\",\"UserDeviceToken_pkey\"]"
+    },
+    {
+      "op": "drop",
+      "key": "pks\u0000[\"public\",\"IntegrationApi\",\"IntegrationApi_pkey\"]"
+    },
+    {
+      "op": "drop",
+      "key": "pks\u0000[\"public\",\"Minigame\",\"Minigame_pkey\"]"
+    },
+    {
+      "op": "drop",
+      "key": "pks\u0000[\"public\",\"MinigameContact\",\"MinigameContact_pkey\"]"
+    },
+    {
+      "op": "drop",
+      "key": "pks\u0000[\"public\",\"MinigamePlay\",\"MinigamePlay_pkey\"]"
+    },
+    {
+      "op": "drop",
+      "key": "pks\u0000[\"public\",\"Template\",\"Template_pkey\"]"
+    },
+    {
+      "op": "drop",
+      "key": "pks\u0000[\"public\",\"TemplateInstallation\",\"TemplateInstallation_pkey\"]"
+    },
+    {
+      "op": "drop",
+      "key": "pks\u0000[\"public\",\"TemplateInstalledResource\",\"TemplateInstalledResource_pkey\"]"
+    },
+    {
+      "op": "drop",
+      "key": "uniques\u0000[\"public\",\"UserDeviceToken\",\"UserDeviceToken_token_key\"]"
+    },
+    {
+      "op": "alter",
+      "key": "enums\u0000[\"public\",\"adsConversionChannel\"]",
+      "set": {
+        "values": [
+          "whatsapp",
+          "facebook",
+          "messenger",
+          "instagram"
+        ]
+      }
+    }
+  ]
+}

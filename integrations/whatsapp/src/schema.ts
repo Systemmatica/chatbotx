@@ -1,11 +1,17 @@
-import type {
-  BaseConfig,
-  Context,
-  Handler,
-  Oauth2AuthValue,
-} from "@chatbotx.io/sdk"
+import type { WhatsappAuthValue as BusinessWhatsappAuthValue } from "@chatbotx.io/business/integration-whatsapp/auth-schema"
+import type { WaPaymentSettingType } from "@chatbotx.io/flow-config"
+import type { BaseConfig, Context, Handler } from "@chatbotx.io/sdk"
 import type { ServerMessage } from "whatsapp-api-js/types"
 import z from "zod"
+import type { WhatsappCallingSettings } from "./api/calling"
+import type {
+  DeleteFlowDraftResult,
+  DeleteFlowResult,
+  FlowPreviewResult,
+  PublishFlowJsonParams,
+  PublishFlowJsonResult,
+  WhatsappFlowResponseField,
+} from "./api/flow"
 import type {
   ConversationalAutomation,
   WhatsappPhoneNumber,
@@ -14,19 +20,25 @@ import type {
 export type WhatsappConfig = BaseConfig & {
   verifyToken?: string
   clientSecret?: string
+  /**
+   * Set by the manual-integration webhook route. Manual integrations may or may
+   * not carry a clientSecret (populated only when the owner supplied a Meta App
+   * Secret on manual connect). Combined with an empty clientSecret, this
+   * selects the legacy-unverified signature policy.
+   */
+  manualIntegration?: boolean
+  /** Set by the manual-integration webhook route, for log correlation only. */
+  integrationId?: string
+  /**
+   * Set by the manual-integration webhook route to the loaded integration's own
+   * phone number id. When present, every parsed change whose
+   * metadata.phone_number_id differs is dropped before enqueue, so a manual
+   * endpoint can only ever deliver events for its own number.
+   */
+  phoneNumberId?: string
 }
 
-export type WhatsappAuthValue = Oauth2AuthValue & {
-  metadata: {
-    wabaId: string
-    businessId: string
-    phoneNumber: WhatsappPhoneNumber
-    webhookUrl: string
-    isManual?: boolean
-    webhookVerifiedAt?: string
-    subscribeOverrideOk?: boolean
-  }
-}
+export type WhatsappAuthValue = BusinessWhatsappAuthValue
 
 export type WhatsappPagination = {
   cursors: {
@@ -60,9 +72,13 @@ export type ListFlowsResponse = {
   paging: WhatsappPagination
 }
 
+/** What a Flow answer holds: a plain value, or a list of uploaded files. */
+export type WhatsappFlowResponseKind = "file" | "value"
+
 export type WhatsappFlowScreenOutput = {
   value: string
   label: string
+  kind: WhatsappFlowResponseKind
 }
 
 export type WhatsappFlowScreen = {
@@ -136,6 +152,22 @@ export type WhatsappStatusWebhookEvent = z.infer<
   typeof whatsappStatusWebhookEventSchema
 >
 
+/** Meta's `payment_setting`: the `type` names the one sibling object that is set. */
+export type WhatsAppPaymentSetting = {
+  type: WaPaymentSettingType
+  pix_dynamic_code?: { code: string; flow_type?: "APPSWITCH" | "COPYPASTE" }
+  boleto?: { digitable_line: string }
+  payment_link?: { uri: string }
+  offsite_card_pay?: { last_four_digits: string; credential_id?: string }
+}
+
+export type WhatsAppPaymentRequestAction = {
+  payment_setting: WhatsAppPaymentSetting
+  currency?: string
+  /** Integer `value` in hundredths (`offset: 100`) of `currency`. */
+  total_amount?: { value: number; offset: number }
+}
+
 export type WhatsAppTemplateComponentParameter = {
   type: string
   text?: string
@@ -156,6 +188,7 @@ export type WhatsAppTemplateComponentParameter = {
   action?: {
     flow_token?: string
     flow_action_data?: Record<string, unknown>
+    payment_request?: WhatsAppPaymentRequestAction
     thumbnail_product_retailer_id?: string
     sections?: Array<{
       title?: string
@@ -170,7 +203,8 @@ export type WhatsAppTemplateComponent = {
   type: string
   parameters?: WhatsAppTemplateComponentParameter[]
   sub_type?: string
-  index?: number
+  // Meta's `payment_request` examples send the index as a string.
+  index?: number | string
   cards?: Array<{
     card_index: number
     components: WhatsAppTemplateComponent[]
@@ -225,8 +259,152 @@ export type InteractiveCarouselMessage = {
   }
 }
 
+/**
+ * Cloud API `location_request_message` — Meta's native "Send location"
+ * button. `whatsapp-api-js` does not model this interactive type, so it is
+ * posted raw like templates and carousels.
+ *
+ * @see https://developers.facebook.com/docs/whatsapp/cloud-api/messages/interactive-location-request-messages
+ */
+export type LocationRequestMessage = {
+  _type: "location_request"
+  type: "interactive"
+  interactive: {
+    type: "location_request_message"
+    body: { text: string }
+    action: { name: "send_location" }
+  }
+}
+
+/**
+ * Cloud API plain `location` message — a map pin with an optional name and
+ * address. `whatsapp-api-js` does not model it for sending, so it is posted raw.
+ *
+ * @see https://developers.facebook.com/docs/whatsapp/cloud-api/messages/location-messages
+ */
+export type LocationMessage = {
+  _type: "location"
+  type: "location"
+  location: {
+    latitude: number
+    longitude: number
+    name?: string
+    address?: string
+  }
+}
+
+/**
+ * Meta's voice_call interactive — body text plus one "Call on WhatsApp" button.
+ * Not modeled by whatsapp-api-js, so it's posted raw.
+ */
+export type InteractiveVoiceCallMessage = {
+  _type: "interactive_voice_call"
+  type: "interactive"
+  interactive: {
+    type: "voice_call"
+    body: { text: string }
+    action: {
+      name: "voice_call"
+      parameters: {
+        display_text: string
+        ttl_minutes?: number
+        payload?: string
+      }
+    }
+  }
+}
+
+/**
+ * Meta's call_permission_request interactive — asks the customer to allow
+ * business-initiated WhatsApp calls. Not modeled by whatsapp-api-js, so it's
+ * posted raw.
+ */
+export type InteractiveCallPermissionRequestMessage = {
+  _type: "interactive_call_permission_request"
+  type: "interactive"
+  interactive: {
+    type: "call_permission_request"
+    body: { text: string }
+    action: { name: "call_permission_request" }
+  }
+}
+
+type InteractiveText = { text: string }
+
+/**
+ * Meta's single-product interactive — one catalog product, optional body and
+ * footer. Not modeled by whatsapp-api-js, so it's posted raw.
+ *
+ * @see https://developers.facebook.com/documentation/business-messaging/whatsapp/catalogs/single-product-messages/
+ */
+export type InteractiveProductMessage = {
+  _type: "interactive_product"
+  type: "interactive"
+  interactive: {
+    type: "product"
+    body?: InteractiveText
+    footer?: InteractiveText
+    action: { catalog_id: string; product_retailer_id: string }
+  }
+}
+
+/**
+ * Meta's multi-product interactive. Not modeled by whatsapp-api-js, so it's
+ * posted raw.
+ *
+ * @see https://developers.facebook.com/documentation/business-messaging/whatsapp/catalogs/multi-product-messages/
+ */
+export type InteractiveProductListMessage = {
+  _type: "interactive_product_list"
+  type: "interactive"
+  interactive: {
+    type: "product_list"
+    header: { type: "text"; text: string }
+    body: InteractiveText
+    footer?: InteractiveText
+    action: {
+      catalog_id: string
+      sections: Array<{
+        title?: string
+        product_items: Array<{ product_retailer_id: string }>
+      }>
+    }
+  }
+}
+
+/**
+ * Meta's product carousel interactive: 2-10 product cards, body only. Not
+ * modeled by whatsapp-api-js, so it's posted raw.
+ *
+ * @see https://developers.facebook.com/documentation/business-messaging/whatsapp/catalogs/interactive-product-carousel-messages/
+ */
+export type InteractiveProductCarouselMessage = {
+  _type: "interactive_product_carousel"
+  type: "interactive"
+  interactive: {
+    type: "carousel"
+    body: InteractiveText
+    action: {
+      cards: Array<{
+        card_index: number
+        type: "product"
+        action: { product_retailer_id: string; catalog_id: string }
+      }>
+    }
+  }
+}
+
 /** Messages posted raw because whatsapp-api-js does not model their payloads. */
-export type RawWhatsappMessage = InteractiveCarouselMessage | TemplateMessage
+export type RawWhatsappMessage =
+  | InteractiveCallPermissionRequestMessage
+  | InteractiveCarouselMessage
+  | InteractiveProductCarouselMessage
+  | InteractiveProductListMessage
+  | InteractiveProductMessage
+  | InteractiveVoiceCallMessage
+  | LocationMessage
+  | LocationRequestMessage
+  | TemplateMessage
 
 export type WhatsappActions = {
   verifyAccessToken: Handler<
@@ -256,6 +434,48 @@ export type WhatsappActions = {
     },
     WhatsappFlowScreen[]
   >
+  getFlowResponseFields: Handler<
+    {
+      ctx: Context<WhatsappAuthValue>
+      params: { flowSourceId: string }
+    },
+    WhatsappFlowResponseField[]
+  >
+  publishFlowJson: Handler<
+    {
+      ctx: Context<WhatsappAuthValue>
+      params: PublishFlowJsonParams
+    },
+    PublishFlowJsonResult
+  >
+  publishFlowDraft: Handler<
+    {
+      ctx: Context<WhatsappAuthValue>
+      params: { flowSourceId: string }
+    },
+    PublishFlowJsonResult
+  >
+  getFlowPreview: Handler<
+    {
+      ctx: Context<WhatsappAuthValue>
+      params: { flowSourceId: string }
+    },
+    FlowPreviewResult
+  >
+  deleteFlow: Handler<
+    {
+      ctx: Context<WhatsappAuthValue>
+      params: { flowSourceId: string }
+    },
+    DeleteFlowResult
+  >
+  deleteFlowDraft: Handler<
+    {
+      ctx: Context<WhatsappAuthValue>
+      params: { flowSourceId: string }
+    },
+    DeleteFlowDraftResult
+  >
   findConversationalAutomation: Handler<
     {
       ctx: Context<WhatsappAuthValue>
@@ -266,6 +486,19 @@ export type WhatsappActions = {
     {
       ctx: Context<WhatsappAuthValue>
       data: ConversationalAutomation
+    },
+    void
+  >
+  getCallingSettings: Handler<
+    {
+      ctx: Context<WhatsappAuthValue>
+    },
+    WhatsappCallingSettings
+  >
+  updateCallingSettings: Handler<
+    {
+      ctx: Context<WhatsappAuthValue>
+      data: Partial<WhatsappCallingSettings>
     },
     void
   >

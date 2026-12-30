@@ -1,11 +1,14 @@
+import { scrubSecretsInString } from "@chatbotx.io/logger"
 import { UNKNOWN_ERROR } from "@chatbotx.io/sdk"
 import ky, { isHTTPError, type KyInstance } from "ky"
-import { INSTAGRAM_API_URL, INSTAGRAM_OAUTH_URL } from "../constants"
+import { API_URL, INSTAGRAM_OAUTH_URL } from "../constants"
 import {
   type ChannelErrorSource,
   InstagramAPIException,
+  isUnsupportedFieldError,
   parseOriginError,
 } from "../exception"
+import type { InstagramAuthValue } from "../schema"
 import { logger } from "./logger"
 
 const EXPECTED_POLICY_ERRORS: ReadonlyArray<{
@@ -56,15 +59,18 @@ export function logChannelError(
     type: source.type,
   }
 
-  if (isExpectedPolicyError(source)) {
+  if (isExpectedPolicyError(source) || isUnsupportedFieldError(source)) {
     logger.warn(
       payload,
-      `Instagram API expected policy error: ${source.message ?? "unknown"}`,
+      `Instagram API expected policy error: ${scrubSecretsInString(source.message ?? "unknown")}`,
     )
     return
   }
 
-  logger.error(payload, `Instagram API error: ${source.message ?? "unknown"}`)
+  logger.error(
+    payload,
+    `Instagram API error: ${scrubSecretsInString(source.message ?? "unknown")}`,
+  )
 }
 
 type HttpClientConfig = {
@@ -154,13 +160,25 @@ class InstagramHttpClient {
     return this.request(() => this.client.post(url, options).json<T>())
   }
 
+  /** Like `post` but also returns the response `Headers` (quota headers). */
+  postWithHeaders<T>(
+    url: string,
+    options?: PostOptions,
+  ): Promise<{ data: T; headers: Headers }> {
+    return this.request(async () => {
+      const response = await this.client.post(url, options)
+      const data = await response.json<T>()
+      return { data, headers: response.headers }
+    })
+  }
+
   delete<T>(url: string, options?: DeleteOptions): Promise<T> {
     return this.request(() => this.client.delete(url, options).json<T>())
   }
 }
 
 export const instagramBusinessClient = new InstagramHttpClient({
-  baseUrl: INSTAGRAM_API_URL,
+  baseUrl: API_URL,
   timeout: 30_000,
   retries: 3,
   retryDelay: 1000,
@@ -173,8 +191,41 @@ export const instagramOAuthClient = new InstagramHttpClient({
   retryDelay: 1000,
 })
 
-export const instagramCoexistGraphClient = new InstagramHttpClient({
-  baseUrl: INSTAGRAM_API_URL,
+export const instagramUnifiedGraphClient = new InstagramHttpClient({
+  baseUrl: "https://graph.facebook.com",
   timeout: 30_000,
+  retries: 3,
+  retryDelay: 1000,
+})
+
+export const getInstagramGraphClient = (
+  auth: Pick<InstagramAuthValue, "metadata">,
+): InstagramHttpClient =>
+  getInstagramGraphClientForLoginType(auth.metadata.loginType)
+
+export const getInstagramGraphClientForLoginType = (
+  loginType: InstagramAuthValue["metadata"]["loginType"],
+): InstagramHttpClient =>
+  loginType === "unified"
+    ? instagramUnifiedGraphClient
+    : instagramBusinessClient
+
+export const getInstagramAccountNode = (
+  auth: Pick<InstagramAuthValue, "metadata">,
+): string => (auth.metadata.loginType === "unified" ? auth.metadata.igId : "me")
+
+export const instagramCoexistGraphClient = new InstagramHttpClient({
+  baseUrl: API_URL,
+  // 60s, matching `facebookCoexistGraphClient`: the coexist/contact-scan walk
+  // pulls conversation pages at Graph's page-size ceiling, which routinely
+  // takes longer than the 30s default on a large account. Retry stays with the
+  // handler (`withInlineRetry` + bounded scheduler attempts).
+  timeout: 60_000,
+  retries: 0,
+})
+
+export const instagramUnifiedCoexistGraphClient = new InstagramHttpClient({
+  baseUrl: "https://graph.facebook.com",
+  timeout: 60_000,
   retries: 0,
 })

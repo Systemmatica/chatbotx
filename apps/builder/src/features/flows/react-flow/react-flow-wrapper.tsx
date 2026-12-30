@@ -39,7 +39,7 @@ import {
 } from "react"
 import { toast } from "sonner"
 import { updateDraftFlowVersionAction } from "../actions/update-draft-flow-version-action"
-import type { UpdateDraftFlowVersionSchema } from "../schemas/action"
+import type { UpdateDraftFlowVersionSchema } from "../schema/action"
 import type { PastedElements } from "./clipboard/flow-clipboard"
 import { createPasteElements } from "./clipboard/paste-elements-orchestrator"
 import { useFlowClipboard } from "./clipboard/use-flow-clipboard"
@@ -117,6 +117,12 @@ const edgeTypes = {
   buttonedge: ButtonEdge,
 }
 
+const AUTOSAVE_DEBOUNCE_MS = 1500
+const AUTOSAVE_DEBOUNCE_OPTIONS = {
+  maxWait: 4000,
+  flushOnUnmount: true,
+} as const
+
 /** Shift-click adds to the selection, like design tools; Ctrl/Cmd too. */
 const MULTI_SELECTION_KEYS = ["Shift", "Meta", "Control"]
 
@@ -128,6 +134,7 @@ const toCanvasEdge = (edge: Edge): Edge => ({
 
 type ReactFlowFrameProps = {
   flowVersion: FlowVersionResource
+  isReadOnly: boolean
   setOpenNodeDetailSheet: (open: boolean) => void
   onAutosaveFlushChange: (flushAutosave: (() => void) | null) => void
   onAutosaveCancelChange: (cancelAutosave: (() => void) | null) => void
@@ -139,6 +146,7 @@ type ReactFlowFrameProps = {
 
 export function ReactFlowWrapper({
   flowVersion,
+  isReadOnly,
   onAutosaveFlushChange,
   onAutosaveCancelChange,
   onDraftDirtiedChange,
@@ -199,15 +207,21 @@ export function ReactFlowWrapper({
       },
     )
 
+  // A pending draft must survive navigation. next-safe-action starts the request
+  // synchronously; delete, duplicate, and revert cancel before replacement
+  // saves, so they cannot be resurrected on unmount.
   const handleChanges = useDebouncedCallback(
     (changedNodes: FlowNode[], changedEdges: Edge[]) => {
+      if (isReadOnly) {
+        return
+      }
       savingDraft({
         nodes: changedNodes,
         edges: changedEdges as unknown as UpdateDraftFlowVersionSchema["edges"],
       })
     },
-    1500,
-    4000,
+    AUTOSAVE_DEBOUNCE_MS,
+    AUTOSAVE_DEBOUNCE_OPTIONS,
   )
 
   const t = useTranslations()
@@ -416,8 +430,8 @@ export function ReactFlowWrapper({
     [getNodes],
   )
   const isClipboardBlocked = useCallback(
-    () => openNodeDetailSheetRef.current || isMutatingRef.current,
-    [],
+    () => isReadOnly || openNodeDetailSheetRef.current || isMutatingRef.current,
+    [isReadOnly],
   )
 
   const clipboard = useFlowClipboard({
@@ -479,13 +493,18 @@ export function ReactFlowWrapper({
     [releaseSnapshotSession],
   )
 
+  // A template-locked flow is view-only: its step editor would only change
+  // local state that autosave refuses to persist, so it never opens.
   const handleNodeClick = useCallback(
     (event: ReactMouseEvent) => {
+      if (isReadOnly) {
+        return
+      }
       // A modifier click edits the selection instead of opening the editor.
       const isSelectionClick = event.shiftKey || event.metaKey || event.ctrlKey
       setOpenNodeDetailSheet(!isSelectionClick)
     },
-    [setOpenNodeDetailSheet],
+    [isReadOnly, setOpenNodeDetailSheet],
   )
 
   const handlePaneClick = useCallback(() => {
@@ -517,7 +536,9 @@ export function ReactFlowWrapper({
 
   const onConnect = useCallback(
     (params: Connection) => {
-      if (params.source === params.target) {
+      // A custom handle does not take `nodesConnectable` from its node, so the
+      // read-only flag has to stop the connection here.
+      if (isReadOnly || params.source === params.target) {
         return
       }
 
@@ -540,7 +561,7 @@ export function ReactFlowWrapper({
         ])
       }
     },
-    [applyButtonRoutes, setEdges, takeCoalescedSnapshot],
+    [applyButtonRoutes, isReadOnly, setEdges, takeCoalescedSnapshot],
   )
 
   /** Wires `fromHandleId` on `fromNodeId` to `targetNodeId` (one edge per handle). */
@@ -582,7 +603,7 @@ export function ReactFlowWrapper({
   const addNextNode = useCallback<FlowMutationContextValue["addNextNode"]>(
     ({ sourceNodeId, sourceHandleId, nodeType }) => {
       const sourceNode = getNode(sourceNodeId)
-      if (!sourceNode || isMutatingRef.current) {
+      if (!sourceNode || isReadOnly || isMutatingRef.current) {
         return
       }
 
@@ -597,7 +618,7 @@ export function ReactFlowWrapper({
         connectHandleToNode(sourceNodeId, sourceHandleId, newNode.id)
       }
     },
-    [connectHandleToNode, createNodeAt, getNode],
+    [connectHandleToNode, createNodeAt, getNode, isReadOnly],
   )
 
   const onConnectEnd = useCallback(
@@ -608,6 +629,7 @@ export function ReactFlowWrapper({
       const fromHandle = connectionState.fromHandle
       const fromNode = connectionState.fromNode
       if (
+        isReadOnly ||
         !(fromHandle?.id && fromNode) ||
         fromHandle.type !== "source" ||
         connectionState.toHandle ||
@@ -653,6 +675,7 @@ export function ReactFlowWrapper({
       getNodes,
       getIntersectingNodes,
       connectHandleToNode,
+      isReadOnly,
       screenToFlowPosition,
       takeCoalescedSnapshot,
       t,
@@ -737,10 +760,12 @@ export function ReactFlowWrapper({
       deleteNode: deleteNodeWithHistory,
       duplicateNode: duplicateNodeWithHistory,
       isFlowMutating,
+      isReadOnly,
     }),
     [
       addNextNode,
       isFlowMutating,
+      isReadOnly,
       duplicateNodeWithHistory,
       deleteNodeWithHistory,
     ],
@@ -753,7 +778,7 @@ export function ReactFlowWrapper({
   // the same path a manual drag takes, so the result lands in undo history,
   // flips the draft to "unsaved" and is picked up by the autosave.
   const handleAutoLayout = useCallback(async () => {
-    if (isMutatingRef.current) {
+    if (isReadOnly || isMutatingRef.current) {
       return
     }
     const currentNodes = getNodes() as unknown as FlowNode[]
@@ -795,7 +820,7 @@ export function ReactFlowWrapper({
     } finally {
       setIsAutoLayoutRunning(false)
     }
-  }, [fitView, getEdges, getNodes, onNodesChange, takeSnapshot, t])
+  }, [fitView, getEdges, getNodes, isReadOnly, onNodesChange, takeSnapshot, t])
 
   const {
     canCutNode,
@@ -833,7 +858,7 @@ export function ReactFlowWrapper({
 
   const contextMenuActions = useMemo(
     () => ({
-      disabled: isFlowMutating,
+      disabled: isFlowMutating || isReadOnly,
       onCreateBlock: (position: XYPosition) => {
         createNodeAt(nodeTypeSchema.enum.sendMessage, position)
       },
@@ -871,6 +896,7 @@ export function ReactFlowWrapper({
       duplicateNodeWithHistory,
       getNode,
       isFlowMutating,
+      isReadOnly,
     ],
   )
 
@@ -913,7 +939,7 @@ export function ReactFlowWrapper({
               strokeWidth: 2,
             },
           }}
-          deleteKeyCode={isFlowMutating ? null : undefined}
+          deleteKeyCode={isFlowMutating || isReadOnly ? null : undefined}
           edges={edges}
           edgeTypes={edgeTypes}
           elementsSelectable={!isFlowMutating}
@@ -921,8 +947,8 @@ export function ReactFlowWrapper({
           minZoom={0.1}
           multiSelectionKeyCode={MULTI_SELECTION_KEYS}
           nodes={nodes}
-          nodesConnectable={!isFlowMutating}
-          nodesDraggable={!isFlowMutating}
+          nodesConnectable={!(isFlowMutating || isReadOnly)}
+          nodesDraggable={!(isFlowMutating || isReadOnly)}
           nodeTypes={viewerNodeTypes}
           onConnect={onConnect}
           onConnectEnd={onConnectEnd}
@@ -972,13 +998,13 @@ export function ReactFlowWrapper({
               <FocusButton />
               <ZoomInButton />
               <ZoomOutButton />
-              <AddNodeButton />
+              {isReadOnly ? null : <AddNodeButton />}
               <FlowOutlineToggleButton
                 onClick={outline.toggle}
                 open={outline.open}
               />
               <AutoLayoutButton
-                disabled={isFlowMutating}
+                disabled={isFlowMutating || isReadOnly}
                 isRunning={isAutoLayoutRunning}
                 onClick={() => {
                   handleAutoLayout().catch(() => undefined)

@@ -3,7 +3,7 @@ import {
   type ContactFilterCondition,
   type ContactFilterItem,
   isContactFilterGroupItem,
-} from "../schemas"
+} from "../schema"
 
 const isExcluded = (
   condition: ContactFilterCondition,

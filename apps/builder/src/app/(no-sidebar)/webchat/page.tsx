@@ -1,9 +1,9 @@
 import {
+  integrationWebchatService,
   isWorkspaceScheduledForDeletion,
   workspaceService,
 } from "@chatbotx.io/business"
 import { ensureBrandingMenuEntry } from "@chatbotx.io/business/branding"
-import { db } from "@chatbotx.io/database/client"
 import { zodBigintAsString } from "@chatbotx.io/utils"
 import type { SearchParams } from "next/dist/server/request/search-params"
 import { headers } from "next/headers"
@@ -16,8 +16,9 @@ import {
   getBrandingUrl,
 } from "@/features/integration-webchat/lib"
 import {
-  getHostFromOrigin,
+  isFirstPartyOrigin,
   isOriginAuthorized,
+  resolveEmbeddingOrigin,
 } from "@/features/integration-webchat/lib/authorized-domain"
 import { createGuestConversationId } from "@/features/integration-webchat/lib/guest-conversation-id"
 import { createWebchatAccessToken } from "@/features/integration-webchat/lib/webchat-access-token"
@@ -35,18 +36,6 @@ type WebchatPageProps = {
 
 export const dynamic = "force-dynamic"
 
-function isFirstPartyRequest(
-  refererOrigin: string | null,
-  appHost: string,
-): boolean {
-  if (!refererOrigin) {
-    return true
-  }
-
-  const refererHost = getHostFromOrigin(refererOrigin)
-  return !!refererHost && !!appHost && refererHost === appHost.toLowerCase()
-}
-
 export default async function WebchatPage(props: WebchatPageProps) {
   const searchParams = await props.searchParams
 
@@ -58,19 +47,17 @@ export default async function WebchatPage(props: WebchatPageProps) {
       domain: z.string().optional(),
       parentOrigin: z.string().optional(),
       guestConversationId: z.string().optional(),
-      accessToken: z.string().optional(),
     })
     .safeParse(searchParams)
   if (!data) {
     return notFound()
   }
 
-  const targetWebchat = await db.query.integrationWebchatModel.findFirst({
-    where: {
+  const targetWebchat =
+    await integrationWebchatService.findByIdForWorkspaceOrNull({
       id: data.webchatId,
       workspaceId: data.workspaceId,
-    },
-  })
+    })
 
   if (!targetWebchat) {
     return notFound()
@@ -96,10 +83,20 @@ export default async function WebchatPage(props: WebchatPageProps) {
   const requestHeaders = await headers()
   const embeddingOrigin = requestHeaders.get("referer")
   const appHost = await getDomainFromHeader()
-  const isDirectOpen = isFirstPartyRequest(embeddingOrigin, appHost)
+  const hasFirstPartyReferer =
+    !!embeddingOrigin && isFirstPartyOrigin(embeddingOrigin, appHost)
+  // A `referrerpolicy="no-referrer"` iframe has no Referer, which would pass
+  // as a direct open and skip the allowlist. Browsers still label iframe
+  // navigations with `Sec-Fetch-Dest: iframe`, so a restricted webchat
+  // refuses a referer-less iframe load.
+  const isRefererlessIframe =
+    !embeddingOrigin &&
+    requestHeaders.get("sec-fetch-dest") === "iframe" &&
+    targetWebchat.authorizedDomains.length > 0
   if (
+    isRefererlessIframe ||
     !(
-      isDirectOpen ||
+      isFirstPartyOrigin(embeddingOrigin, appHost) ||
       isOriginAuthorized(embeddingOrigin, targetWebchat.authorizedDomains)
     )
   ) {
@@ -123,8 +120,17 @@ export default async function WebchatPage(props: WebchatPageProps) {
     data.guestConversationId ??
     createGuestConversationId(targetWebchat.workspaceId)
 
+  // Only a first-party referer can make URL origin parameters trustworthy.
+  // Direct opens and third-party embeds use their referer.
+  const accessTokenOrigin = hasFirstPartyReferer
+    ? resolveEmbeddingOrigin({
+        domain: data.domain,
+        parentOrigin: data.parentOrigin,
+        referer: embeddingOrigin,
+      })
+    : embeddingOrigin
   const accessToken = await createWebchatAccessToken({
-    origin: embeddingOrigin,
+    origin: accessTokenOrigin,
     webchatId: targetWebchat.id,
     workspaceId: targetWebchat.workspaceId,
   })
@@ -160,7 +166,7 @@ export default async function WebchatPage(props: WebchatPageProps) {
       {targetWebchat.customCss && (
         <CustomWidgetStyle css={targetWebchat.customCss} />
       )}
-      <WebchatWrapper parentOrigin={embeddingOrigin} referral={data.ref} />
+      <WebchatWrapper referral={data.ref} />
     </GuestSessionStoreProvider>
   )
 }

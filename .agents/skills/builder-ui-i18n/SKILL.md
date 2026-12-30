@@ -27,13 +27,13 @@ All user-facing strings must use translations. Do not hardcode labels,
 placeholders, button text, empty states, tab names, toasts, or dialog copy in
 builder UI.
 
-Primary files:
-
-- `apps/builder/messages/en.json`
-- `apps/builder/messages/vi.json`
+Source of truth: `apps/builder/messages/en.json`. **All 20 locale files in
+`apps/builder/messages/` must carry every key** — `apps/builder`'s own `lint` script is
+`i18n:check --source en --locales messages` (`apps/builder/package.json:11-12`), which runs
+in CI's Lint job. Adding a key to `en.json` + `vi.json` only will fail the parity check.
 
 Before adding keys, check existing `fields.*`, common actions, table labels, and
-feature namespaces. Add both English and Vietnamese values for new keys.
+feature namespaces.
 
 Typical component pattern:
 
@@ -106,7 +106,7 @@ Available defined fields (import from `@chatbotx.io/ui/components/form/<name>`):
 | `InputField` | Text inputs |
 | `InputNumberField` | Numeric inputs (renders stepper) |
 | `TextareaField` | Multi-line text |
-| `SelectField` | Single-select dropdowns; supports `allowClear`, `options`, `fetchOptionsUrl` |
+| `SelectField` | Single-select dropdowns; supports `allowClear`, `options` |
 | `ComboboxField` | Searchable single-select |
 | `MultiSelectField` | Multi-select |
 | `CheckboxField` | Boolean checkbox |
@@ -120,6 +120,30 @@ Available defined fields (import from `@chatbotx.io/ui/components/form/<name>`):
 
 All defined fields read `control` from `useFormContext`, so they only require a
 `<Form {...form}>` provider ancestor.
+
+### File and image fields — pick from the Media Library
+
+Any file a workspace admin/member attaches in the builder (cover images,
+banners, backgrounds, logos, flow-step media, product images…) **must be
+chosen from the workspace Media Library**, never uploaded straight from the
+computer into the form. Uploading still happens, but inside the library
+dialog, so every workspace file is listed, reusable and deletable in one
+place.
+
+- Use `MediaLibraryTrigger`
+  (`@/features/media-library/components/media-library-trigger`) and store the
+  selected file's `url` (or `id`). Pass `uploadPath` (e.g.
+  `public/space/${workspaceId}/<feature>`) so files uploaded from the dialog
+  land under the feature's prefix.
+- Inside a field that also accepts a link, use `DirectUploadOrInsertLink`
+  with `useMediaLibrary` (`@/components/direct-upload`) — see
+  `features/minigames/minigame-form.tsx`.
+- **Do not** use `DirectUploadButton` / a bare `<input type="file">` for
+  workspace files. Validate type/size limits in `onSelect` (the library holds
+  any file), e.g. reject non-JPG/PNG or files over the limit with a toast —
+  see `features/leaderboards/components/wizard/cover-image-field.tsx`.
+- Exempt: files that are not workspace assets — CSV/contact imports, a user's
+  own profile avatar, and end-customer uploads on public pages.
 
 ```typescript
 import { InputField } from "@chatbotx.io/ui/components/form/input-field"

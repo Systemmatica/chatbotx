@@ -2,6 +2,7 @@ import { type DatabaseClient, db, sql } from "@chatbotx.io/database/client"
 import {
   type AppointmentListTab,
   appointmentRepository,
+  contactInboxRepository,
 } from "@chatbotx.io/database/repositories"
 import {
   type AppointmentWebviewPayload,
@@ -9,6 +10,7 @@ import {
   signAppointmentScheduleToken,
 } from "@chatbotx.io/encryption"
 import type { MetadataPayload } from "@chatbotx.io/flow-config"
+import { isValidTimezone } from "@chatbotx.io/utils/timezone"
 import {
   DefaultJobAction,
   defaultQueue,
@@ -22,8 +24,11 @@ import {
   appointmentCalendarService,
   matchesAvailabilityFingerprint,
 } from "../appointment-calendar"
+import { appointmentExternalCalendarService } from "../appointment-external-calendar"
 import { appointmentReminderService } from "../appointment-reminder"
 import { BaseService } from "../base.service"
+import { type ContactAccessScope, contactService } from "../contact"
+import { conversationService } from "../conversation"
 import { ChatbotXException, notFoundException } from "../errors"
 import { logger } from "../logger"
 import { resolveTenantSettings } from "../platform/settings"
@@ -178,7 +183,7 @@ class AppointmentService extends BaseService {
 
         return {
           ...appointment,
-          contactName: getAppointmentContactName(appointment),
+          contactName: getAppointmentContactName(appointment.contact),
           scheduleUrl: buildAppointmentUrl(
             input.appUrl,
             "/booking/schedule",
@@ -200,7 +205,18 @@ class AppointmentService extends BaseService {
     workspaceId: string
     contactId: string
     limit?: number
+    accessScope?: ContactAccessScope
   }) {
+    // Repositories already scope by workspace; only restricted members need a
+    // parent-contact lookup to enforce their assigned-contact access.
+    if (input.accessScope?.restrictToAssignedUserId) {
+      await contactService.findByIdOrFail({
+        workspaceId: input.workspaceId,
+        id: input.contactId,
+        accessScope: input.accessScope,
+      })
+    }
+
     const appointments = await appointmentRepository.listByContact(input)
     const { appUrl } = await resolveTenantSettings({
       workspaceId: input.workspaceId,
@@ -270,6 +286,25 @@ class AppointmentService extends BaseService {
     inviteeTimezone?: string
     metadata?: MetadataPayload
   }) {
+    await contactService.findByIdOrFail({
+      workspaceId: input.workspaceId,
+      id: input.contactId,
+    })
+    if (input.conversationId != null) {
+      const conversation = await conversationService.findByOrFail({
+        where: { workspaceId: input.workspaceId, id: input.conversationId },
+      })
+      // Confirmation flows and reminders go to the booking's conversation, so
+      // it must be this contact's — never another contact's thread.
+      if (conversation.contactId !== input.contactId) {
+        throw new ChatbotXException(
+          "Appointment conversation does not belong to the contact",
+          "invalidAppointmentConversation",
+          400,
+        )
+      }
+    }
+
     const availabilityContext =
       await appointmentCalendarService.prepareAvailabilityContext({
         workspaceId: input.workspaceId,
@@ -307,6 +342,21 @@ class AppointmentService extends BaseService {
         await this.hasFutureScheduledAppointmentForContact(
           input,
           calendar.maxAppointmentsPerUser,
+          tx,
+        )
+      ) {
+        throw new AppointmentAlreadyScheduledException()
+      }
+      // Held under the slot and cap locks, so two concurrent bookings by the
+      // same contact for the same start serialize and the second one fails.
+      if (
+        await appointmentRepository.existsScheduledForContactAt(
+          {
+            workspaceId: input.workspaceId,
+            calendarId: input.calendarId,
+            contactId: input.contactId,
+            startAt: input.startAt,
+          },
           tx,
         )
       ) {
@@ -357,18 +407,55 @@ class AppointmentService extends BaseService {
         throw new SlotUnavailableException()
       }
 
+      if (input.contactInboxId) {
+        const contactInbox = await contactInboxRepository.findByIdForContact(
+          {
+            id: input.contactInboxId,
+            contactId: input.contactId,
+            workspaceId: input.workspaceId,
+          },
+          tx,
+        )
+        if (!contactInbox) {
+          throw new ChatbotXException(
+            "Appointment contact inbox does not belong to the contact",
+            "invalidAppointmentContactInbox",
+            400,
+          )
+        }
+      }
+
+      const externalConnection = calendar.externalConnectionId
+        ? await appointmentExternalCalendarService.getGoogleConnectionForProviderCall(
+            {
+              workspaceId: input.workspaceId,
+              integrationId: calendar.externalConnectionId,
+            },
+            tx,
+          )
+        : null
+
       const appointment = await appointmentRepository.create(
         {
           workspaceId: input.workspaceId,
           calendarId: input.calendarId,
           contactId: input.contactId,
           conversationId: input.conversationId,
+          contactInboxId: input.contactInboxId,
           startAt: slot.startAt,
           endAt: slot.endAt,
-          inviteeTimezone: input.inviteeTimezone ?? calendar.timezone,
+          // A value the runtime cannot format with would break reminder and
+          // confirmation rendering later, so fall back to the calendar's zone.
+          inviteeTimezone:
+            input.inviteeTimezone && isValidTimezone(input.inviteeTimezone)
+              ? input.inviteeTimezone
+              : calendar.timezone,
           locationType: calendar.locationType,
           locationDetail: calendar.locationDetail,
-          externalSyncStatus: calendar.externalConnectionId ? "pending" : null,
+          externalSyncStatus: externalConnection ? "pending" : null,
+          externalEventIntegrationId: calendar.externalConnectionId,
+          externalEventProviderCalendarId:
+            externalConnection?.providerCalendarId ?? null,
         },
         tx,
       )
@@ -380,7 +467,7 @@ class AppointmentService extends BaseService {
       workspaceId: input.workspaceId,
       appointmentId: appointment.id,
       operation: "create",
-      externalConnectionId: calendar.externalConnectionId,
+      externalConnectionId: appointment.externalEventIntegrationId,
     })
     try {
       await appointmentReminderService.scheduleForAppointment({
@@ -533,7 +620,9 @@ class AppointmentService extends BaseService {
       conversationId: input.conversationId,
       contactInboxId: input.contactInboxId,
       metadata: input.metadata,
-      externalConnectionId: appointment.calendar.externalConnectionId,
+      externalConnectionId:
+        appointment.externalEventIntegrationId ??
+        appointment.calendar.externalConnectionId,
       cancellationFlowId: appointment.calendar.cancellationFlowId,
     })
 
@@ -619,7 +708,9 @@ class AppointmentService extends BaseService {
         appointmentId: result.appointment.id,
         conversationId: result.appointment.conversationId,
         contactInboxId: input.contactInboxId,
-        externalConnectionId: result.appointment.calendar.externalConnectionId,
+        externalConnectionId:
+          result.appointment.externalEventIntegrationId ??
+          result.appointment.calendar.externalConnectionId,
         cancellationFlowId: result.appointment.calendar.cancellationFlowId,
       })
     }
@@ -668,7 +759,9 @@ class AppointmentService extends BaseService {
       workspaceId: input.workspaceId,
       appointmentId: appointment.id,
       conversationId: appointment.conversationId,
-      externalConnectionId: appointment.calendar.externalConnectionId,
+      externalConnectionId:
+        appointment.externalEventIntegrationId ??
+        appointment.calendar.externalConnectionId,
       cancellationFlowId: appointment.calendar.cancellationFlowId,
     })
 
@@ -721,7 +814,11 @@ class AppointmentService extends BaseService {
     contactId?: string
     startDate: Date
     endDate: Date
-  }): Promise<{ text: string; slots: { startAt: Date; endAt: Date }[] }> {
+  }): Promise<{
+    text: string
+    slots: { startAt: Date; endAt: Date }[]
+    timezone: string
+  }> {
     const calendar = await appointmentCalendarService.findByOrFail({
       workspaceId: input.workspaceId,
       id: input.calendarId,
@@ -732,6 +829,7 @@ class AppointmentService extends BaseService {
     return {
       text: formatAvailabilityText(slots, calendar.timezone),
       slots,
+      timezone: calendar.timezone,
     }
   }
 
@@ -756,6 +854,62 @@ class AppointmentService extends BaseService {
       workspaceId: input.workspaceId,
       id: input.appointmentId,
       externalSyncStatus: "failed",
+    })
+  }
+
+  async persistExternalDestinationIfScheduled(input: {
+    workspaceId: string
+    appointmentId: string
+    integrationId: string
+    providerCalendarId: string
+  }) {
+    return await appointmentRepository.persistExternalDestinationIfScheduled({
+      workspaceId: input.workspaceId,
+      id: input.appointmentId,
+      integrationId: input.integrationId,
+      providerCalendarId: input.providerCalendarId,
+    })
+  }
+
+  async markExternalCreateSucceededIfScheduled(input: {
+    workspaceId: string
+    appointmentId: string
+    externalEventId: string
+  }) {
+    return await appointmentRepository.markExternalCreateSucceededIfScheduled({
+      workspaceId: input.workspaceId,
+      id: input.appointmentId,
+      externalEventId: input.externalEventId,
+    })
+  }
+
+  async markExternalCreateFailedIfScheduled(input: {
+    workspaceId: string
+    appointmentId: string
+  }) {
+    return await appointmentRepository.markExternalCreateFailedIfScheduled({
+      workspaceId: input.workspaceId,
+      id: input.appointmentId,
+    })
+  }
+
+  async markExternalCancelSucceededIfCancelled(input: {
+    workspaceId: string
+    appointmentId: string
+  }) {
+    return await appointmentRepository.markExternalCancelSucceededIfCancelled({
+      workspaceId: input.workspaceId,
+      id: input.appointmentId,
+    })
+  }
+
+  async markExternalCancelFailedIfCancelled(input: {
+    workspaceId: string
+    appointmentId: string
+  }) {
+    return await appointmentRepository.markExternalCancelFailedIfCancelled({
+      workspaceId: input.workspaceId,
+      id: input.appointmentId,
     })
   }
 
@@ -892,21 +1046,23 @@ export function buildAppointmentUrl(
 }
 
 function getAppointmentContactName(contact: {
-  contactFullName?: string | null
-  contactFirstName?: string | null
-  contactLastName?: string | null
+  fullName?: string | null
+  firstName?: string | null
+  lastName?: string | null
 }) {
-  const nameFromParts = [contact.contactFirstName, contact.contactLastName]
+  const nameFromParts = [contact.firstName, contact.lastName]
     .filter(Boolean)
     .join(" ")
-  return (contact.contactFullName ?? nameFromParts) || null
+  return (contact.fullName ?? nameFromParts) || null
 }
 
 function getCancellationExternalSyncStatus(appointment: {
   externalSyncStatus?: "pending" | "synced" | "failed" | null
+  externalEventIntegrationId?: string | null
   calendar: { externalConnectionId?: string | null }
 }) {
-  return appointment.calendar.externalConnectionId
+  return appointment.externalEventIntegrationId ||
+    appointment.calendar.externalConnectionId
     ? "pending"
     : appointment.externalSyncStatus
 }

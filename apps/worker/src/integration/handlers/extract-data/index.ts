@@ -1,8 +1,9 @@
 import { aiTimeouts } from "@chatbotx.io/ai"
 import { contactCustomFieldService } from "@chatbotx.io/business"
+import { isAiPlatformError } from "@chatbotx.io/business/ai-platform/client"
 import type { AIExtractDataSchema } from "@chatbotx.io/flow-config"
 import { contactVariableService } from "@chatbotx.io/variables"
-import { APICallError, generateObject } from "ai"
+import { APICallError, generateText, Output } from "ai"
 import { normalizeError } from "universal-error-normalizer"
 import { z } from "zod"
 import { logger } from "../../../lib/logger"
@@ -12,6 +13,8 @@ import {
   waitForChatJobCompletion,
 } from "../../utils/message"
 import type { ExecuteStepProps } from "../flow"
+import { logStepProviderError } from "../flow-utils"
+import { aiErrorLogProvider } from "../shared/ai-error-log-provider"
 import { resolveFlowAIModel } from "../shared/flow-ai-model-resolver"
 import type { ExecuteStepResult } from "../step"
 
@@ -20,7 +23,6 @@ const ERROR_INSUFFICIENT_CREDITS =
 
 type AIExtractUserContent =
   | { type: "text"; text: string }
-  | { type: "image"; image: string }
   | { type: "file"; data: string; mediaType: string }
 
 const INPUT_FILE_MEDIA_TYPE = "application/pdf"
@@ -41,8 +43,9 @@ const getInputValue = async (props: {
   step: AIExtractDataSchema
   conversation: ExecuteStepProps<AIExtractDataSchema>["conversation"]
   contactInbox: ExecuteStepProps<AIExtractDataSchema>["contactInbox"]
+  sentByUserId: ExecuteStepProps<AIExtractDataSchema>["sentByUserId"]
 }) => {
-  const { step, conversation, contactInbox } = props
+  const { step, conversation, contactInbox, sentByUserId } = props
 
   if (step.inputType === "text") {
     let inputText = step.inputFieldId.trim()
@@ -51,6 +54,7 @@ const getInputValue = async (props: {
       contactId: conversation.contactId,
       contactInbox,
       conversation,
+      sentByUserId,
     })
 
     inputText = await contactVariableService.replaceAll({
@@ -88,7 +92,7 @@ const buildUserContent = (props: {
   if (inputType === "text") {
     content.push({ type: "text", text: inputValue })
   } else if (inputType === "image") {
-    content.push({ type: "image", image: inputValue })
+    content.push({ type: "file", data: inputValue, mediaType: "image/*" })
   } else {
     content.push({
       type: "file",
@@ -109,6 +113,9 @@ export async function handleAIExtractData({
   contactInbox,
   conversation,
   step,
+  metadata,
+  isBulkBroadcast,
+  sentByUserId,
 }: ExecuteStepProps<AIExtractDataSchema>): Promise<ExecuteStepResult> {
   const controller = new AbortController()
   const timeoutId = setTimeout(() => controller.abort(), aiTimeouts.aiTotal)
@@ -132,6 +139,7 @@ export async function handleAIExtractData({
       step,
       conversation,
       contactInbox,
+      sentByUserId,
     })
 
     if (!inputValue) {
@@ -148,6 +156,18 @@ export async function handleAIExtractData({
         step.provider === "openaiCompatible" ? step.integrationId : undefined,
       modelId: step.model,
       conversationId: conversation.id,
+      platformStep: { stepType: "aiExtractData", inputType: step.inputType },
+    }).catch(async (error: unknown) => {
+      // An AI Platform refusal (no credits, turned off, not supported) is
+      // the step's provider failure: write it to the Error Log like one.
+      if (isAiPlatformError(error)) {
+        await logStepProviderError(
+          aiErrorLogProvider(step.provider),
+          { conversation, contactInbox },
+          error,
+        )
+      }
+      throw error
     })
 
     if (!resolvedModel.ok) {
@@ -200,13 +220,27 @@ ${schemaDescription}`
       content: userContent,
     } as const
 
-    const { object: extractedData } = await generateObject({
+    // Scoped to the provider call itself. The surrounding `try` also covers
+    // our own reads and the custom-field writes below, and attributing one of
+    // those to the AI vendor would put a false provider on the row.
+    // `result.output` throws when the response does not match the schema, so
+    // it is read inside the attributed chain.
+    const extractedData = await generateText({
       model: resolvedModel.model,
-      system: systemPrompt,
+      instructions: systemPrompt,
       messages: [userMessage],
       abortSignal: controller.signal,
-      schema: dynamicSchema,
+      output: Output.object({ schema: dynamicSchema }),
     })
+      .then((result) => result.output)
+      .catch(async (error: unknown) => {
+        await logStepProviderError(
+          aiErrorLogProvider(step.provider),
+          { conversation, contactInbox },
+          error,
+        )
+        throw error
+      })
 
     await Promise.all(
       step.extractFields.map(async (mapping) => {
@@ -220,6 +254,7 @@ ${schemaDescription}`
           customFieldId: mapping.customFieldId,
           fullText: stringifyFieldValue(value),
           workspaceId: conversation.workspaceId,
+          contactInboxId: contactInbox.id,
         })
       }),
     )
@@ -247,10 +282,15 @@ ${schemaDescription}`
       "Error in handleAIExtractData",
     )
 
-    const job = await sendMessageWithRender(
-      conversation.id,
-      "Error extracting data",
-    )
+    const job =
+      metadata || isBulkBroadcast
+        ? await sendMessageWithRender(
+            conversation.id,
+            "Error extracting data",
+            undefined,
+            { metadata, isBulkBroadcast },
+          )
+        : await sendMessageWithRender(conversation.id, "Error extracting data")
     await waitForChatJobCompletion(job, { conversationId: conversation.id })
 
     return {

@@ -3,10 +3,12 @@ import { beforeEach, describe, expect, test, vi } from "vitest"
 
 const loadServableWorkspace = vi.fn()
 const assertCurrentUserCanAccessChatbot = vi.fn()
+const assertWorkspacePermission = vi.fn()
 const getPresignedUpload = vi.fn()
-const insertValues = vi.fn()
+const createFile = vi.fn()
 
 vi.mock("@chatbotx.io/business", () => ({
+  fileService: { createPending: createFile },
   isPlatformAdmin: vi.fn(),
   resolveTenantSettings: vi.fn(async () => ({
     storageUrl: "https://cdn.example.com",
@@ -16,15 +18,10 @@ vi.mock("@chatbotx.io/business", () => ({
   })),
 }))
 
-vi.mock("@chatbotx.io/database/client", () => ({
-  db: { insert: () => ({ values: insertValues }) },
-}))
-
-vi.mock("@chatbotx.io/database/partials", () => ({
-  fileContextTypes: { enum: { generic: "generic", import: "import" } },
-  fileStatuses: { enum: { pending: "pending" } },
-  importTypes: { options: ["contact"] },
-  uploadTypes: { options: ["import", "generic"] },
+// The real partials and the real request schema run: the schema is what rejects
+// path traversal and encoded separators.
+vi.mock("@chatbotx.io/database/partials", async (importActual) => ({
+  ...(await importActual<typeof import("@chatbotx.io/database/partials")>()),
 }))
 
 vi.mock("@chatbotx.io/database/schema", () => ({ fileModel: {} }))
@@ -33,12 +30,13 @@ vi.mock("@chatbotx.io/filesystem", () => ({
   uploader: { getPresignedUpload },
 }))
 
-vi.mock("@chatbotx.io/utils", () => ({ createId: () => "file-1" }))
+vi.mock("@chatbotx.io/utils", async (importActual) => ({
+  ...(await importActual<typeof import("@chatbotx.io/utils")>()),
+  createId: () => "file-1",
+}))
 
-vi.mock("@/features/import/schemas/presign", () => ({
-  presignImportUploadRequest: {
-    parse: (value: unknown) => value,
-  },
+vi.mock("@/lib/auth/assert-workspace-super-admin", () => ({
+  assertWorkspacePermission,
 }))
 
 vi.mock("@/lib/auth/utils", () => ({
@@ -95,7 +93,8 @@ describe("POST /api/presigned-upload", () => {
       workspace: { id: "1" },
     })
     getPresignedUpload.mockResolvedValue("https://upload.example.com/signed")
-    insertValues.mockResolvedValue(undefined)
+    createFile.mockResolvedValue({ id: "file-1" })
+    assertWorkspacePermission.mockResolvedValue(undefined)
   })
 
   test("mints a presigned url for a servable workspace", async () => {
@@ -110,6 +109,23 @@ describe("POST /api/presigned-upload", () => {
     })
   })
 
+  test.each([
+    [
+      "a traversal into another namespace",
+      "workspaces/1/../../temporary-files/x/y.pdf",
+    ],
+    [
+      "its percent-encoded form",
+      "workspaces/1/%2e%2e%2f%2e%2e%2ftemporary-files/x/y.pdf",
+    ],
+    ["encoded separators", "workspaces/1/..%2F..%2Ftemporary-files/x/y.pdf"],
+  ])("rejects %s before anything is signed or stored", async (_name, path) => {
+    await expect(POST(asNextRequest({ ...validBody, path }))).rejects.toThrow()
+
+    expect(getPresignedUpload).not.toHaveBeenCalled()
+    expect(createFile).not.toHaveBeenCalled()
+  })
+
   test("rejects the upload when the workspace is frozen", async () => {
     loadServableWorkspace.mockResolvedValue({
       servable: false,
@@ -120,7 +136,7 @@ describe("POST /api/presigned-upload", () => {
 
     expect(response.status).toBe(403)
     expect(getPresignedUpload).not.toHaveBeenCalled()
-    expect(insertValues).not.toHaveBeenCalled()
+    expect(createFile).not.toHaveBeenCalled()
   })
 
   test("rejects the upload when the workspace row no longer exists", async () => {
@@ -133,5 +149,55 @@ describe("POST /api/presigned-upload", () => {
 
     expect(response.status).toBe(403)
     expect(getPresignedUpload).not.toHaveBeenCalled()
+  })
+
+  describe("adsCampaignCreative uploads — `ads` permission gated", () => {
+    const adsCreativeBody = {
+      ...validBody,
+      type: "adsCampaignCreative",
+      subType: "adsCampaignCreative",
+      path: "public/space/1/ads-campaign/creatives/abc123",
+    }
+
+    test("mints a presigned url when the caller holds the `ads` permission", async () => {
+      const response = await POST(asNextRequest(adsCreativeBody))
+
+      expect(assertWorkspacePermission).toHaveBeenCalledWith("1", "ads")
+      expect(response.status).toBe(200)
+    })
+
+    test("rejects a workspace member without the `ads` permission", async () => {
+      assertWorkspacePermission.mockRejectedValue(
+        new Error("Permission required."),
+      )
+
+      await expect(POST(asNextRequest(adsCreativeBody))).rejects.toThrow(
+        "Permission required.",
+      )
+      expect(getPresignedUpload).not.toHaveBeenCalled()
+    })
+
+    test("does not gate a plain generic upload on the `ads` permission", async () => {
+      await POST(asNextRequest(validBody))
+
+      expect(assertWorkspacePermission).not.toHaveBeenCalled()
+    })
+
+    test("gates on subType too — type:generic + subType:adsCampaignCreative still requires the `ads` permission (authz-bypass guard)", async () => {
+      assertWorkspacePermission.mockRejectedValue(
+        new Error("Permission required."),
+      )
+
+      await expect(
+        POST(
+          asNextRequest({
+            ...validBody,
+            type: "generic",
+            subType: "adsCampaignCreative",
+          }),
+        ),
+      ).rejects.toThrow("Permission required.")
+      expect(getPresignedUpload).not.toHaveBeenCalled()
+    })
   })
 })

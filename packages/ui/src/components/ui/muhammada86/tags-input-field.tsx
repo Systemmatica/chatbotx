@@ -1,6 +1,7 @@
 "use client";
 
-// Locally patched for RTL; reapply after refreshing from the upstream shadcn registry.
+// Locally patched for RTL and to keep autoFocus off by default; reapply after
+// refreshing from the upstream shadcn registry.
 
 import {
   FormControl,
@@ -53,6 +54,8 @@ interface TagsInputFieldProps<TFieldValues extends FieldValues> {
    * uses it instead of the variant colors, in the field and the suggestions.
    */
   getTagClassName?: (tag: string) => string | undefined;
+  /** Rewrites a tag before it is added, e.g. `https://shop.com/` → `shop.com`. */
+  transformTag?: (tag: string) => string;
 }
 
 const TagsInputFieldBase = <TFieldValues extends FieldValues>({
@@ -66,7 +69,7 @@ const TagsInputFieldBase = <TFieldValues extends FieldValues>({
   className,
   maxTags,
   maxLength = 100,
-  autoFocus = true,
+  autoFocus = false,
   startIcon,
   endIcon,
   allowDuplicates = false,
@@ -75,6 +78,7 @@ const TagsInputFieldBase = <TFieldValues extends FieldValues>({
   tagVariant = "default",
   onSelect,
   getTagClassName,
+  transformTag,
 }: TagsInputFieldProps<TFieldValues>) => {
   const { control } = useFormContext();
   const [inputValue, setInputValue] = useState("");
@@ -112,7 +116,7 @@ const TagsInputFieldBase = <TFieldValues extends FieldValues>({
     currentTags: string[],
     onChange: (tags: string[]) => void
   ) => {
-    const trimmedTag = tag.trim();
+    const trimmedTag = (transformTag ? transformTag(tag) : tag).trim();
     if (!trimmedTag) return;
 
     if (!allowDuplicates && currentTags.includes(trimmedTag)) return;

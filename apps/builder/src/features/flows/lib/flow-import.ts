@@ -1,4 +1,8 @@
-import { customFieldService, flowService } from "@chatbotx.io/business"
+import {
+  botFieldService,
+  customFieldService,
+  flowService,
+} from "@chatbotx.io/business"
 import { ChatbotXException } from "@chatbotx.io/business/errors"
 import {
   collectFlowReferenceWarnings,
@@ -38,20 +42,31 @@ export const importFlowFromExport = async (input: {
     nodes: exportedFlow.nodes,
     edges: exportedFlow.edges,
     customFields: parsed.data.customFields,
+    botFields: parsed.data.botFields,
     folderId: input.folderId,
   })
 
   if (result.createdCustomFieldIds.length > 0) {
     await customFieldService.invalidate({ workspaceId: input.workspaceId })
   }
+  if (result.createdBotFieldIds.length > 0) {
+    await botFieldService.invalidate({ workspaceId: input.workspaceId })
+  }
 
-  // Custom-field references with a manifest entry are always resolved by the
-  // import, so only the remaining (unmapped) references are reported — the
-  // same filter the worker applies.
-  const manifestIds = new Set(Object.keys(parsed.data.customFields))
+  // Custom-field and bot-field references with a manifest entry are always
+  // resolved by the import, so only the remaining (unmapped) references are
+  // reported — the same filter the worker applies.
+  const manifestIds = {
+    customField: new Set(Object.keys(parsed.data.customFields)),
+    botField: new Set(Object.keys(parsed.data.botFields)),
+  }
   const warnings = collectFlowReferenceWarnings(exportedFlow).filter(
     (warning) =>
-      !(warning.entityKind === "customField" && manifestIds.has(warning.value)),
+      !(
+        (warning.entityKind === "customField" ||
+          warning.entityKind === "botField") &&
+        manifestIds[warning.entityKind].has(warning.value)
+      ),
   )
 
   return { flowId: result.flowId, warnings }

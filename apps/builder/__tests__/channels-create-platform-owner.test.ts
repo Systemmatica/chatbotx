@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, test, vi } from "vitest"
 
 // ---------------------------------------------------------------------------
 // `/channels/create` fans the resolved platform owner out to six
-// `resolveForOwner` calls plus `resolveVisibleChannels` (page.tsx:57,68-93).
+// `resolveForOwner` calls.
 // Whatever `resolvePlatformOwnerId` returns must reach every one of them —
 // a hand edit that updates five of six call sites and misses one would
 // silently pick the wrong OAuth app for that single channel.
@@ -19,15 +19,32 @@ const {
     async (_props: { ownerId: string; type: string }) => null,
   ),
   mockResolvePlatformOwnerId: vi.fn(async () => "resolved-owner-1"),
-  mockResolveVisibleChannels: vi.fn(async () => [] as string[]),
+  mockResolveVisibleChannels: vi.fn(
+    async (_props: { tenantId: string }) => [] as string[],
+  ),
 }))
 
 vi.mock("@/lib/auth/require-workspace-permission", () => ({
-  requireWorkspacePermission: vi.fn(async () => undefined),
+  requireWorkspacePermission: vi.fn(async () => ({
+    targetWorkspace: { tenantId: "workspace-tenant", ownerId: "owner-1" },
+  })),
 }))
 
 vi.mock("@/lib/auth/utils", () => ({
   getCurrentUserId: vi.fn(async () => "user-1"),
+}))
+
+// The pending-approval channel allowlist (Threads) reads the session. These
+// suites cover tenant channel policy, not that gate, so it is stubbed as
+// "previewer" and passes every channel through untouched.
+vi.mock("@/lib/workspace/preview-channels", () => ({
+  PREVIEW_CHANNELS: ["threads"],
+  canSeePreviewChannels: vi.fn(async () => true),
+  filterPreviewChannels: vi.fn(async (channels: string[]) => [...channels]),
+}))
+
+vi.mock("@/lib/tenant/request-tenant", () => ({
+  resolveRequestTenantId: vi.fn(async () => "host-tenant"),
 }))
 
 vi.mock("@/lib/platform-credential-owner", () => ({
@@ -44,8 +61,10 @@ vi.mock("next/navigation", () => ({
 }))
 
 vi.mock("@chatbotx.io/business", () => ({
+  templateInstallIntentService: { clear: vi.fn(async () => undefined) },
   platformCredentialService: {
     resolveForOwner: mockResolveForOwner,
+    findOwnerApp: vi.fn(async () => undefined),
   },
   tenantService: {
     resolveVisibleChannels: mockResolveVisibleChannels,
@@ -59,12 +78,6 @@ vi.mock(
   "@/features/integration-instagram/components/instagram-login-select",
   () => ({ InstagramLoginSelect: () => null }),
 )
-vi.mock("@/features/integration-instagram/libs/oauth", () => ({
-  generateInstagramRedirectUri: vi.fn(async () => ""),
-}))
-vi.mock("@/features/integration-instagram/libs/oauth-facebook", () => ({
-  generateInstagramFacebookRedirectUri: vi.fn(async () => ""),
-}))
 vi.mock("@/features/integration-telegram/components/telegram-connect", () => ({
   TelegramConnect: () => null,
 }))
@@ -130,15 +143,27 @@ describe("channels/create — platform owner fan-out", () => {
     })
   })
 
-  test("the resolved owner reaches every resolveForOwner call and resolveVisibleChannels", async () => {
+  test("channel visibility follows the workspace's tenant, or the host's when there is no workspace yet", async () => {
+    await CreateChannelPage({
+      searchParams: Promise.resolve({ workspaceId: "ws-1" }),
+    })
+    await CreateChannelPage({
+      searchParams: Promise.resolve({ workspaceId: null }),
+    })
+
+    expect(mockResolveVisibleChannels.mock.calls).toEqual([
+      [{ tenantId: "workspace-tenant" }],
+      [{ tenantId: "host-tenant" }],
+    ])
+  })
+
+  test("the resolved owner reaches every resolveForOwner call", async () => {
     await CreateChannelPage({
       searchParams: Promise.resolve({
         channel: undefined,
         workspaceId: "ws-1",
       }),
     })
-
-    expect(mockResolveVisibleChannels).toHaveBeenCalledWith("resolved-owner-1")
 
     const requestedTypes = mockResolveForOwner.mock.calls.map(
       ([props]) => props.type,
@@ -148,6 +173,7 @@ describe("channels/create — platform owner fan-out", () => {
         "instagram",
         "instagramFacebook",
         "messenger",
+        "threads",
         "tiktok",
         "whatsapp",
         "zalo",

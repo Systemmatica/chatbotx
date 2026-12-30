@@ -1,7 +1,12 @@
 import { macAnalyticsService } from "@chatbotx.io/analytics"
 import { db } from "@chatbotx.io/database/client"
-import { afterEach, describe, expect, test, vi } from "vitest"
+import { pipelineActivityRepository } from "@chatbotx.io/database/repositories"
+import { advertisingAttributionFactRepository } from "@chatbotx.io/database/repositories/advertising-attribution-fact"
+import { contactInfoCaptureRepository } from "@chatbotx.io/database/repositories/contact-info-capture"
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest"
 import { contactService } from "../src/contact"
+import { contactActivityService } from "../src/contact-activity/service"
+import { contactInboxPostService } from "../src/contact-inbox-post/service"
 import { messageCleanupService } from "../src/message-cleanup"
 import { quotaEnforcementService } from "../src/quota-enforcement/service"
 import { userQuotaService } from "../src/user-quota/service"
@@ -44,6 +49,23 @@ const stubConversations = (rows: { id: string; contactId: string }[]): void => {
 }
 
 describe("contactService.delete", () => {
+  beforeEach(() => {
+    vi.spyOn(contactInboxPostService, "deleteForContacts").mockResolvedValue(0)
+    vi.spyOn(contactActivityService, "deleteForContacts").mockResolvedValue(0)
+    vi.spyOn(
+      contactInfoCaptureRepository,
+      "deleteByContactIds",
+    ).mockResolvedValue(0)
+    vi.spyOn(
+      advertisingAttributionFactRepository,
+      "deleteByContactIds",
+    ).mockResolvedValue(0)
+    vi.spyOn(
+      pipelineActivityRepository,
+      "scrubContactTitles",
+    ).mockResolvedValue()
+  })
+
   afterEach(() => {
     vi.restoreAllMocks()
   })
@@ -60,6 +82,38 @@ describe("contactService.delete", () => {
       .spyOn(messageCleanupService, "record")
       .mockImplementation(() => {
         callOrder.push("record")
+        return Promise.resolve()
+      })
+    vi.spyOn(contactInboxPostService, "deleteForContacts").mockImplementation(
+      () => {
+        callOrder.push("post")
+        return Promise.resolve(0)
+      },
+    )
+    vi.spyOn(contactActivityService, "deleteForContacts").mockImplementation(
+      () => {
+        callOrder.push("activity")
+        return Promise.resolve(0)
+      },
+    )
+    vi.spyOn(
+      contactInfoCaptureRepository,
+      "deleteByContactIds",
+    ).mockImplementation(() => {
+      callOrder.push("infoCapture")
+      return Promise.resolve(0)
+    })
+    vi.spyOn(
+      advertisingAttributionFactRepository,
+      "deleteByContactIds",
+    ).mockImplementation(() => {
+      callOrder.push("adsFacts")
+      return Promise.resolve(0)
+    })
+    const scrub = vi
+      .spyOn(pipelineActivityRepository, "scrubContactTitles")
+      .mockImplementation(() => {
+        callOrder.push("pipeline")
         return Promise.resolve()
       })
     const invalidate = vi
@@ -88,13 +142,33 @@ describe("contactService.delete", () => {
     expect(transaction).toHaveBeenCalledTimes(3)
     expect(record).toHaveBeenCalledTimes(3)
     expect(callOrder).toEqual([
+      "post",
+      "activity",
+      "infoCapture",
+      "adsFacts",
       "record",
       "delete",
+      "pipeline",
+      "post",
+      "activity",
+      "infoCapture",
+      "adsFacts",
       "record",
       "delete",
+      "pipeline",
+      "post",
+      "activity",
+      "infoCapture",
+      "adsFacts",
       "record",
       "delete",
+      "pipeline",
     ])
+    // Each chunk clears the pipeline history titles of exactly its contacts.
+    expect(scrub.mock.calls[2]?.[0]).toEqual({
+      workspaceId: "ws-1",
+      contactIds: contacts.slice(100).map((c) => c.id),
+    })
 
     const chunkSizes = record.mock.calls.map(([props]) => props.entries.length)
     expect(chunkSizes).toEqual([50, 50, 20])
@@ -107,7 +181,7 @@ describe("contactService.delete", () => {
     expect(result).toHaveLength(120)
   })
 
-  test("tombstone entries snapshot inbox identity, conversations, and sinceTime", async () => {
+  test("tombstone entries snapshot inbox identity and conversations, with no guessed lower bound", async () => {
     const firstInteractionAt = new Date("2026-02-01T00:00:00Z")
     const withInteraction = makeContact(0, 2, firstInteractionAt)
     const withoutInboxes: FakeContact = {
@@ -140,7 +214,7 @@ describe("contactService.delete", () => {
     })
 
     // A contact without inboxes leaves no tombstone; each inbox of the other
-    // contact snapshots the shared conversation list and its own sinceTime.
+    // contact snapshots the shared conversation list (their floors bound the purge).
     expect(record).toHaveBeenCalledWith({
       workspaceId: "ws-1",
       entries: [
@@ -150,7 +224,6 @@ describe("contactService.delete", () => {
           inboxId: "inbox-1",
           sourceId: "source-0-0",
           conversationIds: ["conv-a", "conv-b"],
-          sinceTime: firstInteractionAt,
         },
         {
           contactId: "contact-0",
@@ -158,37 +231,10 @@ describe("contactService.delete", () => {
           inboxId: "inbox-1",
           sourceId: "source-0-1",
           conversationIds: ["conv-a", "conv-b"],
-          sinceTime: firstInteractionAt,
         },
       ],
       tx: expect.anything(),
     })
-  })
-
-  test("falls back to the inbox createdAt when there is no first interaction", async () => {
-    const contactRow = makeContact(0, 1, null)
-    vi.spyOn(db.query.contactModel, "findMany").mockResolvedValue([
-      contactRow,
-    ] as never)
-    stubConversations([])
-
-    const record = vi.spyOn(messageCleanupService, "record").mockResolvedValue()
-    vi.spyOn(contactService, "invalidate").mockResolvedValue()
-    vi.spyOn(db, "transaction").mockImplementation(
-      async (fn: (tx: unknown) => Promise<unknown>) => {
-        await fn({
-          delete: () => ({ where: () => Promise.resolve() }),
-        })
-      },
-    )
-
-    await contactService.delete({ workspaceId: "ws-1", ids: ["contact-0"] })
-
-    const [props] = record.mock.calls[0] ?? []
-    expect(props?.entries[0]?.sinceTime).toEqual(
-      new Date("2026-01-01T00:00:00Z"),
-    )
-    expect(props?.entries[0]?.conversationIds).toEqual([])
   })
 
   test("returns early without touching the database when nothing matches", async () => {
@@ -210,6 +256,23 @@ describe("contactService.delete", () => {
 })
 
 describe("contactService.delete — quota release", () => {
+  beforeEach(() => {
+    vi.spyOn(contactInboxPostService, "deleteForContacts").mockResolvedValue(0)
+    vi.spyOn(contactActivityService, "deleteForContacts").mockResolvedValue(0)
+    vi.spyOn(
+      contactInfoCaptureRepository,
+      "deleteByContactIds",
+    ).mockResolvedValue(0)
+    vi.spyOn(
+      advertisingAttributionFactRepository,
+      "deleteByContactIds",
+    ).mockResolvedValue(0)
+    vi.spyOn(
+      pipelineActivityRepository,
+      "scrubContactTitles",
+    ).mockResolvedValue()
+  })
+
   afterEach(() => {
     vi.restoreAllMocks()
   })
@@ -311,6 +374,36 @@ describe("contactService.delete — quota release", () => {
       metric: "mac",
       count: 1,
     })
+  })
+
+  test("looks presence up under the owner's usage month", async () => {
+    vi.useFakeTimers({ now: new Date("2026-09-20T00:00:00Z") })
+    const contact = makeContact(0)
+    stubDelete([contact])
+    vi.spyOn(workspaceService, "find").mockResolvedValue({
+      id: "ws-1",
+      ownerId: "owner-1",
+    } as never)
+    // A yearly plan: the ledger month is not the billing period start.
+    vi.spyOn(userQuotaService, "getForUser").mockResolvedValue({
+      // Back on an older grant: the period alone would give 09-05.
+      periodStart: new Date("2026-07-05T00:00:00Z"),
+      periodEnd: new Date("2027-07-05T00:00:00Z"),
+      monthlyBotMessagesPeriodStart: new Date("2026-09-10T00:00:00Z"),
+    } as never)
+    const lookup = vi
+      .spyOn(macAnalyticsService, "getActiveContactInboxIds")
+      .mockResolvedValue(new Set())
+    vi.spyOn(quotaEnforcementService, "releaseBy").mockResolvedValue()
+
+    await contactService.delete({ workspaceId: "ws-1", ids: [contact.id] })
+    vi.useRealTimers()
+
+    expect(lookup).toHaveBeenCalledWith(
+      expect.objectContaining({
+        periodStart: new Date("2026-09-10T00:00:00Z"),
+      }),
+    )
   })
 
   test("does not release mac when no deleted contact was active this period", async () => {

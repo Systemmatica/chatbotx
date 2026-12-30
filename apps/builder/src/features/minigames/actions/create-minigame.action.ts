@@ -1,18 +1,18 @@
 "use server"
 
+import { ChatbotXException } from "@chatbotx.io/business/errors"
 import { minigameService } from "@chatbotx.io/business/minigame"
-import { isUniqueViolationError } from "@chatbotx.io/database/client"
 import { getTranslations } from "next-intl/server"
 import { returnValidationErrors } from "next-safe-action"
 import {
   type WorkspaceIdRequestParams,
   workspaceIdrequestParams,
-} from "@/features/common/schemas"
+} from "@/features/common/schema"
 import { workspaceActionClient } from "@/lib/safe-action"
 import {
   type CreateMinigameRequest,
   createMinigameRequest,
-} from "../schemas/action"
+} from "../schema/action"
 
 export const createMinigameAction = workspaceActionClient
   .bindArgsSchemas(workspaceIdrequestParams)
@@ -34,7 +34,10 @@ export const createMinigameAction = workspaceActionClient
         })
         return { id: minigame.id }
       } catch (error) {
-        if (isUniqueViolationError(error)) {
+        if (
+          error instanceof ChatbotXException &&
+          error.code === "nameAlreadyExists"
+        ) {
           return returnValidationErrors(createMinigameRequest, {
             generalSettings: {
               name: {

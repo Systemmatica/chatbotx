@@ -6,7 +6,7 @@ import { useTranslations } from "next-intl"
 import { useAction } from "next-safe-action/hooks"
 import { toast } from "sonner"
 import { createFlowsFromTemplateAction } from "../actions/create-flows-from-template.action"
-import type { FlowTemplateId } from "../schemas/action"
+import type { FlowTemplateId } from "../schema/action"
 
 const TEMPLATES: { id: FlowTemplateId; messagesKey: "funnel" }[] = [
   { id: "funnelThreeEntries", messagesKey: "funnel" },

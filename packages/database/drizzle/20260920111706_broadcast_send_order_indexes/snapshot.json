@@ -1,0 +1,140 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "d8969b5c-2392-45ef-aa74-c9f1c7f78710",
+  "prevIds": [
+    "d6ab9810-7359-4c9c-a8a3-6022041a8866"
+  ],
+  "footprints": [
+    {
+      "statementType": "drop_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "ContactOnBroadcast",
+        "ContactOnBroadcast_unsent_idx"
+      ],
+      "writes": [
+        "s|idx|public.ContactOnBroadcast_unsent_idx",
+        "n|idx|public.ContactOnBroadcast_unsent_idx",
+        "e|idx|public.ContactOnBroadcast_unsent_idx",
+        "n|rel|public.ContactOnBroadcast_unsent_idx"
+      ],
+      "reads": [
+        "e|tbl|public.ContactOnBroadcast",
+        "n|sch|public",
+        "e|col|public.ContactOnBroadcast.broadcastId"
+      ],
+      "sharedWrites": []
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "ContactInbox",
+        "ContactInbox_inboxId_id_idx"
+      ],
+      "writes": [
+        "s|idx|public.ContactInbox_inboxId_id_idx",
+        "n|idx|public.ContactInbox_inboxId_id_idx",
+        "e|idx|public.ContactInbox_inboxId_id_idx",
+        "n|rel|public.ContactInbox_inboxId_id_idx"
+      ],
+      "reads": [
+        "n|tbl|public.ContactInbox",
+        "n|sch|public",
+        "n|col|public.ContactInbox.inboxId",
+        "n|col|public.ContactInbox.id"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "ContactOnBroadcast",
+        "ContactOnBroadcast_unsent_order_idx"
+      ],
+      "writes": [
+        "s|idx|public.ContactOnBroadcast_unsent_order_idx",
+        "n|idx|public.ContactOnBroadcast_unsent_order_idx",
+        "e|idx|public.ContactOnBroadcast_unsent_order_idx",
+        "n|rel|public.ContactOnBroadcast_unsent_order_idx"
+      ],
+      "reads": [
+        "n|tbl|public.ContactOnBroadcast",
+        "n|sch|public",
+        "n|col|public.ContactOnBroadcast.broadcastId",
+        "n|col|public.ContactOnBroadcast.contactInboxId"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "ContactInbox",
+        "name": "ContactInbox_inboxId_id_idx",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "inboxId",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "ContactOnBroadcast",
+        "name": "ContactOnBroadcast_unsent_order_idx",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "broadcastId",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "contactInboxId",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": "\"sent\" = false AND \"failedAt\" IS NULL",
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "drop",
+      "key": "indexes\u0000[\"public\",\"ContactOnBroadcast_unsent_idx\"]"
+    }
+  ]
+}

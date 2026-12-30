@@ -15,13 +15,16 @@ import {
 import { Form } from "@chatbotx.io/ui/components/ui/form"
 import { Loader2Icon } from "lucide-react"
 import { useTranslations } from "next-intl"
-import type { FormEvent } from "react"
+import type { FormEvent, ReactNode } from "react"
 import type { FieldValues, Path, UseFormReturn } from "react-hook-form"
 
 type AiIntegrationApiKeyDialogProps<TForm extends FieldValues> = {
+  /** Fields the provider needs before the key. */
+  children?: ReactNode
   open: boolean
   onOpenChange: (open: boolean) => void
   title: string
+  description?: string
   credentialLabel?: string
   form: UseFormReturn<TForm>
   onSubmit: (event: FormEvent<HTMLFormElement>) => void | Promise<void>
@@ -33,9 +36,11 @@ type AiIntegrationApiKeyDialogProps<TForm extends FieldValues> = {
  * passes the resulting `form` + submit handler in.
  */
 export function AiIntegrationApiKeyDialog<TForm extends FieldValues>({
+  children,
   open,
   onOpenChange,
   title,
+  description,
   credentialLabel,
   form,
   onSubmit,
@@ -56,10 +61,11 @@ export function AiIntegrationApiKeyDialog<TForm extends FieldValues>({
           <DialogTitle>
             {t("actions.connectFeature", { feature: title })}
           </DialogTitle>
-          <DialogDescription />
+          <DialogDescription>{description}</DialogDescription>
         </DialogHeader>
         <Form {...form}>
           <form className="flex-1 space-y-4" onSubmit={onSubmit}>
+            {children}
             <InputField
               label={credentialLabel ?? t("fields.apiKey.label")}
               name={"apiKey" as Path<TForm>}

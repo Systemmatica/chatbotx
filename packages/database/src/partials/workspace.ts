@@ -30,6 +30,16 @@ export const defaultReplyFrequencies = z.enum([
 ])
 export type DefaultReplyFrequency = z.infer<typeof defaultReplyFrequencies>
 
+export const timeDisplayFormats = z.enum(["24-hour", "12-hour"])
+export type TimeDisplayFormat = z.infer<typeof timeDisplayFormats>
+
+/**
+ * `triggers` / `webhooks` / `conversions` were added after members existed (the
+ * first two were `superAdmin`-only before): a stored row without them parses
+ * with them off, so no backfill is needed and no existing member gains access.
+ * `ads` was added later still and follows the same rule: absent = off, the
+ * stored key is the value (it is not derived from `analytics`).
+ */
 export const workspaceMemberPermissionsSchema = z.object({
   superAdmin: z.boolean(),
   analytics: z.boolean(),
@@ -39,11 +49,23 @@ export const workspaceMemberPermissionsSchema = z.object({
   emailAndPhone: z.boolean(),
   broadcast: z.boolean(),
   ecommerce: z.boolean(),
+  triggers: z.boolean().default(false),
+  webhooks: z.boolean().default(false),
+  conversions: z.boolean().default(false),
+  ads: z.boolean().default(false),
 })
 export type WorkspaceMemberPermissions = z.infer<
   typeof workspaceMemberPermissionsSchema
 >
+/** What a form holds before the schema fills the defaulted keys. */
+export type WorkspaceMemberPermissionsInput = z.input<
+  typeof workspaceMemberPermissionsSchema
+>
 
+/**
+ * `postFailed` / `postNeedsReview` / `publishConnection` were added after members existed: a stored
+ * row without them parses with them off, so no backfill is needed.
+ */
 export const workspaceMemberNotificationTypesSchema = z.object({
   notifyAdmin: z.boolean(),
   newMessageToHuman: z.boolean(),
@@ -51,6 +73,9 @@ export const workspaceMemberNotificationTypesSchema = z.object({
   // Added later: rows written before it lack the key, and readers treat a
   // missing key as enabled (see `resolveStaffNotificationTypes`).
   contactStuck: z.boolean().optional(),
+  postFailed: z.boolean().default(false),
+  postNeedsReview: z.boolean().default(false),
+  publishConnection: z.boolean().default(false),
 })
 export type WorkspaceMemberNotificationTypes = z.infer<
   typeof workspaceMemberNotificationTypesSchema

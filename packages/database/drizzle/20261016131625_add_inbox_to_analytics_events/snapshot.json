@@ -1,0 +1,183 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "d40b0c44-5d43-4871-8cbc-425e3f6de01d",
+  "prevIds": [
+    "a09ed26e-6f5c-4cc6-a1af-7eb3a535b6be"
+  ],
+  "footprints": [
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "AnalyticsBotMessageEvent",
+        "inboxId"
+      ],
+      "writes": [
+        "s|col|public.AnalyticsBotMessageEvent.inboxId",
+        "n|col|public.AnalyticsBotMessageEvent.inboxId",
+        "e|col|public.AnalyticsBotMessageEvent.inboxId"
+      ],
+      "reads": [
+        "n|tbl|public.AnalyticsBotMessageEvent",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "AnalyticsContactEvent",
+        "inboxId"
+      ],
+      "writes": [
+        "s|col|public.AnalyticsContactEvent.inboxId",
+        "n|col|public.AnalyticsContactEvent.inboxId",
+        "e|col|public.AnalyticsContactEvent.inboxId"
+      ],
+      "reads": [
+        "n|tbl|public.AnalyticsContactEvent",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "AnalyticsContactEvent",
+        "language"
+      ],
+      "writes": [
+        "s|col|public.AnalyticsContactEvent.language",
+        "n|col|public.AnalyticsContactEvent.language",
+        "e|col|public.AnalyticsContactEvent.language"
+      ],
+      "reads": [
+        "n|tbl|public.AnalyticsContactEvent",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "AnalyticsConversationEvent",
+        "inboxId"
+      ],
+      "writes": [
+        "s|col|public.AnalyticsConversationEvent.inboxId",
+        "n|col|public.AnalyticsConversationEvent.inboxId",
+        "e|col|public.AnalyticsConversationEvent.inboxId"
+      ],
+      "reads": [
+        "n|tbl|public.AnalyticsConversationEvent",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "AnalyticsMessageEvent",
+        "inboxId"
+      ],
+      "writes": [
+        "s|col|public.AnalyticsMessageEvent.inboxId",
+        "n|col|public.AnalyticsMessageEvent.inboxId",
+        "e|col|public.AnalyticsMessageEvent.inboxId"
+      ],
+      "reads": [
+        "n|tbl|public.AnalyticsMessageEvent",
+        "n|sch|public"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "AnalyticsBotMessageEvent",
+        "name": "inboxId",
+        "type": "bigint",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "AnalyticsContactEvent",
+        "name": "inboxId",
+        "type": "bigint",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "AnalyticsContactEvent",
+        "name": "language",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "AnalyticsConversationEvent",
+        "name": "inboxId",
+        "type": "bigint",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "AnalyticsMessageEvent",
+        "name": "inboxId",
+        "type": "bigint",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    }
+  ]
+}

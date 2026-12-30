@@ -1,9 +1,10 @@
 import { z } from "zod"
 
 /**
- * Notion-style label palette shared by tags and select/multi-select custom
- * field options. The DB stores the token name (never a hex value) so the UI
- * can map each token to theme-aware colors (light + dark) in one place.
+ * Notion-style label palette of select/multi-select custom field options. The
+ * DB stores the token name (never a hex value) so the UI can map each token to
+ * theme-aware colors (light + dark) in one place. Tags use upstream's
+ * `#RRGGBB` colors instead (see `labelColorHexForName`).
  */
 export const labelColors = z.enum([
   "default",
@@ -60,3 +61,20 @@ export const resolveLabelColor = (
   const parsed = labelColors.safeParse(color)
   return parsed.success ? parsed.data : labelColorForName(name)
 }
+
+/** Palette tokens as `#RRGGBB`, the format `Tag.color` stores. */
+export const LABEL_COLOR_HEX: Record<Exclude<LabelColor, "default">, string> = {
+  gray: "#8C8C8C",
+  brown: "#A0622D",
+  orange: "#FA8C16",
+  yellow: "#FFC53D",
+  green: "#1CAE67",
+  blue: "#1890FF",
+  purple: "#9254DE",
+  pink: "#EB2F96",
+  red: "#F5222D",
+}
+
+/** Deterministic `Tag.color` for a tag created by code rather than a member. */
+export const labelColorHexForName = (name: string): string =>
+  LABEL_COLOR_HEX[labelColorForName(name) as Exclude<LabelColor, "default">]

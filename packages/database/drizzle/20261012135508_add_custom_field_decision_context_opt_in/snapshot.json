@@ -1,0 +1,2157 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "1743a55e-400f-4994-a1ed-c285dbf2e55a",
+  "prevIds": [
+    "d98f261b-c7cf-4dad-ad73-e1b81501a3fe"
+  ],
+  "footprints": [
+    {
+      "statementType": "create_enum",
+      "statementTarget": [
+        "enum",
+        "public",
+        "DecisionConnectionStatus"
+      ],
+      "writes": [
+        "s|enum|public.DecisionConnectionStatus",
+        "n|enum|public.DecisionConnectionStatus",
+        "e|enum|public.DecisionConnectionStatus",
+        "n|type|public.DecisionConnectionStatus"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "create_enum",
+      "statementTarget": [
+        "enum",
+        "public",
+        "DecisionConnectionTestStatus"
+      ],
+      "writes": [
+        "s|enum|public.DecisionConnectionTestStatus",
+        "n|enum|public.DecisionConnectionTestStatus",
+        "e|enum|public.DecisionConnectionTestStatus",
+        "n|type|public.DecisionConnectionTestStatus"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "create_enum",
+      "statementTarget": [
+        "enum",
+        "public",
+        "DecisionProviderKind"
+      ],
+      "writes": [
+        "s|enum|public.DecisionProviderKind",
+        "n|enum|public.DecisionProviderKind",
+        "e|enum|public.DecisionProviderKind",
+        "n|type|public.DecisionProviderKind"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "create_enum",
+      "statementTarget": [
+        "enum",
+        "public",
+        "DecisionProfileStatus"
+      ],
+      "writes": [
+        "s|enum|public.DecisionProfileStatus",
+        "n|enum|public.DecisionProfileStatus",
+        "e|enum|public.DecisionProfileStatus",
+        "n|type|public.DecisionProfileStatus"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "public",
+        "DecisionConnection"
+      ],
+      "writes": [
+        "s|tbl|public.DecisionConnection",
+        "n|tbl|public.DecisionConnection",
+        "e|tbl|public.DecisionConnection",
+        "n|rel|public.DecisionConnection",
+        "n|type|public.DecisionConnection",
+        "n|rel|public.DecisionConnection_pkey"
+      ],
+      "reads": [
+        "n|sch|public",
+        "n|enum|public.DecisionProviderKind",
+        "n|enum|public.DecisionConnectionStatus",
+        "n|enum|public.DecisionConnectionTestStatus"
+      ]
+    },
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "public",
+        "DecisionProfile"
+      ],
+      "writes": [
+        "s|tbl|public.DecisionProfile",
+        "n|tbl|public.DecisionProfile",
+        "e|tbl|public.DecisionProfile",
+        "n|rel|public.DecisionProfile",
+        "n|type|public.DecisionProfile",
+        "n|rel|public.DecisionProfile_pkey"
+      ],
+      "reads": [
+        "n|sch|public",
+        "n|enum|public.DecisionProfileStatus"
+      ]
+    },
+    {
+      "statementType": "drop_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "Reflink"
+      ],
+      "writes": [
+        "s|fk|public.Reflink.Reflink_widgetLogoFileId_MediaLibraryFile_id_fkey",
+        "n|fk|public.Reflink.Reflink_widgetLogoFileId_MediaLibraryFile_id_fkey",
+        "e|fk|public.Reflink.Reflink_widgetLogoFileId_MediaLibraryFile_id_fkey",
+        "n|con|public.Reflink.Reflink_widgetLogoFileId_MediaLibraryFile_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.Reflink",
+        "n|sch|public",
+        "e|col|public.Reflink.widgetLogoFileId"
+      ]
+    },
+    {
+      "statementType": "drop_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "GoogleAdsConversionEvent"
+      ],
+      "writes": [
+        "s|fk|public.GoogleAdsConversionEvent.GoogleAdsConversionEvent_Ju5oh0fVmaLy_fkey",
+        "n|fk|public.GoogleAdsConversionEvent.GoogleAdsConversionEvent_Ju5oh0fVmaLy_fkey",
+        "e|fk|public.GoogleAdsConversionEvent.GoogleAdsConversionEvent_Ju5oh0fVmaLy_fkey",
+        "n|con|public.GoogleAdsConversionEvent.GoogleAdsConversionEvent_Ju5oh0fVmaLy_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.GoogleAdsConversionEvent",
+        "n|sch|public",
+        "e|col|public.GoogleAdsConversionEvent.integrationGoogleAdsId"
+      ]
+    },
+    {
+      "statementType": "drop_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "MiniAppPublication"
+      ],
+      "writes": [
+        "s|fk|public.MiniAppPublication.MiniAppPublication_miniAppId_MiniApp_id_fkey",
+        "n|fk|public.MiniAppPublication.MiniAppPublication_miniAppId_MiniApp_id_fkey",
+        "e|fk|public.MiniAppPublication.MiniAppPublication_miniAppId_MiniApp_id_fkey",
+        "n|con|public.MiniAppPublication.MiniAppPublication_miniAppId_MiniApp_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.MiniAppPublication",
+        "n|sch|public",
+        "e|col|public.MiniAppPublication.miniAppId"
+      ]
+    },
+    {
+      "statementType": "drop_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "MiniAppSubmission"
+      ],
+      "writes": [
+        "s|fk|public.MiniAppSubmission.MiniAppSubmission_miniAppId_MiniApp_id_fkey",
+        "n|fk|public.MiniAppSubmission.MiniAppSubmission_miniAppId_MiniApp_id_fkey",
+        "e|fk|public.MiniAppSubmission.MiniAppSubmission_miniAppId_MiniApp_id_fkey",
+        "n|con|public.MiniAppSubmission.MiniAppSubmission_miniAppId_MiniApp_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.MiniAppSubmission",
+        "n|sch|public",
+        "e|col|public.MiniAppSubmission.miniAppId"
+      ]
+    },
+    {
+      "statementType": "drop_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "MiniAppUpload"
+      ],
+      "writes": [
+        "s|fk|public.MiniAppUpload.MiniAppUpload_miniAppId_MiniApp_id_fkey",
+        "n|fk|public.MiniAppUpload.MiniAppUpload_miniAppId_MiniApp_id_fkey",
+        "e|fk|public.MiniAppUpload.MiniAppUpload_miniAppId_MiniApp_id_fkey",
+        "n|con|public.MiniAppUpload.MiniAppUpload_miniAppId_MiniApp_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.MiniAppUpload",
+        "n|sch|public",
+        "e|col|public.MiniAppUpload.miniAppId"
+      ]
+    },
+    {
+      "statementType": "drop_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "MiniAppUpload"
+      ],
+      "writes": [
+        "s|fk|public.MiniAppUpload.MiniAppUpload_submissionId_MiniAppSubmission_id_fkey",
+        "n|fk|public.MiniAppUpload.MiniAppUpload_submissionId_MiniAppSubmission_id_fkey",
+        "e|fk|public.MiniAppUpload.MiniAppUpload_submissionId_MiniAppSubmission_id_fkey",
+        "n|con|public.MiniAppUpload.MiniAppUpload_submissionId_MiniAppSubmission_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.MiniAppUpload",
+        "n|sch|public",
+        "e|col|public.MiniAppUpload.submissionId"
+      ]
+    },
+    {
+      "statementType": "drop_table",
+      "statementTarget": [
+        "table",
+        "public",
+        "GoogleAdsConversionEvent"
+      ],
+      "writes": [
+        "s|tbl|public.GoogleAdsConversionEvent",
+        "n|tbl|public.GoogleAdsConversionEvent",
+        "e|tbl|public.GoogleAdsConversionEvent",
+        "n|rel|public.GoogleAdsConversionEvent",
+        "n|type|public.GoogleAdsConversionEvent"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "drop_table",
+      "statementTarget": [
+        "table",
+        "public",
+        "GoogleAdsSettings"
+      ],
+      "writes": [
+        "s|tbl|public.GoogleAdsSettings",
+        "n|tbl|public.GoogleAdsSettings",
+        "e|tbl|public.GoogleAdsSettings",
+        "n|rel|public.GoogleAdsSettings",
+        "n|type|public.GoogleAdsSettings"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "drop_table",
+      "statementTarget": [
+        "table",
+        "public",
+        "IntegrationGoogleAds"
+      ],
+      "writes": [
+        "s|tbl|public.IntegrationGoogleAds",
+        "n|tbl|public.IntegrationGoogleAds",
+        "e|tbl|public.IntegrationGoogleAds",
+        "n|rel|public.IntegrationGoogleAds",
+        "n|type|public.IntegrationGoogleAds"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "drop_table",
+      "statementTarget": [
+        "table",
+        "public",
+        "MiniApp"
+      ],
+      "writes": [
+        "s|tbl|public.MiniApp",
+        "n|tbl|public.MiniApp",
+        "e|tbl|public.MiniApp",
+        "n|rel|public.MiniApp",
+        "n|type|public.MiniApp"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "drop_table",
+      "statementTarget": [
+        "table",
+        "public",
+        "MiniAppPublication"
+      ],
+      "writes": [
+        "s|tbl|public.MiniAppPublication",
+        "n|tbl|public.MiniAppPublication",
+        "e|tbl|public.MiniAppPublication",
+        "n|rel|public.MiniAppPublication",
+        "n|type|public.MiniAppPublication"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "drop_table",
+      "statementTarget": [
+        "table",
+        "public",
+        "MiniAppSubmission"
+      ],
+      "writes": [
+        "s|tbl|public.MiniAppSubmission",
+        "n|tbl|public.MiniAppSubmission",
+        "e|tbl|public.MiniAppSubmission",
+        "n|rel|public.MiniAppSubmission",
+        "n|type|public.MiniAppSubmission"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "drop_table",
+      "statementTarget": [
+        "table",
+        "public",
+        "MiniAppUpload"
+      ],
+      "writes": [
+        "s|tbl|public.MiniAppUpload",
+        "n|tbl|public.MiniAppUpload",
+        "e|tbl|public.MiniAppUpload",
+        "n|rel|public.MiniAppUpload",
+        "n|type|public.MiniAppUpload"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "drop_table",
+      "statementTarget": [
+        "table",
+        "public",
+        "MessengerWelcomeMessageFlow"
+      ],
+      "writes": [
+        "s|tbl|public.MessengerWelcomeMessageFlow",
+        "n|tbl|public.MessengerWelcomeMessageFlow",
+        "e|tbl|public.MessengerWelcomeMessageFlow",
+        "n|rel|public.MessengerWelcomeMessageFlow",
+        "n|type|public.MessengerWelcomeMessageFlow"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "drop_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "Reflink",
+        "widgetLogoFileId"
+      ],
+      "writes": [
+        "s|col|public.Reflink.widgetLogoFileId",
+        "n|col|public.Reflink.widgetLogoFileId",
+        "e|col|public.Reflink.widgetLogoFileId"
+      ],
+      "reads": [
+        "n|tbl|public.Reflink",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "drop_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "Reflink",
+        "widgetBrandName"
+      ],
+      "writes": [
+        "s|col|public.Reflink.widgetBrandName",
+        "n|col|public.Reflink.widgetBrandName",
+        "e|col|public.Reflink.widgetBrandName"
+      ],
+      "reads": [
+        "n|tbl|public.Reflink",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "drop_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "Reflink",
+        "widgetBrandUrl"
+      ],
+      "writes": [
+        "s|col|public.Reflink.widgetBrandUrl",
+        "n|col|public.Reflink.widgetBrandUrl",
+        "e|col|public.Reflink.widgetBrandUrl"
+      ],
+      "reads": [
+        "n|tbl|public.Reflink",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "drop_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "Reflink",
+        "widgetLogoBackgroundColor"
+      ],
+      "writes": [
+        "s|col|public.Reflink.widgetLogoBackgroundColor",
+        "n|col|public.Reflink.widgetLogoBackgroundColor",
+        "e|col|public.Reflink.widgetLogoBackgroundColor"
+      ],
+      "reads": [
+        "n|tbl|public.Reflink",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "DecisionConnection",
+        "DecisionConnection_workspaceId_idx"
+      ],
+      "writes": [
+        "s|idx|public.DecisionConnection_workspaceId_idx",
+        "n|idx|public.DecisionConnection_workspaceId_idx",
+        "e|idx|public.DecisionConnection_workspaceId_idx",
+        "n|rel|public.DecisionConnection_workspaceId_idx"
+      ],
+      "reads": [
+        "n|tbl|public.DecisionConnection",
+        "n|sch|public",
+        "n|col|public.DecisionConnection.workspaceId"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "DecisionConnection",
+        "DecisionConnection_workspaceId_name_key"
+      ],
+      "writes": [
+        "s|idx|public.DecisionConnection_workspaceId_name_key",
+        "n|idx|public.DecisionConnection_workspaceId_name_key",
+        "e|idx|public.DecisionConnection_workspaceId_name_key",
+        "n|rel|public.DecisionConnection_workspaceId_name_key"
+      ],
+      "reads": [
+        "n|tbl|public.DecisionConnection",
+        "n|sch|public",
+        "n|col|public.DecisionConnection.workspaceId",
+        "n|col|public.DecisionConnection.name"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "DecisionProfile",
+        "DecisionProfile_workspaceId_idx"
+      ],
+      "writes": [
+        "s|idx|public.DecisionProfile_workspaceId_idx",
+        "n|idx|public.DecisionProfile_workspaceId_idx",
+        "e|idx|public.DecisionProfile_workspaceId_idx",
+        "n|rel|public.DecisionProfile_workspaceId_idx"
+      ],
+      "reads": [
+        "n|tbl|public.DecisionProfile",
+        "n|sch|public",
+        "n|col|public.DecisionProfile.workspaceId"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "DecisionProfile",
+        "DecisionProfile_connectionId_idx"
+      ],
+      "writes": [
+        "s|idx|public.DecisionProfile_connectionId_idx",
+        "n|idx|public.DecisionProfile_connectionId_idx",
+        "e|idx|public.DecisionProfile_connectionId_idx",
+        "n|rel|public.DecisionProfile_connectionId_idx"
+      ],
+      "reads": [
+        "n|tbl|public.DecisionProfile",
+        "n|sch|public",
+        "n|col|public.DecisionProfile.connectionId"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "DecisionProfile",
+        "DecisionProfile_workspaceId_name_key"
+      ],
+      "writes": [
+        "s|idx|public.DecisionProfile_workspaceId_name_key",
+        "n|idx|public.DecisionProfile_workspaceId_name_key",
+        "e|idx|public.DecisionProfile_workspaceId_name_key",
+        "n|rel|public.DecisionProfile_workspaceId_name_key"
+      ],
+      "reads": [
+        "n|tbl|public.DecisionProfile",
+        "n|sch|public",
+        "n|col|public.DecisionProfile.workspaceId",
+        "n|col|public.DecisionProfile.name"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "DecisionConnection"
+      ],
+      "writes": [
+        "s|fk|public.DecisionConnection.DecisionConnection_workspaceId_Workspace_id_fkey",
+        "n|fk|public.DecisionConnection.DecisionConnection_workspaceId_Workspace_id_fkey",
+        "e|fk|public.DecisionConnection.DecisionConnection_workspaceId_Workspace_id_fkey",
+        "n|con|public.DecisionConnection.DecisionConnection_workspaceId_Workspace_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.DecisionConnection",
+        "n|sch|public",
+        "n|tbl|public.Workspace",
+        "n|sch|public",
+        "n|col|public.DecisionConnection.workspaceId",
+        "n|col|public.Workspace.id",
+        "e|uniqueness|public.Workspace.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "DecisionProfile"
+      ],
+      "writes": [
+        "s|fk|public.DecisionProfile.DecisionProfile_workspaceId_Workspace_id_fkey",
+        "n|fk|public.DecisionProfile.DecisionProfile_workspaceId_Workspace_id_fkey",
+        "e|fk|public.DecisionProfile.DecisionProfile_workspaceId_Workspace_id_fkey",
+        "n|con|public.DecisionProfile.DecisionProfile_workspaceId_Workspace_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.DecisionProfile",
+        "n|sch|public",
+        "n|tbl|public.Workspace",
+        "n|sch|public",
+        "n|col|public.DecisionProfile.workspaceId",
+        "n|col|public.Workspace.id",
+        "e|uniqueness|public.Workspace.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "DecisionProfile"
+      ],
+      "writes": [
+        "s|fk|public.DecisionProfile.DecisionProfile_connectionId_DecisionConnection_id_fkey",
+        "n|fk|public.DecisionProfile.DecisionProfile_connectionId_DecisionConnection_id_fkey",
+        "e|fk|public.DecisionProfile.DecisionProfile_connectionId_DecisionConnection_id_fkey",
+        "n|con|public.DecisionProfile.DecisionProfile_connectionId_DecisionConnection_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.DecisionProfile",
+        "n|sch|public",
+        "n|tbl|public.DecisionConnection",
+        "n|sch|public",
+        "n|col|public.DecisionProfile.connectionId",
+        "n|col|public.DecisionConnection.id",
+        "e|uniqueness|public.DecisionConnection.id"
+      ]
+    },
+    {
+      "statementType": "drop_enum",
+      "statementTarget": [
+        "enum",
+        "public",
+        "googleAdsClickIdType"
+      ],
+      "writes": [
+        "s|enum|public.googleAdsClickIdType",
+        "n|enum|public.googleAdsClickIdType",
+        "e|enum|public.googleAdsClickIdType",
+        "n|type|public.googleAdsClickIdType"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "drop_enum",
+      "statementTarget": [
+        "enum",
+        "public",
+        "googleAdsEventSource"
+      ],
+      "writes": [
+        "s|enum|public.googleAdsEventSource",
+        "n|enum|public.googleAdsEventSource",
+        "e|enum|public.googleAdsEventSource",
+        "n|type|public.googleAdsEventSource"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "drop_enum",
+      "statementTarget": [
+        "enum",
+        "public",
+        "googleAdsEventStatus"
+      ],
+      "writes": [
+        "s|enum|public.googleAdsEventStatus",
+        "n|enum|public.googleAdsEventStatus",
+        "e|enum|public.googleAdsEventStatus",
+        "n|type|public.googleAdsEventStatus"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "drop_enum",
+      "statementTarget": [
+        "enum",
+        "public",
+        "googleAdsFailureStage"
+      ],
+      "writes": [
+        "s|enum|public.googleAdsFailureStage",
+        "n|enum|public.googleAdsFailureStage",
+        "e|enum|public.googleAdsFailureStage",
+        "n|type|public.googleAdsFailureStage"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "drop_enum",
+      "statementTarget": [
+        "enum",
+        "public",
+        "googleAdsProcessingStatus"
+      ],
+      "writes": [
+        "s|enum|public.googleAdsProcessingStatus",
+        "n|enum|public.googleAdsProcessingStatus",
+        "e|enum|public.googleAdsProcessingStatus",
+        "n|type|public.googleAdsProcessingStatus"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "drop_enum",
+      "statementTarget": [
+        "enum",
+        "public",
+        "miniAppSubmissionSource"
+      ],
+      "writes": [
+        "s|enum|public.miniAppSubmissionSource",
+        "n|enum|public.miniAppSubmissionSource",
+        "e|enum|public.miniAppSubmissionSource",
+        "n|type|public.miniAppSubmissionSource"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "drop_enum",
+      "statementTarget": [
+        "enum",
+        "public",
+        "miniAppUploadStatus"
+      ],
+      "writes": [
+        "s|enum|public.miniAppUploadStatus",
+        "n|enum|public.miniAppUploadStatus",
+        "e|enum|public.miniAppUploadStatus",
+        "n|type|public.miniAppUploadStatus"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "name": "DecisionConnection",
+        "isRlsEnabled": false,
+        "entityType": "tables"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "name": "DecisionProfile",
+        "isRlsEnabled": false,
+        "entityType": "tables"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "name": "DecisionConnectionStatus",
+        "values": [
+          "enabled",
+          "disabled"
+        ],
+        "entityType": "enums"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "name": "DecisionConnectionTestStatus",
+        "values": [
+          "passed",
+          "failed"
+        ],
+        "entityType": "enums"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "name": "DecisionProviderKind",
+        "values": [
+          "typesafe",
+          "systemOneCompatible",
+          "openrouterDecision"
+        ],
+        "entityType": "enums"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "name": "DecisionProfileStatus",
+        "values": [
+          "enabled",
+          "disabled"
+        ],
+        "entityType": "enums"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "DecisionConnection",
+        "name": "id",
+        "type": "bigint",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "DecisionConnection",
+        "name": "createdAt",
+        "type": "timestamp(6) with time zone",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "now()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "DecisionConnection",
+        "name": "updatedAt",
+        "type": "timestamp(6) with time zone",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "now()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "DecisionConnection",
+        "name": "workspaceId",
+        "type": "bigint",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "DecisionConnection",
+        "name": "name",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "DecisionConnection",
+        "name": "providerKind",
+        "type": "DecisionProviderKind",
+        "typeSchema": "public",
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "DecisionConnection",
+        "name": "endpoint",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "DecisionConnection",
+        "name": "credential",
+        "type": "jsonb",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "DecisionConnection",
+        "name": "modelCatalog",
+        "type": "jsonb",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "DecisionConnection",
+        "name": "defaultModel",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "DecisionConnection",
+        "name": "status",
+        "type": "DecisionConnectionStatus",
+        "typeSchema": "public",
+        "notNull": true,
+        "dimensions": 0,
+        "default": "'enabled'",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "DecisionConnection",
+        "name": "lastTestStatus",
+        "type": "DecisionConnectionTestStatus",
+        "typeSchema": "public",
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "DecisionConnection",
+        "name": "lastTestedAt",
+        "type": "timestamp(6) with time zone",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "DecisionProfile",
+        "name": "id",
+        "type": "bigint",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "DecisionProfile",
+        "name": "createdAt",
+        "type": "timestamp(6) with time zone",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "now()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "DecisionProfile",
+        "name": "updatedAt",
+        "type": "timestamp(6) with time zone",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "now()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "DecisionProfile",
+        "name": "workspaceId",
+        "type": "bigint",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "DecisionProfile",
+        "name": "name",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "DecisionProfile",
+        "name": "description",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "DecisionProfile",
+        "name": "status",
+        "type": "DecisionProfileStatus",
+        "typeSchema": "public",
+        "notNull": true,
+        "dimensions": 0,
+        "default": "'enabled'",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "DecisionProfile",
+        "name": "connectionId",
+        "type": "bigint",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "DecisionProfile",
+        "name": "model",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "DecisionProfile",
+        "name": "contract",
+        "type": "jsonb",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "DecisionProfile",
+        "name": "thresholdConfig",
+        "type": "jsonb",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "DecisionConnection",
+        "name": "DecisionConnection_workspaceId_idx",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "workspaceId",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "DecisionConnection",
+        "name": "DecisionConnection_workspaceId_name_key",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "workspaceId",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "name",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": true,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "DecisionProfile",
+        "name": "DecisionProfile_workspaceId_idx",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "workspaceId",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "DecisionProfile",
+        "name": "DecisionProfile_connectionId_idx",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "connectionId",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "DecisionProfile",
+        "name": "DecisionProfile_workspaceId_name_key",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "workspaceId",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "name",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": true,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "DecisionConnection",
+        "name": "DecisionConnection_workspaceId_Workspace_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "workspaceId"
+        ],
+        "schemaTo": "public",
+        "tableTo": "Workspace",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "CASCADE",
+        "onDelete": "CASCADE",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "DecisionProfile",
+        "name": "DecisionProfile_workspaceId_Workspace_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "workspaceId"
+        ],
+        "schemaTo": "public",
+        "tableTo": "Workspace",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "CASCADE",
+        "onDelete": "CASCADE",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "DecisionProfile",
+        "name": "DecisionProfile_connectionId_DecisionConnection_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "connectionId"
+        ],
+        "schemaTo": "public",
+        "tableTo": "DecisionConnection",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "CASCADE",
+        "onDelete": "RESTRICT",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "DecisionConnection",
+        "name": "DecisionConnection_pkey",
+        "columns": [
+          "id"
+        ],
+        "nameExplicit": false,
+        "entityType": "pks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "DecisionProfile",
+        "name": "DecisionProfile_pkey",
+        "columns": [
+          "id"
+        ],
+        "nameExplicit": false,
+        "entityType": "pks"
+      }
+    },
+    {
+      "op": "drop",
+      "key": "tables\u0000[\"public\",\"GoogleAdsConversionEvent\"]"
+    },
+    {
+      "op": "drop",
+      "key": "tables\u0000[\"public\",\"GoogleAdsSettings\"]"
+    },
+    {
+      "op": "drop",
+      "key": "tables\u0000[\"public\",\"IntegrationGoogleAds\"]"
+    },
+    {
+      "op": "drop",
+      "key": "tables\u0000[\"public\",\"MiniApp\"]"
+    },
+    {
+      "op": "drop",
+      "key": "tables\u0000[\"public\",\"MiniAppPublication\"]"
+    },
+    {
+      "op": "drop",
+      "key": "tables\u0000[\"public\",\"MiniAppSubmission\"]"
+    },
+    {
+      "op": "drop",
+      "key": "tables\u0000[\"public\",\"MiniAppUpload\"]"
+    },
+    {
+      "op": "drop",
+      "key": "tables\u0000[\"public\",\"MessengerWelcomeMessageFlow\"]"
+    },
+    {
+      "op": "drop",
+      "key": "enums\u0000[\"public\",\"googleAdsClickIdType\"]"
+    },
+    {
+      "op": "drop",
+      "key": "enums\u0000[\"public\",\"googleAdsEventSource\"]"
+    },
+    {
+      "op": "drop",
+      "key": "enums\u0000[\"public\",\"googleAdsEventStatus\"]"
+    },
+    {
+      "op": "drop",
+      "key": "enums\u0000[\"public\",\"googleAdsFailureStage\"]"
+    },
+    {
+      "op": "drop",
+      "key": "enums\u0000[\"public\",\"googleAdsProcessingStatus\"]"
+    },
+    {
+      "op": "drop",
+      "key": "enums\u0000[\"public\",\"miniAppSubmissionSource\"]"
+    },
+    {
+      "op": "drop",
+      "key": "enums\u0000[\"public\",\"miniAppUploadStatus\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"Reflink\",\"widgetLogoFileId\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"Reflink\",\"widgetBrandName\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"Reflink\",\"widgetBrandUrl\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"Reflink\",\"widgetLogoBackgroundColor\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"GoogleAdsConversionEvent\",\"id\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"GoogleAdsConversionEvent\",\"createdAt\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"GoogleAdsConversionEvent\",\"updatedAt\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"GoogleAdsConversionEvent\",\"workspaceId\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"GoogleAdsConversionEvent\",\"integrationGoogleAdsId\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"GoogleAdsConversionEvent\",\"contactInboxId\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"GoogleAdsConversionEvent\",\"customerId\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"GoogleAdsConversionEvent\",\"loginCustomerId\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"GoogleAdsConversionEvent\",\"conversionCustomerId\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"GoogleAdsConversionEvent\",\"conversionActionId\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"GoogleAdsConversionEvent\",\"conversionActionName\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"GoogleAdsConversionEvent\",\"conversionActionCategory\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"GoogleAdsConversionEvent\",\"lookbackWindowDays\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"GoogleAdsConversionEvent\",\"channel\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"GoogleAdsConversionEvent\",\"source\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"GoogleAdsConversionEvent\",\"scopeId\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"GoogleAdsConversionEvent\",\"clickIdType\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"GoogleAdsConversionEvent\",\"clickId\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"GoogleAdsConversionEvent\",\"googleClickReceivedAt\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"GoogleAdsConversionEvent\",\"occurredAt\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"GoogleAdsConversionEvent\",\"value\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"GoogleAdsConversionEvent\",\"currency\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"GoogleAdsConversionEvent\",\"transactionId\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"GoogleAdsConversionEvent\",\"options\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"GoogleAdsConversionEvent\",\"uploadMethod\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"GoogleAdsConversionEvent\",\"status\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"GoogleAdsConversionEvent\",\"attempt\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"GoogleAdsConversionEvent\",\"claimToken\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"GoogleAdsConversionEvent\",\"claimedAt\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"GoogleAdsConversionEvent\",\"requestId\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"GoogleAdsConversionEvent\",\"sentAt\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"GoogleAdsConversionEvent\",\"error\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"GoogleAdsConversionEvent\",\"failureStage\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"GoogleAdsConversionEvent\",\"processingStatus\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"GoogleAdsConversionEvent\",\"processingCheckedAt\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"GoogleAdsConversionEvent\",\"processingAttempts\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"GoogleAdsConversionEvent\",\"nextProcessingCheckAt\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"GoogleAdsConversionEvent\",\"processingDetail\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"GoogleAdsSettings\",\"id\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"GoogleAdsSettings\",\"createdAt\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"GoogleAdsSettings\",\"updatedAt\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"GoogleAdsSettings\",\"workspaceId\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"GoogleAdsSettings\",\"settings\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"IntegrationGoogleAds\",\"id\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"IntegrationGoogleAds\",\"createdAt\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"IntegrationGoogleAds\",\"updatedAt\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"IntegrationGoogleAds\",\"workspaceId\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"IntegrationGoogleAds\",\"integrationId\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"IntegrationGoogleAds\",\"auth\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"IntegrationGoogleAds\",\"customerId\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"IntegrationGoogleAds\",\"loginCustomerId\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"IntegrationGoogleAds\",\"descriptiveName\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"IntegrationGoogleAds\",\"currencyCode\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"IntegrationGoogleAds\",\"conversionCustomerId\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"IntegrationGoogleAds\",\"acceptedCustomerDataTerms\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"IntegrationGoogleAds\",\"conversionActions\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"IntegrationGoogleAds\",\"conversionActionsSyncedAt\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"IntegrationGoogleAds\",\"setupError\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"IntegrationGoogleAds\",\"setupErrorAt\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"MiniApp\",\"id\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"MiniApp\",\"createdAt\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"MiniApp\",\"updatedAt\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"MiniApp\",\"workspaceId\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"MiniApp\",\"name\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"MiniApp\",\"enabled\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"MiniApp\",\"definition\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"MiniApp\",\"flowJson\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"MiniApp\",\"submissionsCount\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"MiniAppPublication\",\"id\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"MiniAppPublication\",\"createdAt\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"MiniAppPublication\",\"updatedAt\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"MiniAppPublication\",\"miniAppId\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"MiniAppPublication\",\"integrationWhatsappId\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"MiniAppPublication\",\"whatsappFlowId\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"MiniAppPublication\",\"sourceId\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"MiniAppPublication\",\"status\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"MiniAppPublication\",\"validationErrors\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"MiniAppPublication\",\"publishedAt\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"MiniAppSubmission\",\"id\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"MiniAppSubmission\",\"createdAt\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"MiniAppSubmission\",\"updatedAt\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"MiniAppSubmission\",\"workspaceId\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"MiniAppSubmission\",\"miniAppId\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"MiniAppSubmission\",\"contactId\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"MiniAppSubmission\",\"source\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"MiniAppSubmission\",\"answers\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"MiniAppUpload\",\"id\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"MiniAppUpload\",\"createdAt\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"MiniAppUpload\",\"updatedAt\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"MiniAppUpload\",\"workspaceId\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"MiniAppUpload\",\"miniAppId\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"MiniAppUpload\",\"contactId\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"MiniAppUpload\",\"submissionId\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"MiniAppUpload\",\"inputName\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"MiniAppUpload\",\"uploadToken\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"MiniAppUpload\",\"path\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"MiniAppUpload\",\"fileName\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"MiniAppUpload\",\"mimeType\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"MiniAppUpload\",\"size\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"MiniAppUpload\",\"status\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"MessengerWelcomeMessageFlow\",\"id\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"MessengerWelcomeMessageFlow\",\"createdAt\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"MessengerWelcomeMessageFlow\",\"updatedAt\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"MessengerWelcomeMessageFlow\",\"workspaceId\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"MessengerWelcomeMessageFlow\",\"flowId\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"MessengerWelcomeMessageFlow\",\"integrationMessengerId\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"MessengerWelcomeMessageFlow\",\"pageId\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"MessengerWelcomeMessageFlow\",\"metaFlowId\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"MessengerWelcomeMessageFlow\",\"flowVersionId\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"MessengerWelcomeMessageFlow\",\"status\"]"
+    },
+    {
+      "op": "drop",
+      "key": "indexes\u0000[\"public\",\"GoogleAdsConversionEvent_workspaceId_transactionId_key\"]"
+    },
+    {
+      "op": "drop",
+      "key": "indexes\u0000[\"public\",\"GoogleAdsConversionEvent_workspaceId_occurredAt_idx\"]"
+    },
+    {
+      "op": "drop",
+      "key": "indexes\u0000[\"public\",\"GoogleAdsConversionEvent_workspaceId_status_idx\"]"
+    },
+    {
+      "op": "drop",
+      "key": "indexes\u0000[\"public\",\"GoogleAdsConversionEvent_contactInboxId_idx\"]"
+    },
+    {
+      "op": "drop",
+      "key": "indexes\u0000[\"public\",\"GoogleAdsConversionEvent_status_nextProcessingCheckAt_idx\"]"
+    },
+    {
+      "op": "drop",
+      "key": "indexes\u0000[\"public\",\"GoogleAdsConversionEvent_status_claimedAt_idx\"]"
+    },
+    {
+      "op": "drop",
+      "key": "indexes\u0000[\"public\",\"GoogleAdsSettings_workspaceId_key\"]"
+    },
+    {
+      "op": "drop",
+      "key": "indexes\u0000[\"public\",\"IntegrationGoogleAds_integrationId_key\"]"
+    },
+    {
+      "op": "drop",
+      "key": "indexes\u0000[\"public\",\"IntegrationGoogleAds_workspaceId_key\"]"
+    },
+    {
+      "op": "drop",
+      "key": "indexes\u0000[\"public\",\"MiniApp_workspaceId_idx\"]"
+    },
+    {
+      "op": "drop",
+      "key": "indexes\u0000[\"public\",\"MiniApp_workspaceId_name_key\"]"
+    },
+    {
+      "op": "drop",
+      "key": "indexes\u0000[\"public\",\"MiniAppPublication_miniAppId_integrationWhatsappId_key\"]"
+    },
+    {
+      "op": "drop",
+      "key": "indexes\u0000[\"public\",\"MiniAppSubmission_miniAppId_createdAt_idx\"]"
+    },
+    {
+      "op": "drop",
+      "key": "indexes\u0000[\"public\",\"MiniAppSubmission_contactId_idx\"]"
+    },
+    {
+      "op": "drop",
+      "key": "indexes\u0000[\"public\",\"MiniAppUpload_uploadToken_key\"]"
+    },
+    {
+      "op": "drop",
+      "key": "indexes\u0000[\"public\",\"MiniAppUpload_path_key\"]"
+    },
+    {
+      "op": "drop",
+      "key": "indexes\u0000[\"public\",\"MiniAppUpload_miniAppId_inputName_status_idx\"]"
+    },
+    {
+      "op": "drop",
+      "key": "indexes\u0000[\"public\",\"MiniAppUpload_submissionId_idx\"]"
+    },
+    {
+      "op": "drop",
+      "key": "indexes\u0000[\"public\",\"MessengerWelcomeMessageFlow_workspaceId_flowId_idx\"]"
+    },
+    {
+      "op": "drop",
+      "key": "indexes\u0000[\"public\",\"MessengerWelcomeMessageFlow_integrationMessengerId_idx\"]"
+    },
+    {
+      "op": "drop",
+      "key": "indexes\u0000[\"public\",\"MessengerWelcomeMessageFlow_current_key\"]"
+    },
+    {
+      "op": "drop",
+      "key": "fks\u0000[\"public\",\"Reflink\",\"Reflink_widgetLogoFileId_MediaLibraryFile_id_fkey\"]"
+    },
+    {
+      "op": "drop",
+      "key": "fks\u0000[\"public\",\"GoogleAdsConversionEvent\",\"GoogleAdsConversionEvent_workspaceId_Workspace_id_fkey\"]"
+    },
+    {
+      "op": "drop",
+      "key": "fks\u0000[\"public\",\"GoogleAdsConversionEvent\",\"GoogleAdsConversionEvent_Ju5oh0fVmaLy_fkey\"]"
+    },
+    {
+      "op": "drop",
+      "key": "fks\u0000[\"public\",\"GoogleAdsConversionEvent\",\"GoogleAdsConversionEvent_contactInboxId_ContactInbox_id_fkey\"]"
+    },
+    {
+      "op": "drop",
+      "key": "fks\u0000[\"public\",\"GoogleAdsSettings\",\"GoogleAdsSettings_workspaceId_Workspace_id_fkey\"]"
+    },
+    {
+      "op": "drop",
+      "key": "fks\u0000[\"public\",\"IntegrationGoogleAds\",\"IntegrationGoogleAds_workspaceId_Workspace_id_fkey\"]"
+    },
+    {
+      "op": "drop",
+      "key": "fks\u0000[\"public\",\"IntegrationGoogleAds\",\"IntegrationGoogleAds_integrationId_Integration_id_fkey\"]"
+    },
+    {
+      "op": "drop",
+      "key": "fks\u0000[\"public\",\"MiniApp\",\"MiniApp_workspaceId_Workspace_id_fkey\"]"
+    },
+    {
+      "op": "drop",
+      "key": "fks\u0000[\"public\",\"MiniAppPublication\",\"MiniAppPublication_miniAppId_MiniApp_id_fkey\"]"
+    },
+    {
+      "op": "drop",
+      "key": "fks\u0000[\"public\",\"MiniAppPublication\",\"MiniAppPublication_oBb1VPqI8uvn_fkey\"]"
+    },
+    {
+      "op": "drop",
+      "key": "fks\u0000[\"public\",\"MiniAppPublication\",\"MiniAppPublication_whatsappFlowId_WhatsappFlow_id_fkey\"]"
+    },
+    {
+      "op": "drop",
+      "key": "fks\u0000[\"public\",\"MiniAppSubmission\",\"MiniAppSubmission_workspaceId_Workspace_id_fkey\"]"
+    },
+    {
+      "op": "drop",
+      "key": "fks\u0000[\"public\",\"MiniAppSubmission\",\"MiniAppSubmission_miniAppId_MiniApp_id_fkey\"]"
+    },
+    {
+      "op": "drop",
+      "key": "fks\u0000[\"public\",\"MiniAppSubmission\",\"MiniAppSubmission_contactId_Contact_id_fkey\"]"
+    },
+    {
+      "op": "drop",
+      "key": "fks\u0000[\"public\",\"MiniAppUpload\",\"MiniAppUpload_workspaceId_Workspace_id_fkey\"]"
+    },
+    {
+      "op": "drop",
+      "key": "fks\u0000[\"public\",\"MiniAppUpload\",\"MiniAppUpload_miniAppId_MiniApp_id_fkey\"]"
+    },
+    {
+      "op": "drop",
+      "key": "fks\u0000[\"public\",\"MiniAppUpload\",\"MiniAppUpload_contactId_Contact_id_fkey\"]"
+    },
+    {
+      "op": "drop",
+      "key": "fks\u0000[\"public\",\"MiniAppUpload\",\"MiniAppUpload_submissionId_MiniAppSubmission_id_fkey\"]"
+    },
+    {
+      "op": "drop",
+      "key": "fks\u0000[\"public\",\"MessengerWelcomeMessageFlow\",\"MessengerWelcomeMessageFlow_workspaceId_Workspace_id_fkey\"]"
+    },
+    {
+      "op": "drop",
+      "key": "fks\u0000[\"public\",\"MessengerWelcomeMessageFlow\",\"MessengerWelcomeMessageFlow_OSpsF41G77zr_fkey\"]"
+    },
+    {
+      "op": "drop",
+      "key": "pks\u0000[\"public\",\"GoogleAdsConversionEvent\",\"GoogleAdsConversionEvent_pkey\"]"
+    },
+    {
+      "op": "drop",
+      "key": "pks\u0000[\"public\",\"GoogleAdsSettings\",\"GoogleAdsSettings_pkey\"]"
+    },
+    {
+      "op": "drop",
+      "key": "pks\u0000[\"public\",\"IntegrationGoogleAds\",\"IntegrationGoogleAds_pkey\"]"
+    },
+    {
+      "op": "drop",
+      "key": "pks\u0000[\"public\",\"MiniApp\",\"MiniApp_pkey\"]"
+    },
+    {
+      "op": "drop",
+      "key": "pks\u0000[\"public\",\"MiniAppPublication\",\"MiniAppPublication_pkey\"]"
+    },
+    {
+      "op": "drop",
+      "key": "pks\u0000[\"public\",\"MiniAppSubmission\",\"MiniAppSubmission_pkey\"]"
+    },
+    {
+      "op": "drop",
+      "key": "pks\u0000[\"public\",\"MiniAppUpload\",\"MiniAppUpload_pkey\"]"
+    },
+    {
+      "op": "drop",
+      "key": "pks\u0000[\"public\",\"MessengerWelcomeMessageFlow\",\"MessengerWelcomeMessageFlow_pkey\"]"
+    },
+    {
+      "op": "drop",
+      "key": "checks\u0000[\"public\",\"GoogleAdsConversionEvent\",\"GoogleAdsConversionEvent_sent_requires_request_check\"]"
+    },
+    {
+      "op": "drop",
+      "key": "checks\u0000[\"public\",\"GoogleAdsConversionEvent\",\"GoogleAdsConversionEvent_sending_requires_claim_check\"]"
+    },
+    {
+      "op": "drop",
+      "key": "checks\u0000[\"public\",\"GoogleAdsConversionEvent\",\"GoogleAdsConversionEvent_processing_status_check\"]"
+    },
+    {
+      "op": "drop",
+      "key": "checks\u0000[\"public\",\"GoogleAdsConversionEvent\",\"GoogleAdsConversionEvent_failure_stage_check\"]"
+    },
+    {
+      "op": "drop",
+      "key": "checks\u0000[\"public\",\"GoogleAdsConversionEvent\",\"GoogleAdsConversionEvent_value_currency_check\"]"
+    },
+    {
+      "op": "drop",
+      "key": "checks\u0000[\"public\",\"GoogleAdsConversionEvent\",\"GoogleAdsConversionEvent_value_non_negative_check\"]"
+    },
+    {
+      "op": "drop",
+      "key": "checks\u0000[\"public\",\"GoogleAdsConversionEvent\",\"GoogleAdsConversionEvent_clickId_length_check\"]"
+    },
+    {
+      "op": "drop",
+      "key": "checks\u0000[\"public\",\"GoogleAdsConversionEvent\",\"GoogleAdsConversionEvent_uploadMethod_check\"]"
+    },
+    {
+      "op": "drop",
+      "key": "checks\u0000[\"public\",\"GoogleAdsConversionEvent\",\"GoogleAdsConversionEvent_attempt_check\"]"
+    }
+  ]
+}

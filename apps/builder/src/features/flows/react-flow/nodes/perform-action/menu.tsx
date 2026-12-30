@@ -1,13 +1,18 @@
+import type { PlatformAiCapability } from "@chatbotx.io/business/ai-platform/client"
+import { type ChannelType, channelTypes } from "@chatbotx.io/database/partials"
 import { stepTypes } from "@chatbotx.io/flow-config"
 import {
   SiClaude,
   SiGooglegemini,
   SiMake,
   SiMessenger,
+  SiMeta,
   SiN8n,
+  SiZalo,
 } from "@icons-pack/react-simple-icons"
 import {
   ArchiveIcon,
+  ArrowRightLeftIcon,
   BellOffIcon,
   BellRingIcon,
   BotIcon,
@@ -19,6 +24,7 @@ import {
   CloudDownloadIcon,
   CodeIcon,
   CogIcon,
+  EllipsisIcon,
   GlobeIcon,
   KeyboardIcon,
   KeyboardOffIcon,
@@ -26,28 +32,41 @@ import {
   Layers2,
   LayersPlus,
   MailIcon,
+  MailOpenIcon,
+  MapPinIcon,
   MegaphoneIcon,
   MessageCircleMoreIcon,
   MessageCirclePlusIcon,
   MessageCircleXIcon,
+  MessageSquareOffIcon,
+  MessageSquareTextIcon,
   MessagesSquareIcon,
   OctagonXIcon,
   PackageOpenIcon,
+  PhoneForwardedIcon,
+  PhoneIcon,
+  PhoneOffIcon,
   SaveIcon,
   SaveOffIcon,
+  SearchIcon,
   SheetIcon,
   ShuffleIcon,
+  SparklesIcon,
+  SquareKanbanIcon,
   StarIcon,
   StarOffIcon,
   TagIcon,
   TicketPercentIcon,
+  TrophyIcon,
   UserIcon,
+  UserPlusIcon,
   UserRoundXIcon,
   WebhookIcon,
   ZapIcon,
 } from "lucide-react"
 import { OpenAIIcon } from "@/icons/openai"
-import type { MenuItem, TranslationFn } from "../types"
+import { isAdEventStepAvailable } from "../../lib/ad-event-step-channels"
+import type { MenuAiPlatform, MenuItem, TranslationFn } from "../types"
 
 const sheetsMenus = (t: TranslationFn): MenuItem[] => [
   {
@@ -140,6 +159,49 @@ const PROVIDER_CONFIGS: ProviderConfig[] = [
       {
         stepType: stepTypes.enum.aiTextToSpeech,
         getLabel: stepWithAiName("fields.flows.aiTextToSpeech"),
+      },
+      {
+        stepType: stepTypes.enum.aiDeleteMessageHistory,
+        getLabel: stepWithAiName("fields.flows.aiDeleteMessageHistory"),
+      },
+    ],
+  },
+  {
+    label: "Muse",
+    icon: SiMeta,
+    providerKey: "muse",
+    steps: [
+      {
+        stepType: stepTypes.enum.aiGenerateText,
+        getLabel: stepWithName("flows.aiGenerateText.label"),
+      },
+      {
+        stepType: stepTypes.enum.aiGenerateImage,
+        getLabel: stepWithName("flows.aiGenerateImage.label"),
+      },
+      {
+        stepType: stepTypes.enum.aiEditImage,
+        getLabel: stepWithName("flows.aiEditImage.label"),
+      },
+      {
+        stepType: stepTypes.enum.aiSegmentImage,
+        getLabel: stepWithName("flows.aiSegmentImage.label"),
+      },
+      {
+        stepType: stepTypes.enum.aiAnalyzeImage,
+        getLabel: stepWithName("flows.aiAnalyzeImage.label"),
+      },
+      {
+        stepType: stepTypes.enum.aiGenerateTextAgent,
+        getLabel: stepWithAiName("fields.flows.aiGenerateTextAgent"),
+      },
+      {
+        stepType: stepTypes.enum.aiExtractData,
+        getLabel: stepWithName("flows.aiExtractData.label"),
+      },
+      {
+        stepType: stepTypes.enum.aiSpeechToText,
+        getLabel: stepWithAiName("fields.flows.aiSpeechToText"),
       },
       {
         stepType: stepTypes.enum.aiDeleteMessageHistory,
@@ -284,7 +346,105 @@ const PROVIDER_CONFIGS: ProviderConfig[] = [
   },
 ]
 
+type AiPlatformStepEntry = StepEntry & {
+  /** What the active provider needs to offer for the step to be listed. */
+  capability: PlatformAiCapability
+}
+
+/**
+ * The AI Platform's steps. A step is listed only when the active provider has
+ * an enabled model for what it needs: Analyze Image needs a model that reads
+ * images (DeepSeek has none), the image steps need OpenAI or Gemini, the
+ * speech steps OpenAI.
+ */
+const AI_PLATFORM_STEPS: AiPlatformStepEntry[] = [
+  {
+    stepType: stepTypes.enum.aiGenerateText,
+    getLabel: stepWithName("flows.aiGenerateText.label"),
+    capability: "chat",
+  },
+  {
+    stepType: stepTypes.enum.aiAnalyzeImage,
+    getLabel: stepWithName("flows.aiAnalyzeImage.label"),
+    capability: "imageInput",
+  },
+  {
+    stepType: stepTypes.enum.aiGenerateTextAgent,
+    getLabel: stepWithAiName("fields.flows.aiGenerateTextAgent"),
+    capability: "chat",
+  },
+  {
+    stepType: stepTypes.enum.aiExtractData,
+    getLabel: stepWithName("flows.aiExtractData.label"),
+    capability: "chat",
+  },
+  {
+    stepType: stepTypes.enum.aiGenerateImage,
+    getLabel: stepWithName("flows.aiGenerateImage.label"),
+    capability: "imageGenerate",
+  },
+  {
+    stepType: stepTypes.enum.aiEditImage,
+    getLabel: stepWithName("flows.aiEditImage.label"),
+    capability: "imageEdit",
+  },
+  {
+    stepType: stepTypes.enum.aiSpeechToText,
+    getLabel: stepWithAiName("fields.flows.aiSpeechToText"),
+    capability: "speechToText",
+  },
+  {
+    stepType: stepTypes.enum.aiTextToSpeech,
+    getLabel: stepWithAiName("fields.flows.aiTextToSpeech"),
+    capability: "textToSpeech",
+  },
+  {
+    stepType: stepTypes.enum.aiDeleteMessageHistory,
+    getLabel: stepWithAiName("fields.flows.aiDeleteMessageHistory"),
+    capability: "chat",
+  },
+]
+
+const aiPlatformSteps = (platform: NonNullable<MenuAiPlatform>): StepEntry[] =>
+  AI_PLATFORM_STEPS.filter(
+    (step) =>
+      platform.capabilities.includes(step.capability) &&
+      (step.capability !== "textToSpeech" || platform.provider === "openai"),
+  )
+
+function buildAiPlatformMenu(
+  t: TranslationFn,
+  aiPlatform: MenuAiPlatform | undefined,
+): MenuItem[] {
+  if (!aiPlatform) {
+    return []
+  }
+  const label = t("aiProviders.aiPlatform")
+  return [
+    {
+      label,
+      icon: SparklesIcon,
+      stepType: null,
+      children: aiPlatformSteps(aiPlatform).map((step) => ({
+        label: step.getLabel(t, label),
+        icon: SparklesIcon,
+        stepType: step.stepType,
+        // "" = the default model of the tenant's provider.
+        props:
+          step.stepType === stepTypes.enum.aiDeleteMessageHistory
+            ? { provider: "aiPlatform" }
+            : { provider: "aiPlatform", model: "" },
+      })),
+    },
+  ]
+}
+
 function buildProviderStepProps(providerKey: string, stepType: StepType) {
+  // SAM always runs on the Muse integration; the step has no provider field.
+  if (stepType === stepTypes.enum.aiSegmentImage) {
+    return
+  }
+
   if (providerKey !== "openaiCompatible") {
     return { provider: providerKey }
   }
@@ -310,7 +470,10 @@ function buildProviderMenus(t: TranslationFn): MenuItem[] {
   }))
 }
 
-export const performActionMenus = (t: TranslationFn): MenuItem[] => [
+const allActionMenus = (
+  t: TranslationFn,
+  aiPlatform?: MenuAiPlatform,
+): MenuItem[] => [
   {
     label: t("flows.actions.inboxActions"),
     icon: MessagesSquareIcon,
@@ -327,6 +490,11 @@ export const performActionMenus = (t: TranslationFn): MenuItem[] => [
         stepType: stepTypes.enum.enableBot,
       },
       {
+        label: t("flows.actions.threadControl"),
+        icon: ArrowRightLeftIcon,
+        stepType: stepTypes.enum.threadControl,
+      },
+      {
         label: t("flows.actions.assignConversation"),
         icon: MessageCirclePlusIcon,
         stepType: stepTypes.enum.assignConversation,
@@ -340,6 +508,16 @@ export const performActionMenus = (t: TranslationFn): MenuItem[] => [
         label: t("flows.actions.unassignConversation"),
         icon: MessageCircleXIcon,
         stepType: stepTypes.enum.unassignConversation,
+      },
+      {
+        label: t("flows.actions.markConversationAsUnread"),
+        icon: MailIcon,
+        stepType: stepTypes.enum.markConversationAsUnread,
+      },
+      {
+        label: t("flows.actions.markConversationAsRead"),
+        icon: MailOpenIcon,
+        stepType: stepTypes.enum.markConversationAsRead,
       },
       {
         label: t("flows.actions.followConversation"),
@@ -507,6 +685,23 @@ export const performActionMenus = (t: TranslationFn): MenuItem[] => [
     ],
   },
   {
+    label: t("flows.actions.sms"),
+    icon: MessageSquareTextIcon,
+    stepType: null,
+    children: [
+      {
+        label: t("flows.actions.optInSms"),
+        icon: MessageSquareTextIcon,
+        stepType: stepTypes.enum.optInSms,
+      },
+      {
+        label: t("flows.actions.optOutSms"),
+        icon: MessageSquareOffIcon,
+        stepType: stepTypes.enum.optOutSms,
+      },
+    ],
+  },
+  {
     label: t("fields.googleSheets.label"),
     icon: SheetIcon,
     stepType: null,
@@ -555,6 +750,16 @@ export const performActionMenus = (t: TranslationFn): MenuItem[] => [
         stepType: stepTypes.enum.setUpCoupon,
       },
       {
+        label: t("flows.actions.changeGamificationScore"),
+        icon: TrophyIcon,
+        stepType: stepTypes.enum.changeGamificationScore,
+      },
+      {
+        label: t("flows.actions.pipeline"),
+        icon: SquareKanbanIcon,
+        stepType: stepTypes.enum.pipeline,
+      },
+      {
         label: t("flows.actions.getDataFromJson"),
         icon: CodeIcon,
         stepType: stepTypes.enum.getDataFromJson,
@@ -583,6 +788,11 @@ export const performActionMenus = (t: TranslationFn): MenuItem[] => [
         label: t("flows.actions.executeJavascript"),
         icon: CodeIcon,
         stepType: stepTypes.enum.executeJavascript,
+      },
+      {
+        label: t("decision.evaluateDecision"),
+        icon: BotIcon,
+        stepType: stepTypes.enum.evaluateDecision,
       },
     ],
   },
@@ -624,16 +834,36 @@ export const performActionMenus = (t: TranslationFn): MenuItem[] => [
     ],
   },
   {
-    label: t("flows.actions.metaConversions"),
-    icon: MegaphoneIcon,
+    label: t("flows.actions.zaloPersonal"),
+    icon: SiZalo,
     stepType: null,
     children: [
       {
-        label: t("flows.actions.sendMetaCapiEvent"),
-        icon: MegaphoneIcon,
-        stepType: stepTypes.enum.sendMetaCapiEvent,
+        label: t("flows.actions.zaloPersonalFindUser"),
+        icon: SearchIcon,
+        stepType: stepTypes.enum.zaloPersonalFindUser,
+      },
+      {
+        label: t("flows.actions.zaloPersonalFriendRequest"),
+        icon: UserPlusIcon,
+        stepType: stepTypes.enum.zaloPersonalFriendRequest,
       },
     ],
+  },
+  {
+    label: t("flows.actions.sendMetaCapiEvent"),
+    icon: MegaphoneIcon,
+    stepType: stepTypes.enum.sendMetaCapiEvent,
+  },
+  {
+    label: t("flows.actions.sendGoogleAdsConversion"),
+    icon: MegaphoneIcon,
+    stepType: stepTypes.enum.sendGoogleAdsConversion,
+  },
+  {
+    label: t("flows.actions.sendTiktokEvent"),
+    icon: MegaphoneIcon,
+    stepType: stepTypes.enum.sendTiktokEvent,
   },
   {
     label: t("flows.actions.triggers"),
@@ -652,5 +882,82 @@ export const performActionMenus = (t: TranslationFn): MenuItem[] => [
       },
     ],
   },
+  {
+    label: t("flows.actions.moreOptions"),
+    icon: EllipsisIcon,
+    stepType: null,
+    children: [
+      {
+        label: t("flows.actions.findPlacesNearMe"),
+        icon: MapPinIcon,
+        stepType: stepTypes.enum.findPlacesNearMe,
+      },
+    ],
+  },
+  ...buildAiPlatformMenu(t, aiPlatform),
   ...buildProviderMenus(t),
 ]
+
+/** Action groups a Voice call may author; every other group is chat-only. */
+const VOICE_ACTION_GROUP_LABEL_KEYS = [
+  "flows.actions.inboxActions",
+  "flows.actions.contactActions",
+  "flows.actions.sequenceActions",
+  "flows.actions.emailActions",
+  "flows.actions.sms",
+  "fields.googleSheets.label",
+  "flows.actions.flowActions",
+  "flows.actions.tools",
+  "flows.actions.triggers",
+  "flows.actions.moreOptions",
+] as const
+
+const voiceActionMenus = (
+  t: TranslationFn,
+  aiPlatform?: MenuAiPlatform,
+): MenuItem[] => {
+  const allowed = new Set<string>(
+    VOICE_ACTION_GROUP_LABEL_KEYS.map((key) => t(key)),
+  )
+  const providerLabels = new Set(
+    [...buildAiPlatformMenu(t, aiPlatform), ...buildProviderMenus(t)].map(
+      (m) => m.label,
+    ),
+  )
+  const groups = allActionMenus(t, aiPlatform).filter(
+    (item) => allowed.has(item.label) || providerLabels.has(item.label),
+  )
+
+  return [
+    ...groups,
+    {
+      label: t("flows.actions.voice"),
+      icon: PhoneIcon,
+      stepType: null,
+      children: [
+        {
+          label: t("flows.actions.voiceHangUp"),
+          icon: PhoneOffIcon,
+          stepType: stepTypes.enum.voiceHangUp,
+        },
+        {
+          label: t("flows.actions.voiceTransferCall"),
+          icon: PhoneForwardedIcon,
+          stepType: stepTypes.enum.voiceTransferCall,
+        },
+      ],
+    },
+  ]
+}
+
+export const performActionMenus = (
+  t: TranslationFn,
+  channel?: ChannelType | string | null,
+  aiPlatform?: MenuAiPlatform,
+): MenuItem[] =>
+  channel === channelTypes.enum.voice
+    ? voiceActionMenus(t, aiPlatform)
+    : // Ad-event steps only where they can run (a Meta step is never offered on Zalo).
+      allActionMenus(t, aiPlatform).filter((item) =>
+        isAdEventStepAvailable(item.stepType, channel),
+      )

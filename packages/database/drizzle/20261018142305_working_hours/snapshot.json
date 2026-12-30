@@ -1,0 +1,1318 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "d27d8b89-ed74-4dc1-b30d-e00b377129b8",
+  "prevIds": [
+    "f5221104-75a1-41c6-9680-2e13ee68f614"
+  ],
+  "footprints": [
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "public",
+        "AnalyticsAgentResponseEvent"
+      ],
+      "writes": [
+        "s|tbl|public.AnalyticsAgentResponseEvent",
+        "n|tbl|public.AnalyticsAgentResponseEvent",
+        "e|tbl|public.AnalyticsAgentResponseEvent",
+        "n|rel|public.AnalyticsAgentResponseEvent",
+        "n|type|public.AnalyticsAgentResponseEvent",
+        "n|rel|public.AnalyticsAgentResponseEvent_pkey"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "public",
+        "WorkingHours"
+      ],
+      "writes": [
+        "s|tbl|public.WorkingHours",
+        "n|tbl|public.WorkingHours",
+        "e|tbl|public.WorkingHours",
+        "n|rel|public.WorkingHours",
+        "n|type|public.WorkingHours",
+        "n|rel|public.WorkingHours_pkey",
+        "n|rel|public.WorkingHours_id_workspaceId_key"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "public",
+        "WorkingHoursInterval"
+      ],
+      "writes": [
+        "s|tbl|public.WorkingHoursInterval",
+        "n|tbl|public.WorkingHoursInterval",
+        "e|tbl|public.WorkingHoursInterval",
+        "n|rel|public.WorkingHoursInterval",
+        "n|type|public.WorkingHoursInterval",
+        "n|rel|public.WorkingHoursInterval_pkey"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "public",
+        "WorkingHoursMember"
+      ],
+      "writes": [
+        "s|tbl|public.WorkingHoursMember",
+        "n|tbl|public.WorkingHoursMember",
+        "e|tbl|public.WorkingHoursMember",
+        "n|rel|public.WorkingHoursMember",
+        "n|type|public.WorkingHoursMember",
+        "n|rel|public.WorkingHoursMember_pkey",
+        "n|rel|public.WorkingHoursMember_workspaceId_userId_key"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "Conversation",
+        "awaitingHumanReplySince"
+      ],
+      "writes": [
+        "s|col|public.Conversation.awaitingHumanReplySince",
+        "n|col|public.Conversation.awaitingHumanReplySince",
+        "e|col|public.Conversation.awaitingHumanReplySince"
+      ],
+      "reads": [
+        "n|tbl|public.Conversation",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "Conversation",
+        "awaitingHumanReplyClosedAt"
+      ],
+      "writes": [
+        "s|col|public.Conversation.awaitingHumanReplyClosedAt",
+        "n|col|public.Conversation.awaitingHumanReplyClosedAt",
+        "e|col|public.Conversation.awaitingHumanReplyClosedAt"
+      ],
+      "reads": [
+        "n|tbl|public.Conversation",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "Conversation",
+        "assignedUserAt"
+      ],
+      "writes": [
+        "s|col|public.Conversation.assignedUserAt",
+        "n|col|public.Conversation.assignedUserAt",
+        "e|col|public.Conversation.assignedUserAt"
+      ],
+      "reads": [
+        "n|tbl|public.Conversation",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "AnalyticsAgentResponseEvent",
+        "AnalyticsAgentResponseEvent_workspaceId_occurredAt_idx"
+      ],
+      "writes": [
+        "s|idx|public.AnalyticsAgentResponseEvent_workspaceId_occurredAt_idx",
+        "n|idx|public.AnalyticsAgentResponseEvent_workspaceId_occurredAt_idx",
+        "e|idx|public.AnalyticsAgentResponseEvent_workspaceId_occurredAt_idx",
+        "n|rel|public.AnalyticsAgentResponseEvent_workspaceId_occurredAt_idx"
+      ],
+      "reads": [
+        "n|tbl|public.AnalyticsAgentResponseEvent",
+        "n|sch|public",
+        "n|col|public.AnalyticsAgentResponseEvent.workspaceId",
+        "n|col|public.AnalyticsAgentResponseEvent.occurredAt"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "WorkingHours",
+        "WorkingHours_workspaceId_idx"
+      ],
+      "writes": [
+        "s|idx|public.WorkingHours_workspaceId_idx",
+        "n|idx|public.WorkingHours_workspaceId_idx",
+        "e|idx|public.WorkingHours_workspaceId_idx",
+        "n|rel|public.WorkingHours_workspaceId_idx"
+      ],
+      "reads": [
+        "n|tbl|public.WorkingHours",
+        "n|sch|public",
+        "n|col|public.WorkingHours.workspaceId"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "WorkingHoursInterval",
+        "WorkingHoursInterval_workingHoursId_idx"
+      ],
+      "writes": [
+        "s|idx|public.WorkingHoursInterval_workingHoursId_idx",
+        "n|idx|public.WorkingHoursInterval_workingHoursId_idx",
+        "e|idx|public.WorkingHoursInterval_workingHoursId_idx",
+        "n|rel|public.WorkingHoursInterval_workingHoursId_idx"
+      ],
+      "reads": [
+        "n|tbl|public.WorkingHoursInterval",
+        "n|sch|public",
+        "n|col|public.WorkingHoursInterval.workingHoursId"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "WorkingHoursMember",
+        "WorkingHoursMember_workingHoursId_idx"
+      ],
+      "writes": [
+        "s|idx|public.WorkingHoursMember_workingHoursId_idx",
+        "n|idx|public.WorkingHoursMember_workingHoursId_idx",
+        "e|idx|public.WorkingHoursMember_workingHoursId_idx",
+        "n|rel|public.WorkingHoursMember_workingHoursId_idx"
+      ],
+      "reads": [
+        "n|tbl|public.WorkingHoursMember",
+        "n|sch|public",
+        "n|col|public.WorkingHoursMember.workingHoursId"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "AnalyticsAgentResponseEvent"
+      ],
+      "writes": [
+        "s|fk|public.AnalyticsAgentResponseEvent.AnalyticsAgentResponseEvent_workspaceId_Workspace_id_fkey",
+        "n|fk|public.AnalyticsAgentResponseEvent.AnalyticsAgentResponseEvent_workspaceId_Workspace_id_fkey",
+        "e|fk|public.AnalyticsAgentResponseEvent.AnalyticsAgentResponseEvent_workspaceId_Workspace_id_fkey",
+        "n|con|public.AnalyticsAgentResponseEvent.AnalyticsAgentResponseEvent_workspaceId_Workspace_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.AnalyticsAgentResponseEvent",
+        "n|sch|public",
+        "n|tbl|public.Workspace",
+        "n|sch|public",
+        "n|col|public.AnalyticsAgentResponseEvent.workspaceId",
+        "n|col|public.Workspace.id",
+        "e|uniqueness|public.Workspace.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "WorkingHours"
+      ],
+      "writes": [
+        "s|fk|public.WorkingHours.WorkingHours_workspaceId_Workspace_id_fkey",
+        "n|fk|public.WorkingHours.WorkingHours_workspaceId_Workspace_id_fkey",
+        "e|fk|public.WorkingHours.WorkingHours_workspaceId_Workspace_id_fkey",
+        "n|con|public.WorkingHours.WorkingHours_workspaceId_Workspace_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.WorkingHours",
+        "n|sch|public",
+        "n|tbl|public.Workspace",
+        "n|sch|public",
+        "n|col|public.WorkingHours.workspaceId",
+        "n|col|public.Workspace.id",
+        "e|uniqueness|public.Workspace.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "WorkingHoursInterval"
+      ],
+      "writes": [
+        "s|fk|public.WorkingHoursInterval.WorkingHoursInterval_workingHoursId_WorkingHours_id_fkey",
+        "n|fk|public.WorkingHoursInterval.WorkingHoursInterval_workingHoursId_WorkingHours_id_fkey",
+        "e|fk|public.WorkingHoursInterval.WorkingHoursInterval_workingHoursId_WorkingHours_id_fkey",
+        "n|con|public.WorkingHoursInterval.WorkingHoursInterval_workingHoursId_WorkingHours_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.WorkingHoursInterval",
+        "n|sch|public",
+        "n|tbl|public.WorkingHours",
+        "n|sch|public",
+        "n|col|public.WorkingHoursInterval.workingHoursId",
+        "n|col|public.WorkingHours.id",
+        "e|uniqueness|public.WorkingHours.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "WorkingHoursMember"
+      ],
+      "writes": [
+        "s|fk|public.WorkingHoursMember.WorkingHoursMember_workspaceId_Workspace_id_fkey",
+        "n|fk|public.WorkingHoursMember.WorkingHoursMember_workspaceId_Workspace_id_fkey",
+        "e|fk|public.WorkingHoursMember.WorkingHoursMember_workspaceId_Workspace_id_fkey",
+        "n|con|public.WorkingHoursMember.WorkingHoursMember_workspaceId_Workspace_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.WorkingHoursMember",
+        "n|sch|public",
+        "n|tbl|public.Workspace",
+        "n|sch|public",
+        "n|col|public.WorkingHoursMember.workspaceId",
+        "n|col|public.Workspace.id",
+        "e|uniqueness|public.Workspace.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "WorkingHoursMember"
+      ],
+      "writes": [
+        "s|fk|public.WorkingHoursMember.WorkingHoursMember_userId_User_id_fkey",
+        "n|fk|public.WorkingHoursMember.WorkingHoursMember_userId_User_id_fkey",
+        "e|fk|public.WorkingHoursMember.WorkingHoursMember_userId_User_id_fkey",
+        "n|con|public.WorkingHoursMember.WorkingHoursMember_userId_User_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.WorkingHoursMember",
+        "n|sch|public",
+        "n|tbl|public.User",
+        "n|sch|public",
+        "n|col|public.WorkingHoursMember.userId",
+        "n|col|public.User.id",
+        "e|uniqueness|public.User.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "WorkingHoursMember"
+      ],
+      "writes": [
+        "s|fk|public.WorkingHoursMember.WorkingHoursMember_workingHoursId_workspaceId_fkey",
+        "n|fk|public.WorkingHoursMember.WorkingHoursMember_workingHoursId_workspaceId_fkey",
+        "e|fk|public.WorkingHoursMember.WorkingHoursMember_workingHoursId_workspaceId_fkey",
+        "n|con|public.WorkingHoursMember.WorkingHoursMember_workingHoursId_workspaceId_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.WorkingHoursMember",
+        "n|sch|public",
+        "n|tbl|public.WorkingHours",
+        "n|sch|public",
+        "n|col|public.WorkingHoursMember.workingHoursId",
+        "n|col|public.WorkingHoursMember.workspaceId",
+        "n|col|public.WorkingHours.id",
+        "n|col|public.WorkingHours.workspaceId",
+        "e|uniqueness|public.WorkingHours.id.workspaceId"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "name": "AnalyticsAgentResponseEvent",
+        "isRlsEnabled": false,
+        "entityType": "tables"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "name": "WorkingHours",
+        "isRlsEnabled": false,
+        "entityType": "tables"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "name": "WorkingHoursInterval",
+        "isRlsEnabled": false,
+        "entityType": "tables"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "name": "WorkingHoursMember",
+        "isRlsEnabled": false,
+        "entityType": "tables"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "AnalyticsAgentResponseEvent",
+        "name": "eventId",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "AnalyticsAgentResponseEvent",
+        "name": "workspaceId",
+        "type": "bigint",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "AnalyticsAgentResponseEvent",
+        "name": "conversationId",
+        "type": "bigint",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "AnalyticsAgentResponseEvent",
+        "name": "contactId",
+        "type": "bigint",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "AnalyticsAgentResponseEvent",
+        "name": "adminId",
+        "type": "bigint",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "AnalyticsAgentResponseEvent",
+        "name": "occurredAt",
+        "type": "timestamp(6) with time zone",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "AnalyticsAgentResponseEvent",
+        "name": "awaitingSince",
+        "type": "timestamp(6) with time zone",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "AnalyticsAgentResponseEvent",
+        "name": "measuredFrom",
+        "type": "timestamp(6) with time zone",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "AnalyticsAgentResponseEvent",
+        "name": "responseSeconds",
+        "type": "integer",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "AnalyticsAgentResponseEvent",
+        "name": "workingResponseSeconds",
+        "type": "integer",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "AnalyticsAgentResponseEvent",
+        "name": "isFirstResponse",
+        "type": "boolean",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "AnalyticsAgentResponseEvent",
+        "name": "workingHoursId",
+        "type": "bigint",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "AnalyticsAgentResponseEvent",
+        "name": "channel",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "AnalyticsAgentResponseEvent",
+        "name": "inboxId",
+        "type": "bigint",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "AnalyticsAgentResponseEvent",
+        "name": "metadata",
+        "type": "jsonb",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "AnalyticsAgentResponseEvent",
+        "name": "insertedAt",
+        "type": "timestamp(6) with time zone",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "now()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "Conversation",
+        "name": "awaitingHumanReplySince",
+        "type": "timestamp(6) with time zone",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "Conversation",
+        "name": "awaitingHumanReplyClosedAt",
+        "type": "timestamp(6) with time zone",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "Conversation",
+        "name": "assignedUserAt",
+        "type": "timestamp(6) with time zone",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "WorkingHours",
+        "name": "id",
+        "type": "bigint",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "WorkingHours",
+        "name": "createdAt",
+        "type": "timestamp(6) with time zone",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "now()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "WorkingHours",
+        "name": "updatedAt",
+        "type": "timestamp(6) with time zone",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "now()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "WorkingHours",
+        "name": "workspaceId",
+        "type": "bigint",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "WorkingHours",
+        "name": "name",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "WorkingHoursInterval",
+        "name": "id",
+        "type": "bigint",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "WorkingHoursInterval",
+        "name": "createdAt",
+        "type": "timestamp(6) with time zone",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "now()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "WorkingHoursInterval",
+        "name": "updatedAt",
+        "type": "timestamp(6) with time zone",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "now()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "WorkingHoursInterval",
+        "name": "workingHoursId",
+        "type": "bigint",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "WorkingHoursInterval",
+        "name": "weekday",
+        "type": "integer",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "WorkingHoursInterval",
+        "name": "startMinute",
+        "type": "integer",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "WorkingHoursInterval",
+        "name": "endMinute",
+        "type": "integer",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "WorkingHoursMember",
+        "name": "id",
+        "type": "bigint",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "WorkingHoursMember",
+        "name": "createdAt",
+        "type": "timestamp(6) with time zone",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "now()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "WorkingHoursMember",
+        "name": "updatedAt",
+        "type": "timestamp(6) with time zone",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "now()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "WorkingHoursMember",
+        "name": "workingHoursId",
+        "type": "bigint",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "WorkingHoursMember",
+        "name": "workspaceId",
+        "type": "bigint",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "WorkingHoursMember",
+        "name": "userId",
+        "type": "bigint",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "AnalyticsAgentResponseEvent",
+        "name": "AnalyticsAgentResponseEvent_workspaceId_occurredAt_idx",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "workspaceId",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "occurredAt",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "WorkingHours",
+        "name": "WorkingHours_workspaceId_idx",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "workspaceId",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "WorkingHoursInterval",
+        "name": "WorkingHoursInterval_workingHoursId_idx",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "workingHoursId",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "WorkingHoursMember",
+        "name": "WorkingHoursMember_workingHoursId_idx",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "workingHoursId",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "AnalyticsAgentResponseEvent",
+        "name": "AnalyticsAgentResponseEvent_workspaceId_Workspace_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "workspaceId"
+        ],
+        "schemaTo": "public",
+        "tableTo": "Workspace",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "CASCADE",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "WorkingHours",
+        "name": "WorkingHours_workspaceId_Workspace_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "workspaceId"
+        ],
+        "schemaTo": "public",
+        "tableTo": "Workspace",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "CASCADE",
+        "onDelete": "CASCADE",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "WorkingHoursInterval",
+        "name": "WorkingHoursInterval_workingHoursId_WorkingHours_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "workingHoursId"
+        ],
+        "schemaTo": "public",
+        "tableTo": "WorkingHours",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "CASCADE",
+        "onDelete": "CASCADE",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "WorkingHoursMember",
+        "name": "WorkingHoursMember_workspaceId_Workspace_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "workspaceId"
+        ],
+        "schemaTo": "public",
+        "tableTo": "Workspace",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "CASCADE",
+        "onDelete": "CASCADE",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "WorkingHoursMember",
+        "name": "WorkingHoursMember_userId_User_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "userId"
+        ],
+        "schemaTo": "public",
+        "tableTo": "User",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "CASCADE",
+        "onDelete": "CASCADE",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "WorkingHoursMember",
+        "name": "WorkingHoursMember_workingHoursId_workspaceId_fkey",
+        "nameExplicit": true,
+        "columns": [
+          "workingHoursId",
+          "workspaceId"
+        ],
+        "schemaTo": "public",
+        "tableTo": "WorkingHours",
+        "columnsTo": [
+          "id",
+          "workspaceId"
+        ],
+        "onUpdate": "CASCADE",
+        "onDelete": "CASCADE",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "AnalyticsAgentResponseEvent",
+        "name": "AnalyticsAgentResponseEvent_pkey",
+        "columns": [
+          "occurredAt",
+          "eventId"
+        ],
+        "nameExplicit": false,
+        "entityType": "pks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "WorkingHours",
+        "name": "WorkingHours_pkey",
+        "columns": [
+          "id"
+        ],
+        "nameExplicit": false,
+        "entityType": "pks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "WorkingHoursInterval",
+        "name": "WorkingHoursInterval_pkey",
+        "columns": [
+          "id"
+        ],
+        "nameExplicit": false,
+        "entityType": "pks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "WorkingHoursMember",
+        "name": "WorkingHoursMember_pkey",
+        "columns": [
+          "id"
+        ],
+        "nameExplicit": false,
+        "entityType": "pks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "WorkingHours",
+        "name": "WorkingHours_id_workspaceId_key",
+        "nameExplicit": true,
+        "columns": [
+          "id",
+          "workspaceId"
+        ],
+        "nullsNotDistinct": false,
+        "entityType": "uniques"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "WorkingHoursMember",
+        "name": "WorkingHoursMember_workspaceId_userId_key",
+        "nameExplicit": true,
+        "columns": [
+          "workspaceId",
+          "userId"
+        ],
+        "nullsNotDistinct": false,
+        "entityType": "uniques"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "WorkingHoursInterval",
+        "name": "WorkingHoursInterval_weekday_check",
+        "value": "\"weekday\" BETWEEN 0 AND 6",
+        "entityType": "checks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "WorkingHoursInterval",
+        "name": "WorkingHoursInterval_minutes_check",
+        "value": "0 <= \"startMinute\" AND \"startMinute\" < \"endMinute\" AND \"endMinute\" <= 1440",
+        "entityType": "checks"
+      }
+    }
+  ]
+}

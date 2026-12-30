@@ -1,38 +1,58 @@
 import {
+  canUseOwnCredentials,
+  inboxService,
   integrationService,
-  isPlatformAdmin,
+  isBillingEnabled,
   isStaffNotifierConfigured,
   isSuperAdmin,
+  isSupportConsentRequired,
   isWorkspaceScheduledForDeletion,
   quotaEnforcementService,
-  workspaceMemberService,
 } from "@chatbotx.io/business"
+import { resolveTimezone } from "@chatbotx.io/business/ads-analytics/date-range"
 import {
   SidebarInset,
+  SidebarMobileHandle,
   SidebarProvider,
+  SidebarTrigger,
 } from "@chatbotx.io/ui/components/ui/sidebar"
 import { getIdFromParams } from "@chatbotx.io/utils"
+import { CALL_CAPABLE_CHANNELS } from "@chatbotx.io/utils/channel"
 import { cookies } from "next/headers"
 import { notFound } from "next/navigation"
 import { AppSidebar } from "@/components/app-sidebar"
 import { ExpiredBanner } from "@/components/expired-banner"
 import type { QuotaSummary } from "@/components/nav-usage"
+import {
+  NavigationPendingBoundary,
+  NavigationPendingProvider,
+} from "@/components/navigation-pending"
 import { RefreshOnNavigation } from "@/components/refresh-on-navigation"
 import { ScheduledDeletionBanner } from "@/components/scheduled-deletion-banner"
-import { SidebarToggleButton } from "@/components/sidebar-toggle-button"
+import { SupportAccessBanner } from "@/components/support-access-banner"
 import { TokenRefreshErrorDialog } from "@/components/token-refresh-error-dialog"
 import { WorkspaceDeletionTabSync } from "@/components/workspace-deletion-tab-sync"
+import { WorkspaceRealtimeShell } from "@/components/workspace-realtime-shell"
 import { isCloud } from "@/env"
+import { AnalyticsApiProvider } from "@/features/analytics/components/analytics-api-provider"
 import { CouponTopicStoreProvider } from "@/features/coupons/provider/coupon-topic-store-context"
 import { getTenantSettings } from "@/features/tenant/utils"
 import { WorkspaceCommandPalette } from "@/features/workspace-search/components/command-palette"
+import { WorkspaceDisplaySettingsProvider } from "@/features/workspaces/provider/workspace-display-settings-provider"
+import { WorkspaceSettingsAccessProvider } from "@/features/workspaces/provider/workspace-settings-access-provider"
 import { hasWorkspacePermission } from "@/lib/auth/permission-routes"
 import { enforcePasswordCurrent } from "@/lib/auth/require-password-current"
-import { getCurrentUser } from "@/lib/auth/utils"
+import {
+  getCurrentUserAndHostScopedWorkspaces,
+  getCurrentUserAndTargetWorkspace,
+} from "@/lib/auth/utils"
 import { parseHiddenFeatures } from "@/lib/hidden-features"
 import { buildWorkspaceQuotaMetrics } from "@/lib/quota-metrics"
 import { enforceWorkspaceNotScheduledForDeletionFromRequest } from "@/lib/workspace/require-not-scheduled-for-deletion"
-import { resolveWorkspaceBlockState } from "@/lib/workspace-quota"
+import { resolveAdsNetworksWithConnection } from "@/lib/workspace/resolve-ads-networks-with-connection"
+import { resolveHiddenFeatures } from "@/lib/workspace/resolve-hidden-features"
+import { resolveWorkspaceRealtimeGates } from "@/lib/workspace/resolve-workspace-realtime-gates"
+import { getWorkspaceBlockStateForRender } from "@/lib/workspace-quota"
 
 export default async function WorkspaceLayout({
   children,
@@ -46,57 +66,92 @@ export default async function WorkspaceLayout({
     return notFound()
   }
 
-  const user = await getCurrentUser()
-  if (!user) {
+  const userAndWorkspaces = await getCurrentUserAndHostScopedWorkspaces()
+  if (!userAndWorkspaces) {
+    return notFound()
+  }
+  enforcePasswordCurrent(userAndWorkspaces.user)
+
+  const userAndWorkspace = await getCurrentUserAndTargetWorkspace(workspaceId)
+  if (!userAndWorkspace) {
     return notFound()
   }
 
-  enforcePasswordCurrent(user)
+  const {
+    user,
+    targetWorkspace,
+    targetWorkspaceMember,
+    isSupportSession,
+    allWorkspaces: memberWorkspaces,
+  } = userAndWorkspace
 
-  // Plan + usage limits only apply to the hosted cloud edition. Self-hosted
-  // community/enterprise installs use every feature freely — no quota gating.
+  // Plan + usage limits apply only where the deployment bills its users (cloud,
+  // or a licensed Enterprise). The reseller surfaces stay cloud-only.
   const cloud = isCloud()
+  const billing = await isBillingEnabled()
 
-  // Check if user is a member of the workspace
-  const [allWorkspaceMembers, { storageUrl }, platformAdmin] =
-    await Promise.all([
-      workspaceMemberService.listByUserId({ userId: user.id }),
-      getTenantSettings(),
-      isPlatformAdmin(user),
-    ])
-  const targetWorkspaceMember = allWorkspaceMembers.find(
-    (workspaceMember) => workspaceMember.workspace.id === workspaceId,
-  )
-  if (!targetWorkspaceMember) {
-    return notFound()
-  }
+  const [
+    { storageUrl },
+    canAccessManage,
+    superAdmin,
+    consentRequired,
+    hiddenFeatures,
+    adsNetworksWithConnection,
+  ] = await Promise.all([
+    getTenantSettings(),
+    cloud ? canUseOwnCredentials(user.id) : false,
+    isSuperAdmin(user),
+    isSupportConsentRequired(),
+    resolveHiddenFeatures(workspaceId),
+    resolveAdsNetworksWithConnection(workspaceId),
+  ])
 
   const [
     { blocked, blockReason, quota, trialEndsAt },
     usage,
     tokenRefreshErrors,
+    hasCallCapableChannel,
   ] = await Promise.all([
-    resolveWorkspaceBlockState(targetWorkspaceMember.workspace.ownerId),
-    cloud
+    getWorkspaceBlockStateForRender(targetWorkspace.ownerId),
+    billing
       ? quotaEnforcementService.getWorkspaceUsageSummary({
-          userId: targetWorkspaceMember.workspace.ownerId,
+          userId: targetWorkspace.ownerId,
           workspaceId,
         })
       : null,
     integrationService.findTokenRefreshErrorsByWorkspaceId(workspaceId),
+    // Gates the sidebar's Calls entry only (see `callHistoryNavVisible`):
+    // a workspace that has never connected a call-capable channel can never
+    // have call rows, so the entry would lead to a permanently empty page.
+    inboxService.hasAnyChannel({
+      workspaceId,
+      channels: CALL_CAPABLE_CHANNELS,
+    }),
   ])
 
+  const canManageSettings = hasWorkspacePermission(
+    targetWorkspaceMember.permissions,
+    "superAdmin",
+  )
   await enforceWorkspaceNotScheduledForDeletionFromRequest(
-    targetWorkspaceMember.workspace,
-    hasWorkspacePermission(targetWorkspaceMember.permissions, "superAdmin"),
+    targetWorkspace,
+    canManageSettings,
   )
 
-  const allWorkspaces = allWorkspaceMembers.map((workspaceMember) => ({
-    ...workspaceMember.workspace,
-    logo: workspaceMember.workspace.logo
-      ? new URL(workspaceMember.workspace.logo, storageUrl).toString()
-      : null,
-  }))
+  // A support session's workspace has no real membership row, so it is never
+  // in the canonical workspace list — append it so the sidebar switcher still
+  // shows the workspace currently being viewed.
+  const allWorkspaces = isSupportSession
+    ? [
+        ...memberWorkspaces,
+        {
+          ...targetWorkspace,
+          logo: targetWorkspace.logo
+            ? new URL(targetWorkspace.logo, storageUrl).toString()
+            : null,
+        },
+      ]
+    : memberWorkspaces
 
   const quotaSummary: QuotaSummary = {
     planName: quota?.planName ?? null,
@@ -108,57 +163,114 @@ export default async function WorkspaceLayout({
   const cookieStore = await cookies()
   const defaultOpen = cookieStore.get("sidebar_state")?.value === "true"
 
-  const scheduledForDeletion = isWorkspaceScheduledForDeletion(
-    targetWorkspaceMember.workspace,
-  )
+  const scheduledForDeletion = isWorkspaceScheduledForDeletion(targetWorkspace)
 
-  const hiddenFeatures = parseHiddenFeatures()
+  const realtimeGates = resolveWorkspaceRealtimeGates({
+    permissions: targetWorkspaceMember.permissions,
+    isSupportSession,
+    scheduledForDeletion,
+    blocked,
+    hasCallCapableChannel,
+  })
+
+  const envHiddenFeatures = parseHiddenFeatures()
 
   return (
-    <SidebarProvider defaultOpen={defaultOpen}>
-      <AppSidebar
-        allWorkspaces={allWorkspaces}
-        hiddenFeatures={hiddenFeatures}
-        isPlatformAdmin={platformAdmin}
-        isSuperAdmin={isSuperAdmin(user)}
-        permissions={targetWorkspaceMember.permissions}
-        quota={quotaSummary}
-        scheduledForDeletion={scheduledForDeletion}
-        staffNotificationsAvailable={isStaffNotifierConfigured()}
-        workspaceId={workspaceId}
-      />
-      <SidebarInset>
-        <main className="flex min-w-0 flex-1 flex-col gap-4 p-6">
-          <WorkspaceDeletionTabSync
-            scheduledForDeletion={scheduledForDeletion}
-            workspaceId={workspaceId}
-          />
-          <ScheduledDeletionBanner scheduled={scheduledForDeletion} />
+    // `has-data-full-bleed:h-svh` caps the shell at the viewport for pages
+    // that own the whole screen (the inbox — see `components/full-bleed.tsx`).
+    // The wrapper's own `min-h-svh` is only a floor, so without this a
+    // full-bleed page's `flex-1` has no definite height to resolve against and
+    // grows with its content instead: the inbox composer ends up below the fold
+    // on a short viewport. Scoping it to `:has()` keeps every ordinary page
+    // scrolling the body exactly as before.
+    <NavigationPendingProvider>
+      <SidebarProvider
+        className="has-data-full-bleed:h-svh"
+        defaultOpen={defaultOpen}
+      >
+        <AppSidebar
+          adsNetworksWithConnection={adsNetworksWithConnection}
+          allWorkspaces={allWorkspaces}
+          callHistoryNavVisible={realtimeGates.callHistoryNavVisible}
+          canAccessManage={canAccessManage}
+          envHiddenFeatures={envHiddenFeatures}
+          hiddenFeatures={hiddenFeatures}
+          isSuperAdmin={superAdmin}
+          permissions={targetWorkspaceMember.permissions}
+          quota={quotaSummary}
+          scheduledForDeletion={scheduledForDeletion}
+          staffNotificationsAvailable={isStaffNotifierConfigured()}
+          workspaceId={workspaceId}
+        />
+        <SidebarInset>
+          {/*
+          `min-h-0` lets this column shrink to the capped shell above instead of
+          being floored at its content height — without it the cap is inert and
+          a full-bleed page still overflows.
+        */}
+          <main className="flex min-h-0 min-w-0 flex-1 flex-col gap-4 p-4 md:p-6">
+            <WorkspaceDeletionTabSync
+              scheduledForDeletion={scheduledForDeletion}
+              workspaceId={workspaceId}
+            />
+            <ScheduledDeletionBanner scheduled={scheduledForDeletion} />
+            {isSupportSession && (
+              <SupportAccessBanner
+                consentRequired={consentRequired}
+                supportAccessUntil={targetWorkspace.supportAccessUntil}
+              />
+            )}
+            {!scheduledForDeletion && (
+              <RefreshOnNavigation workspaceId={workspaceId} />
+            )}
+            <ExpiredBanner blocked={blocked} reason={blockReason} />
+            <TokenRefreshErrorDialog
+              errors={tokenRefreshErrors}
+              workspaceId={workspaceId}
+            />
+            <AnalyticsApiProvider>
+              <CouponTopicStoreProvider
+                autoInitialize={false}
+                workspaceId={workspaceId}
+              >
+                <WorkspaceRealtimeShell
+                  callHistoryEnabled={realtimeGates.callHistoryEnabled}
+                  callingEnabled={realtimeGates.callingEnabled}
+                  realtimeEnabled={realtimeGates.realtimeEnabled}
+                >
+                  <WorkspaceDisplaySettingsProvider
+                    timeDisplayFormat={targetWorkspace.timeDisplayFormat}
+                    timezone={resolveTimezone(targetWorkspace.timezone)}
+                  >
+                    <WorkspaceSettingsAccessProvider
+                      canManageSettings={canManageSettings}
+                    >
+                      <NavigationPendingBoundary>
+                        {children}
+                      </NavigationPendingBoundary>
+                    </WorkspaceSettingsAccessProvider>
+                  </WorkspaceDisplaySettingsProvider>
+                </WorkspaceRealtimeShell>
+              </CouponTopicStoreProvider>
+            </AnalyticsApiProvider>
+          </main>
+          <SidebarTrigger className="absolute -inset-s-2 top-3 z-10 hidden border md:inline-flex" />
+          {/*
+          Below `md` the sidebar collapses into a Sheet and `SidebarTrigger`
+          above is hidden, so this handle is the only way in on a phone. It
+          floats on the screen edge rather than sitting in a top bar: the
+          viewport belongs to the page content.
+        */}
+          <SidebarMobileHandle />
           {!scheduledForDeletion && (
-            <RefreshOnNavigation workspaceId={workspaceId} />
+            <WorkspaceCommandPalette
+              hiddenFeatures={envHiddenFeatures}
+              permissions={targetWorkspaceMember.permissions}
+              workspaceId={workspaceId}
+            />
           )}
-          <ExpiredBanner blocked={cloud && blocked} reason={blockReason} />
-          <TokenRefreshErrorDialog
-            errors={tokenRefreshErrors}
-            workspaceId={workspaceId}
-          />
-          <CouponTopicStoreProvider
-            autoInitialize={false}
-            workspaceId={workspaceId}
-          >
-            {children}
-          </CouponTopicStoreProvider>
-        </main>
-        {!scheduledForDeletion && (
-          <WorkspaceCommandPalette
-            hiddenFeatures={hiddenFeatures}
-            permissions={targetWorkspaceMember.permissions}
-            workspaceId={workspaceId}
-          />
-        )}
-        {/* On mobile the sidebar is a sheet; its own header toggle is hidden. */}
-        <SidebarToggleButton className="absolute start-1 top-2 z-10 md:hidden" />
-      </SidebarInset>
-    </SidebarProvider>
+        </SidebarInset>
+      </SidebarProvider>
+    </NavigationPendingProvider>
   )
 }

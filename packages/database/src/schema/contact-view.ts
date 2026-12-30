@@ -33,5 +33,9 @@ export const contactViewModel = pgTable(
       table.workspaceId.asc().nullsLast(),
       table.position.asc().nullsLast(),
     ),
+    index("ContactView_createdById_idx").using(
+      "btree",
+      table.createdById.asc().nullsLast(),
+    ),
   ],
 )

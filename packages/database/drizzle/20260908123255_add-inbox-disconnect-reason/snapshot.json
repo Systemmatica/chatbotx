@@ -1,0 +1,81 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "1aac0861-4c21-495f-8c16-29c820afb010",
+  "prevIds": [
+    "a5937a4f-58d9-4116-96eb-26ebbc55d36d"
+  ],
+  "footprints": [
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "Inbox",
+        "disconnectedAt"
+      ],
+      "writes": [
+        "s|col|public.Inbox.disconnectedAt",
+        "n|col|public.Inbox.disconnectedAt",
+        "e|col|public.Inbox.disconnectedAt"
+      ],
+      "reads": [
+        "n|tbl|public.Inbox",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "Inbox",
+        "disconnectReason"
+      ],
+      "writes": [
+        "s|col|public.Inbox.disconnectReason",
+        "n|col|public.Inbox.disconnectReason",
+        "e|col|public.Inbox.disconnectReason"
+      ],
+      "reads": [
+        "n|tbl|public.Inbox",
+        "n|sch|public"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "Inbox",
+        "name": "disconnectedAt",
+        "type": "timestamp(6) with time zone",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "Inbox",
+        "name": "disconnectReason",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    }
+  ]
+}

@@ -1,18 +1,23 @@
-import { createId } from "@chatbotx.io/utils"
-import { index, jsonb, pgEnum, pgTable, timestamp } from "drizzle-orm/pg-core"
+import { sql } from "drizzle-orm"
 import {
-  type ContactActivityActorType,
-  type ContactActivityPayload,
+  check,
+  index,
+  pgEnum,
+  pgTable,
+  primaryKey,
+  timestamp,
+} from "drizzle-orm/pg-core"
+import {
+  CONTACT_ACTIVITY_ALLOWED_PAIRS,
+  type ContactActivityReferenceType,
   type ContactActivityType,
-  contactActivityActorTypes,
+  contactActivityReferenceTypes,
   contactActivityTypes,
+  UNSCOPED_PARENT_REFERENCE_ID,
 } from "../partials/contact-activity"
-import { bigintAsString } from "../partials/shared"
-import { userModel } from "./auth-user"
-import { contactModel } from "./contact"
-import { workspaceModel } from "./workspace"
+import { bigintAsString, timestampConfig } from "../partials/shared"
 
-export const contactActivityType = pgEnum(
+export const contactActivityTypeEnum = pgEnum(
   "contactActivityType",
   contactActivityTypes.options as [
     ContactActivityType,
@@ -20,61 +25,63 @@ export const contactActivityType = pgEnum(
   ],
 )
 
-export const contactActivityActorType = pgEnum(
-  "contactActivityActorType",
-  contactActivityActorTypes.options as [
-    ContactActivityActorType,
-    ...ContactActivityActorType[],
+export const contactActivityReferenceTypeEnum = pgEnum(
+  "contactActivityReferenceType",
+  contactActivityReferenceTypes.options as [
+    ContactActivityReferenceType,
+    ...ContactActivityReferenceType[],
   ],
 )
 
-/**
- * Append-only history of contact changes that leave no other trace (a removed
- * tag, an overwritten custom field value, a started flow, an assignment).
- * Written best-effort: a failed insert is logged and never fails the change.
- *
- * `createdAt` has millisecond precision on purpose: it is the feed's cursor,
- * and a JS `Date` round-trips milliseconds exactly.
- */
+// Built from the registry's own constants (enum literals and ids), never from
+// request input, so the raw fragment cannot carry user data.
+const allowedPairsCondition = sql.raw(
+  CONTACT_ACTIVITY_ALLOWED_PAIRS.map(
+    (pair) =>
+      `("activityType" = '${pair.activityType}' AND "referenceType" = '${pair.referenceType}' AND "parentReferenceId" ${
+        pair.parentScoped ? "<>" : "="
+      } ${UNSCOPED_PARENT_REFERENCE_ID})`,
+  ).join(" OR "),
+)
+
+// Partitioned by HASH(workspaceId) in its migration, with no FKs, like
+// ContactInboxPost: a single-column cascade would probe every partition.
+// Contact deletion and workspace purge remove rows explicitly. One row means
+// "this contact ever did this" — the primary key is the idempotency key.
 export const contactActivityModel = pgTable(
   "ContactActivity",
   {
-    id: bigintAsString()
-      .primaryKey()
-      .$defaultFn(() => createId()),
-    createdAt: timestamp({ precision: 3, withTimezone: true })
-      .defaultNow()
-      .notNull(),
-    workspaceId: bigintAsString()
-      .notNull()
-      .references(() => workspaceModel.id, {
-        onDelete: "cascade",
-        onUpdate: "cascade",
-      }),
-    contactId: bigintAsString()
-      .notNull()
-      .references(() => contactModel.id, {
-        onDelete: "cascade",
-        onUpdate: "cascade",
-      }),
-    type: contactActivityType().notNull(),
-    actorType: contactActivityActorType().default("bot").notNull(),
-    actorUserId: bigintAsString().references(() => userModel.id, {
-      onDelete: "set null",
-      onUpdate: "cascade",
-    }),
-    payload: jsonb().$type<ContactActivityPayload>().default({}).notNull(),
+    workspaceId: bigintAsString().notNull(),
+    contactId: bigintAsString().notNull(),
+    activityType: contactActivityTypeEnum().notNull(),
+    referenceType: contactActivityReferenceTypeEnum().notNull(),
+    // Parent entity id (the flow of a flow node); UNSCOPED_PARENT_REFERENCE_ID otherwise.
+    parentReferenceId: bigintAsString().notNull(),
+    // Referenced entity id; NO_REFERENCE_ID when the activity has no reference.
+    referenceId: bigintAsString().notNull(),
+    // Producer event time, not processing time.
+    firstOccurredAt: timestamp(timestampConfig).notNull(),
   },
   (table) => [
-    index("ContactActivity_contactId_createdAt_idx").using(
-      "btree",
-      table.contactId.asc().nullsLast(),
-      table.createdAt.desc().nullsFirst(),
-      table.id.desc().nullsFirst(),
+    primaryKey({
+      columns: [
+        table.workspaceId,
+        table.contactId,
+        table.activityType,
+        table.referenceType,
+        table.parentReferenceId,
+        table.referenceId,
+      ],
+      name: "ContactActivity_pkey",
+    }),
+    index("ContactActivity_reference_idx").on(
+      table.workspaceId,
+      table.activityType,
+      table.referenceType,
+      table.parentReferenceId,
+      table.referenceId,
+      table.contactId,
     ),
-    index("ContactActivity_workspaceId_idx").using(
-      "btree",
-      table.workspaceId.asc().nullsLast(),
-    ),
+    check("ContactActivity_allowed_pair_check", allowedPairsCondition),
   ],
 )

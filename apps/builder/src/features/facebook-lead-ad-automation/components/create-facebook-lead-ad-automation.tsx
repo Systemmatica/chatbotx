@@ -8,12 +8,7 @@ import {
 import { ComboboxField } from "@chatbotx.io/ui/components/form/combobox-field"
 import type { SelectOption } from "@chatbotx.io/ui/components/form/select-field"
 import { Button } from "@chatbotx.io/ui/components/ui/button"
-import {
-  Card,
-  CardContent,
-  CardHeader,
-  CardTitle,
-} from "@chatbotx.io/ui/components/ui/card"
+import { Card, CardContent } from "@chatbotx.io/ui/components/ui/card"
 import { Form } from "@chatbotx.io/ui/components/ui/form"
 import { zodResolver } from "@hookform/resolvers/zod"
 import { useHookFormAction } from "@next-safe-action/adapter-react-hook-form/hooks"
@@ -23,11 +18,10 @@ import { useTranslations } from "next-intl"
 import { useAction } from "next-safe-action/hooks"
 import { useCallback, useEffect, useState } from "react"
 import { toast } from "sonner"
-import { useFlowSelectOptions } from "@/features/flows/provider/flow-hook"
 import { client } from "@/lib/orpc/orpc"
 import { connectLeadAdsAction } from "../actions/connect-lead-ads.action"
 import { createFacebookLeadAdAutomationAction } from "../actions/create-facebook-lead-ad-automation.action"
-import { createFacebookLeadAdAutomationRequest } from "../schemas/action"
+import { createFacebookLeadAdAutomationRequest } from "../schema/action"
 import { LeadDataMapping } from "./lead-data-mapping"
 
 // Response shapes come straight from the oRPC API so they track the single
@@ -62,11 +56,6 @@ export function CreateFacebookLeadAdAutomationForm({
   const [forms, setForms] = useState<LeadForm[]>([])
   const [loadingForms, setLoadingForms] = useState(false)
 
-  const flowOptions: SelectOption[] = [
-    { label: t("messages.none"), value: "" },
-    ...useFlowSelectOptions(),
-  ]
-
   const { execute: connect } = useAction(
     connectLeadAdsAction.bind(null, workspaceId),
   )
@@ -83,9 +72,9 @@ export function CreateFacebookLeadAdAutomationForm({
             }),
           )
           if (data?.id) {
-            router.push(`/space/${workspaceId}/fb-lead-ads/${data.id}`)
+            router.push(`/space/${workspaceId}/ads/leads/${data.id}`)
           } else {
-            router.push(`/space/${workspaceId}/fb-lead-ads`)
+            router.push(`/space/${workspaceId}/ads/leads`)
           }
         },
         onError: ({ error }) => {
@@ -103,7 +92,6 @@ export function CreateFacebookLeadAdAutomationForm({
           formId: "",
           formName: "",
           fieldMapping: [],
-          flowId: "",
         },
       },
     },
@@ -189,9 +177,6 @@ export function CreateFacebookLeadAdAutomationForm({
 
   return (
     <Card>
-      <CardHeader>
-        <CardTitle>{t("facebookLeadAdsAutomation.create")}</CardTitle>
-      </CardHeader>
       <CardContent>
         <Form {...form}>
           <form className="space-y-6" onSubmit={handleSubmitWithAction}>
@@ -247,19 +232,9 @@ export function CreateFacebookLeadAdAutomationForm({
               </p>
             ) : null}
 
-            {formId ? (
-              <ComboboxField
-                label={t("facebookLeadAdsAutomation.whatFlow")}
-                name="flowId"
-                options={flowOptions}
-                placeholder={t("messages.none")}
-                popoverClassName="w-[var(--anchor-width)]"
-              />
-            ) : null}
-
             <div className="flex justify-end gap-2">
               <Button
-                onClick={() => router.push(`/space/${workspaceId}/fb-lead-ads`)}
+                onClick={() => router.push(`/space/${workspaceId}/ads/leads`)}
                 type="button"
                 variant="ghost"
               >

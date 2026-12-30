@@ -11,6 +11,7 @@ const mocks = vi.hoisted(() => ({
   getObjectStream: vi.fn(),
   headObject: vi.fn(),
   processBatch: vi.fn(),
+  failedWith: [] as unknown[],
   updateValues: [] as Record<string, unknown>[],
 }))
 
@@ -28,7 +29,7 @@ vi.mock("@chatbotx.io/database/client", () => ({
   eq: vi.fn(),
 }))
 
-vi.mock("@chatbotx.io/business", () => ({
+vi.mock("@chatbotx.io/business/import", () => ({
   importService: {
     markProcessing: vi.fn(() => {
       mocks.updateValues.push({ status: "processing" })
@@ -48,6 +49,7 @@ vi.mock("@chatbotx.io/business", () => ({
         },
         errorSample?: Array<{ row: number; reason: string }>,
       ) => {
+        mocks.failedWith.push(error)
         mocks.updateValues.push({
           status: "failed",
           errorMessage: error instanceof Error ? error.message : error,
@@ -63,6 +65,11 @@ vi.mock("@chatbotx.io/business", () => ({
     flushProgress: vi.fn(() => Promise.resolve()),
     complete: vi.fn(() => Promise.resolve()),
   },
+}))
+
+const recordAuditLog = vi.fn()
+vi.mock("@chatbotx.io/business/audit", () => ({
+  auditService: { record: (...args: unknown[]) => recordAuditLog(...args) },
 }))
 
 vi.mock("@chatbotx.io/database/schema", () => ({
@@ -90,7 +97,10 @@ vi.mock("@chatbotx.io/imports", async (importOriginal) => {
   }
 })
 
-vi.mock("@chatbotx.io/imports/parsers", () => ({
+vi.mock("@chatbotx.io/imports/parsers", async (importOriginal) => ({
+  XlsxLimitError: (
+    await importOriginal<typeof import("@chatbotx.io/imports/parsers")>()
+  ).XlsxLimitError,
   cleanText: (value: unknown, maxLength: number) =>
     String(value ?? "")
       .trim()
@@ -106,6 +116,7 @@ vi.mock("../src/lib/logger", () => ({
   },
 }))
 
+const { toPublicErrorMessage } = await import("@chatbotx.io/business/errors")
 const { runImportPipeline } = await import(
   "../src/default/handlers/imports/base-import"
 )
@@ -146,6 +157,7 @@ describe("runImportPipeline coupon stream guard", () => {
   beforeEach(() => {
     vi.clearAllMocks()
     mocks.updateValues = []
+    mocks.failedWith = []
     mocks.processBatch.mockResolvedValue({ success: 1, failed: 0 })
     mocks.headObject.mockRejectedValue(new Error("head failed"))
     mocks.getObjectStream.mockResolvedValue({
@@ -163,7 +175,7 @@ describe("runImportPipeline coupon stream guard", () => {
   })
 
   test("fails an unknown-length stream after it exceeds the byte limit", async () => {
-    await runImportPipeline(importRow, handler)
+    await runImportPipeline(importRow, handler, "claim-1")
 
     expect(mocks.processBatch).not.toHaveBeenCalled()
     expect(mocks.updateValues.at(-1)).toMatchObject({
@@ -198,7 +210,7 @@ describe("runImportPipeline coupon stream guard", () => {
       }),
     }
 
-    await runImportPipeline(importRow, invalidRowHandler)
+    await runImportPipeline(importRow, invalidRowHandler, "claim-1")
 
     expect(mocks.updateValues.at(-1)).toMatchObject({
       status: "failed",
@@ -215,7 +227,7 @@ describe("runImportPipeline coupon stream guard", () => {
     )
   })
 
-  test("stops at the configured row limit before buffering unbounded input", async () => {
+  test("stops reading at the configured row limit, still stores the rows before it, then fails with the limit", async () => {
     mocks.headObject.mockResolvedValue({ ContentLength: 5 })
     mocks.getObjectStream.mockResolvedValue({
       contentLength: 5,
@@ -232,13 +244,34 @@ describe("runImportPipeline coupon stream guard", () => {
       })(),
     )
 
-    await runImportPipeline(importRow, handler)
+    await runImportPipeline(importRow, handler, "claim-1")
 
-    expect(mocks.processBatch).not.toHaveBeenCalled()
+    expect(mocks.processBatch).toHaveBeenCalledTimes(1)
+    expect(mocks.processBatch.mock.calls[0]?.[1]).toHaveLength(100)
     expect(mocks.updateValues.at(-1)).toMatchObject({
       status: "failed",
       errorMessage: "Row limit exceeded (100)",
       processedCount: 100,
     })
+  })
+
+  test("the stored message for a file over the row cap goes through the real public-message path and names the limit", async () => {
+    mocks.headObject.mockResolvedValue({ ContentLength: 5 })
+    mocks.getObjectStream.mockResolvedValue({
+      contentLength: 5,
+      stream: Readable.from(["file"]),
+    })
+    mocks.createImportRowParser.mockReturnValue(
+      Readable.from(
+        Array.from({ length: 101 }, (_, index) => ({
+          coupon: `CODE-${index}`,
+        })),
+      ),
+    )
+
+    await runImportPipeline(importRow, handler, "claim-1")
+
+    const failure = mocks.failedWith.at(-1)
+    expect(toPublicErrorMessage(failure, "generic")).toContain("(100)")
   })
 })

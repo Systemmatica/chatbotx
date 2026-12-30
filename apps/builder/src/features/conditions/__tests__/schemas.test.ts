@@ -4,8 +4,11 @@ import {
   triggerEventTypes,
 } from "@chatbotx.io/database/partials"
 import { describe, expect, test } from "vitest"
-import { customFieldValueChanged } from "../schemas/custom-field-value-changed"
-import { dateTimeBasedTrigger } from "../schemas/date-time-based-trigger"
+import { updateTriggerSchema } from "../../triggers/schema/mutation"
+import { updateWebhookRequest } from "../../webhooks/schema/update-webhook-schema"
+import { conditionSchema } from "../schema"
+import { customFieldValueChanged } from "../schema/custom-field-value-changed"
+import { dateTimeBasedTrigger } from "../schema/date-time-based-trigger"
 
 describe("dateTimeBasedTrigger schema timezone", () => {
   test("preserves the editor-captured timezone on the value object", () => {
@@ -74,5 +77,235 @@ describe("customFieldValueChanged schema timezone", () => {
     })
 
     expect(parsed.value).toEqual(value)
+  })
+})
+
+describe("catalog and call conditions", () => {
+  const CATALOG_TYPES = [
+    triggerEventTypes.enum.shoppingCartSent,
+    triggerEventTypes.enum.userAskedAboutProduct,
+    triggerEventTypes.enum.productOrdered,
+    triggerEventTypes.enum.productAddedToCart,
+    triggerEventTypes.enum.productRemovedFromCart,
+    // Pinned to a category instead of a product, same rules.
+    triggerEventTypes.enum.categoryAddedToCart,
+  ] as const
+  const CALL_TYPES = [
+    triggerEventTypes.enum.incomingCall,
+    triggerEventTypes.enum.missedAudioCall,
+    triggerEventTypes.enum.callEnded,
+    triggerEventTypes.enum.callRecorded,
+    triggerEventTypes.enum.callTranscribed,
+  ] as const
+
+  test.each(
+    CALL_TYPES,
+  )("accepts the %s condition the picker offers", (type) => {
+    expect(conditionSchema.parse({ type })).toEqual({ type })
+  })
+
+  test.each(
+    CATALOG_TYPES,
+  )("%s: an omitted, null or empty product all mean 'any product' (null)", (type) => {
+    for (const input of [
+      { type },
+      { type, sourceId: null },
+      { type, sourceId: "" },
+    ]) {
+      expect(conditionSchema.parse(input)).toEqual({ type, sourceId: null })
+    }
+  })
+
+  test.each(CATALOG_TYPES)("%s: keeps a product id", (type) => {
+    expect(
+      conditionSchema.parse({ type, sourceId: "123456789012345678" }),
+    ).toEqual({ type, sourceId: "123456789012345678" })
+  })
+
+  test.each(
+    CATALOG_TYPES,
+  )("%s: rejects a product id that is not an id", (type) => {
+    expect(conditionSchema.safeParse({ type, sourceId: "shoe" }).success).toBe(
+      false,
+    )
+  })
+
+  test.each(
+    CATALOG_TYPES,
+  )("%s: rejects a product id too long for a bigint column", (type) => {
+    expect(
+      conditionSchema.safeParse({ type, sourceId: "9".repeat(19) }).success,
+    ).toBe(false)
+    expect(
+      conditionSchema.safeParse({ type, sourceId: "9".repeat(18) }).success,
+    ).toBe(true)
+  })
+
+  test.each([
+    triggerEventTypes.enum.newOrder,
+    triggerEventTypes.enum.orderAccepted,
+    triggerEventTypes.enum.orderShipped,
+    triggerEventTypes.enum.orderConcluded,
+    triggerEventTypes.enum.orderCancelled,
+    triggerEventTypes.enum.orderPaid,
+    triggerEventTypes.enum.orderRefunded,
+    triggerEventTypes.enum.cartAbandoned,
+    triggerEventTypes.enum.channelOrderCreated,
+  ])("accepts the %s store event, which takes no other field", (type) => {
+    expect(conditionSchema.parse({ type })).toEqual({ type })
+  })
+
+  test("still rejects a condition type nothing emits", () => {
+    expect(conditionSchema.safeParse({ type: "bogusEvent" }).success).toBe(
+      false,
+    )
+  })
+
+  // The trigger form, the server actions and both public APIs validate with
+  // these two schemas, so a condition they reject cannot be saved anywhere.
+  test.each([
+    ["triggers", updateTriggerSchema, { actions: [] }],
+    ["webhooks", updateWebhookRequest, { url: "https://example.com/hook" }],
+  ] as const)("%s accept the new conditions on save", (_name, schema, rest) => {
+    const parsed = schema.safeParse({
+      ...rest,
+      conditions: [
+        { type: triggerEventTypes.enum.shoppingCartSent, sourceId: "" },
+        { type: triggerEventTypes.enum.userAskedAboutProduct },
+        { type: triggerEventTypes.enum.incomingCall },
+      ],
+    })
+
+    expect(parsed.success).toBe(true)
+    expect(parsed.data?.conditions).toEqual([
+      { type: "shoppingCartSent", sourceId: null },
+      { type: "userAskedAboutProduct", sourceId: null },
+      { type: "incomingCall" },
+    ])
+  })
+})
+
+describe("conditionSchema pipeline item conditions", () => {
+  test.each([
+    triggerEventTypes.enum.pipelineItemCreated,
+    triggerEventTypes.enum.pipelineItemValueChanged,
+    triggerEventTypes.enum.pipelineItemStatusChanged,
+    triggerEventTypes.enum.pipelineItemPriorityChanged,
+  ])("%s accepts no pipeline (any) or a pinned pipeline id", (type) => {
+    expect(conditionSchema.parse({ type })).toEqual({
+      type,
+      sourceId: null,
+    })
+    expect(conditionSchema.parse({ type, sourceId: "42" })).toEqual({
+      type,
+      sourceId: "42",
+    })
+  })
+
+  test("moved-to-stage accepts an optional destination stage", () => {
+    const parsed = conditionSchema.parse({
+      type: triggerEventTypes.enum.pipelineItemMovedToStage,
+      sourceId: "42",
+      value: { stageId: "7" },
+    })
+
+    expect(parsed).toMatchObject({ sourceId: "42", value: { stageId: "7" } })
+  })
+
+  test("rejects a non numeric pipeline id", () => {
+    expect(
+      conditionSchema.safeParse({
+        type: triggerEventTypes.enum.pipelineItemCreated,
+        sourceId: "abc",
+      }).success,
+    ).toBe(false)
+  })
+})
+
+describe("post-comment conditions", () => {
+  const TYPES = [
+    triggerEventTypes.enum.contactCommentedOnPost,
+    triggerEventTypes.enum.contactFirstCommentedOnPost,
+  ] as const
+  const ANY = { scope: "any", channelPostIds: [] }
+
+  test.each(
+    TYPES,
+  )("%s: nothing pinned means any inbox and any post", (type) => {
+    expect(conditionSchema.parse({ type })).toEqual({
+      type,
+      sourceId: null,
+      value: ANY,
+    })
+    expect(conditionSchema.parse({ type, sourceId: "", value: null })).toEqual({
+      type,
+      sourceId: null,
+      value: ANY,
+    })
+  })
+
+  test.each(TYPES)("%s: keeps a pinned inbox and selected posts", (type) => {
+    expect(
+      conditionSchema.parse({
+        type,
+        sourceId: "123456789012345678",
+        value: { scope: "selected", channelPostIds: ["11", "12"] },
+      }),
+    ).toEqual({
+      type,
+      sourceId: "123456789012345678",
+      value: { scope: "selected", channelPostIds: ["11", "12"] },
+    })
+  })
+
+  test.each(TYPES)("%s: selected posts need at least one post", (type) => {
+    expect(
+      conditionSchema.safeParse({
+        type,
+        value: { scope: "selected", channelPostIds: [] },
+      }).success,
+    ).toBe(false)
+  })
+
+  test.each(
+    TYPES,
+  )("%s: posts are dropped for the scopes that do not use them", (type) => {
+    expect(
+      conditionSchema.parse({
+        type,
+        value: { scope: "publishedFromPosts", channelPostIds: ["11"] },
+      }),
+    ).toEqual({
+      type,
+      sourceId: null,
+      value: { scope: "publishedFromPosts", channelPostIds: [] },
+    })
+  })
+
+  test.each(
+    TYPES,
+  )("%s: rejects an unknown scope, a bad inbox id and bad post ids", (type) => {
+    expect(
+      conditionSchema.safeParse({ type, value: { scope: "everything" } })
+        .success,
+    ).toBe(false)
+    expect(conditionSchema.safeParse({ type, sourceId: "page" }).success).toBe(
+      false,
+    )
+    expect(
+      conditionSchema.safeParse({
+        type,
+        value: { scope: "selected", channelPostIds: ["x"] },
+      }).success,
+    ).toBe(false)
+  })
+
+  test("a trigger accepts the condition next to its actions", () => {
+    expect(
+      updateTriggerSchema.safeParse({
+        conditions: [{ type: TYPES[0] }],
+        actions: [],
+      }).success,
+    ).toBe(true)
   })
 })

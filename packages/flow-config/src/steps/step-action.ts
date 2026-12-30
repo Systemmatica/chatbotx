@@ -9,8 +9,10 @@ export const stepTypes = z.enum([
   // Send Messages (S_)
   "sendText",
   "sendImage",
+  "sendMultipleImages",
   "sendCard",
   "sendCarousel",
+  "sendViewCatalog",
   "sendVideo",
   "sendGif",
   "sendMessengerOtn",
@@ -41,7 +43,10 @@ export const stepTypes = z.enum([
   "questionnaires",
   "setUpCoupon",
   "markCouponUsed",
+  "changeGamificationScore",
+  "pipeline",
   "condition",
+  "evaluateDecision",
 
   // Inbox Operations (I_)
   "disableBot",
@@ -49,11 +54,14 @@ export const stepTypes = z.enum([
   "assignConversation",
   "autoAssignConversation",
   "unassignConversation",
+  "markConversationAsUnread",
+  "markConversationAsRead",
   "followConversation",
   "unfollowConversation",
   "archiveConversation",
   "unarchiveConversation",
   "notifyAgent",
+  "threadControl",
 
   // AI/OpenAI Operations (A_)
   "aiGenerateText",
@@ -61,6 +69,7 @@ export const stepTypes = z.enum([
   "aiAnalyzeImage",
   "aiGenerateImage",
   "aiEditImage",
+  "aiSegmentImage",
   "aiSpeechToText",
   "aiTextToSpeech",
   "aiExtractData",
@@ -70,6 +79,8 @@ export const stepTypes = z.enum([
   "markEmailVerified",
   "optInEmail",
   "optOutEmail",
+  "optInSms",
+  "optOutSms",
 
   // Utilities/Tools (U_)
   "getDataFromJson",
@@ -90,6 +101,9 @@ export const stepTypes = z.enum([
 
   // External/Others (X_)
   "openWebsite",
+  "openMiniApp",
+  "callPhoneNumber",
+  "copyText",
   "addNotes",
 
   // Broadcast Operations (B_)
@@ -123,18 +137,35 @@ export const stepTypes = z.enum([
   // WhatsApp Template Message
   "sendWaTemplateMessage",
   "whatsappOptionList",
+  "whatsappCallButton",
+  "whatsappLocation",
   "whatsappFlow",
+  "sendProducts",
+  "sendCollection",
+  "sendChannelPost",
 
   "sendMessengerTemplateMessage",
 
   // Messenger Operations (N_)
   "facebookCustomAudience",
   "sendMetaCapiEvent",
+  "sendGoogleAdsConversion",
+  "sendTiktokEvent",
   "setMessengerUserPersistentMenu",
   "enableMessengerComposer",
   "disableMessengerComposer",
   "setMessengerPersona",
   "updateMessengerContactData",
+
+  // More options
+  "findPlacesNearMe",
+
+  // Zalo personal account operations
+  "zaloPersonalFindUser",
+  "zaloPersonalFriendRequest",
+  // Voice
+  "voiceHangUp",
+  "voiceTransferCall",
 ])
 
 export type StepType = z.infer<typeof stepTypes>
@@ -143,6 +174,8 @@ export const disabledCopyActionTypes = [
   stepTypes.enum.markEmailVerified,
   stepTypes.enum.optInEmail,
   stepTypes.enum.optOutEmail,
+  stepTypes.enum.optInSms,
+  stepTypes.enum.optOutSms,
 ]
 
 export const hiddenActionsStepTypes = [

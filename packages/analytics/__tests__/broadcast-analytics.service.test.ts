@@ -1,30 +1,13 @@
-import type { MessageSeenPayload } from "@chatbotx.io/flow-config"
+import type {
+  MessageFailedPayload,
+  MessageSeenPayload,
+} from "@chatbotx.io/flow-config"
 import { beforeEach, describe, expect, test, vi } from "vitest"
 
-const findManySpy =
-  vi.fn<(args: { where: Record<string, unknown> }) => Promise<unknown[]>>()
-const executeSpy = vi.fn<(query: string) => Promise<unknown>>()
-
-function sql(strings: TemplateStringsArray, ...values: unknown[]): string {
-  return strings.reduce(
-    (acc, part, index) =>
-      `${acc}${part}${index < values.length ? String(values[index]) : ""}`,
-    "",
-  )
-}
-
-sql.identifier = (value: string) => `"${value}"`
-sql.join = (values: unknown[], separator: string) => values.join(separator)
-
-vi.mock("@chatbotx.io/database/client", () => ({
-  db: {
-    query: {
-      contactsOnBroadcastsModel: { findMany: findManySpy },
-    },
-    execute: executeSpy,
-  },
-  sql,
-}))
+const getUnreadBroadcastsWithWorkspace = vi.fn()
+const getUnreadBroadcastsForContactInboxes = vi.fn()
+const updateOccurredAtBulk = vi.fn()
+const updateFailedBulk = vi.fn()
 
 vi.mock("@chatbotx.io/database/partials", () => ({
   channelTypes: { enum: { whatsapp: "whatsapp" } },
@@ -36,8 +19,11 @@ vi.mock("../src/repositories/postgres", () => ({
     getContactIdsPage: vi.fn(),
     getContacts: vi.fn(),
     getStats: vi.fn(),
+    getUnreadBroadcastsForContactInboxes,
+    getUnreadBroadcastsWithWorkspace,
     updateClickedBulk: vi.fn(),
-    updateFailedBulk: vi.fn(),
+    updateFailedBulk,
+    updateOccurredAtBulk,
   },
 }))
 
@@ -50,40 +36,81 @@ const seenPayload = {
   occurredAt: new Date("2026-07-21T00:00:00.000Z"),
 } as unknown as MessageSeenPayload
 
+const { broadcastAnalyticsService } = await import(
+  "../src/services/broadcast-analytics.service"
+)
+
 beforeEach(() => {
-  vi.resetModules()
-  findManySpy.mockReset()
-  executeSpy.mockReset().mockResolvedValue(undefined)
+  getUnreadBroadcastsWithWorkspace.mockReset()
+  getUnreadBroadcastsForContactInboxes.mockReset()
+  updateOccurredAtBulk.mockReset().mockResolvedValue(undefined)
+  updateFailedBulk.mockReset().mockResolvedValue(undefined)
+})
+
+const failedPayload = (willRetry?: boolean) =>
+  ({
+    context: { workspaceId: "workspace-1", contactId: "contact-1" },
+    metadata: {
+      type: "broadcast",
+      broadcastId: "broadcast-1",
+      contactInboxId: "contact-inbox-1",
+    },
+    errorData: { message: "provider error" },
+    occurredAt: new Date("2026-07-21T00:00:00.000Z"),
+    willRetry,
+  }) as unknown as MessageFailedPayload
+
+describe("BroadcastAnalyticsService.onFailed", () => {
+  test("does not fail a recipient on an attempt that will be retried", async () => {
+    await broadcastAnalyticsService.onFailed([failedPayload(true)])
+
+    expect(updateFailedBulk).not.toHaveBeenCalled()
+  })
+
+  test.each([
+    ["the final attempt", false],
+    ["an emitter without retries", undefined],
+  ])("fails the recipient on %s", async (_label, willRetry) => {
+    await broadcastAnalyticsService.onFailed([failedPayload(willRetry)])
+
+    expect(updateFailedBulk).toHaveBeenCalledWith([
+      expect.objectContaining({
+        broadcastId: "broadcast-1",
+        contactId: "contact-1",
+        contactInboxId: "contact-inbox-1",
+      }),
+    ])
+  })
 })
 
 describe("BroadcastAnalyticsService", () => {
   test("sets seenAt only when a broadcast contact is seen (no deliveredAt write)", async () => {
-    findManySpy
-      .mockResolvedValueOnce([
-        {
-          broadcastId: "broadcast-1",
-          contactId: "contact-1",
-          contactInboxId: "contact-inbox-1",
-          broadcast: { id: "broadcast-1", workspaceId: "workspace-1" },
-        },
-      ])
-      .mockResolvedValueOnce([
-        {
-          broadcastId: "broadcast-1",
-          contactInboxId: "contact-inbox-1",
-        },
-      ])
-    const { broadcastAnalyticsService } = await import(
-      "../src/services/broadcast-analytics.service"
-    )
+    getUnreadBroadcastsWithWorkspace.mockResolvedValueOnce([
+      {
+        broadcastId: "broadcast-1",
+        contactId: "contact-1",
+        contactInboxId: "contact-inbox-1",
+        broadcast: { id: "broadcast-1", workspaceId: "workspace-1" },
+      },
+    ])
+    getUnreadBroadcastsForContactInboxes.mockResolvedValueOnce([
+      {
+        broadcastId: "broadcast-1",
+        contactInboxId: "contact-inbox-1",
+      },
+    ])
 
     await broadcastAnalyticsService.onSeen([seenPayload])
 
-    const query = executeSpy.mock.calls[0][0]
-    expect(query).toContain('"seenAt" = CASE')
+    expect(updateOccurredAtBulk).toHaveBeenCalledTimes(1)
+    const [items, updateField] = updateOccurredAtBulk.mock.calls[0]
     // A read receipt only updates seenAt; deliveredAt is owned by the send/delivery path.
-    expect(query).not.toContain('"deliveredAt"')
-    expect(query).toContain("broadcast-1")
-    expect(query).toContain("contact-inbox-1")
+    expect(updateField).toBe("seenAt")
+    expect(items).toEqual([
+      expect.objectContaining({
+        broadcastId: "broadcast-1",
+        contactInboxId: "contact-inbox-1",
+      }),
+    ])
   })
 })

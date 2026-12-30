@@ -1,10 +1,13 @@
 import { getIdFromParams } from "@chatbotx.io/utils"
 import { notFound } from "next/navigation"
-import { FlowStoreProvider } from "@/features/flows/provider/flow-store-context"
+import {
+  buildMinigameFullPlayUrl,
+  buildMinigamePlayUrl,
+} from "@/features/minigames/lib/play-url"
 import { MinigameForm } from "@/features/minigames/minigame-form"
 import { findMinigame } from "@/features/minigames/queries"
-import { TagStoreProvider } from "@/features/tags/provider/tag-store-context"
-import { getBrokerOrigin } from "@/lib/oauth-broker"
+import { LockedContent } from "@/features/templates/components/locked-editor"
+import { LockedEditorGuard } from "@/features/templates/components/locked-editor-guard"
 
 export default async function EditMinigamePage({
   params,
@@ -24,18 +27,24 @@ export default async function EditMinigamePage({
     return notFound()
   }
 
-  const publicUrl = `${getBrokerOrigin()}/minigames?minigameId=${minigame.id}&token={{minigame_play_token}}`
+  const publicUrl = buildMinigamePlayUrl(minigame.id)
+  const fullPublicUrl = buildMinigameFullPlayUrl(minigame.id)
 
   return (
-    <FlowStoreProvider workspaceId={workspaceId}>
-      <TagStoreProvider workspaceId={workspaceId}>
+    <LockedEditorGuard
+      resourceId={id}
+      resourceKind="minigame"
+      workspaceId={workspaceId}
+    >
+      <LockedContent>
         <MinigameForm
+          fullPublicUrl={fullPublicUrl}
           minigame={minigame}
           mode="edit"
           publicUrl={publicUrl}
           workspaceId={workspaceId}
         />
-      </TagStoreProvider>
-    </FlowStoreProvider>
+      </LockedContent>
+    </LockedEditorGuard>
   )
 }

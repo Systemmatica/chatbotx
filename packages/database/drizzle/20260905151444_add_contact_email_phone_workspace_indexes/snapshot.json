@@ -1,0 +1,115 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "2cc90f0a-c9e5-4a54-bbc6-7d145ebd7962",
+  "prevIds": [
+    "0077ec9d-def3-4dfe-ba8d-b6fcae0b9570"
+  ],
+  "footprints": [
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "Contact",
+        "idx_contact_workspace_email"
+      ],
+      "writes": [
+        "s|idx|public.idx_contact_workspace_email",
+        "n|idx|public.idx_contact_workspace_email",
+        "e|idx|public.idx_contact_workspace_email",
+        "n|rel|public.idx_contact_workspace_email"
+      ],
+      "reads": [
+        "n|tbl|public.Contact",
+        "n|sch|public",
+        "n|col|public.Contact.workspaceId",
+        "n|col|public.Contact.email"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "Contact",
+        "idx_contact_workspace_phone_number"
+      ],
+      "writes": [
+        "s|idx|public.idx_contact_workspace_phone_number",
+        "n|idx|public.idx_contact_workspace_phone_number",
+        "e|idx|public.idx_contact_workspace_phone_number",
+        "n|rel|public.idx_contact_workspace_phone_number"
+      ],
+      "reads": [
+        "n|tbl|public.Contact",
+        "n|sch|public",
+        "n|col|public.Contact.workspaceId",
+        "n|col|public.Contact.phoneNumber"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "Contact",
+        "name": "idx_contact_workspace_email",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "workspaceId",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "email",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "Contact",
+        "name": "idx_contact_workspace_phone_number",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "workspaceId",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "phoneNumber",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    }
+  ]
+}

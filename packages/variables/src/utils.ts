@@ -1,19 +1,25 @@
 import {
   appointmentService,
   buildAppointmentUrl,
+  contactReferralEventService,
   conversationService,
+  facebookLeadAdsLeadService,
   messageService,
+  questionnaireSubmissionService,
+  resolveContactAvatarUrl,
   resolveTenantSettings,
+  workspaceApiTokenService,
 } from "@chatbotx.io/business"
 import {
   languageFromLocale,
   normalizeStoredTimezone,
   offsetFromStoredTimezone,
 } from "@chatbotx.io/business/contact-locale"
+import { loadLastPipelineItemId } from "@chatbotx.io/business/pipeline/variable-targets"
 import { resolveGenderLabel } from "@chatbotx.io/business/system-field"
 import { isWorkspaceScheduledForDeletion } from "@chatbotx.io/business/workspace-lifecycle/predicates"
+import { ensureContactAvatarMirrored } from "@chatbotx.io/channel-registry/media-hydration"
 import {
-  type ChannelType,
   type ContactSource,
   contactSources,
   type SystemFieldType,
@@ -21,8 +27,12 @@ import {
 } from "@chatbotx.io/database/partials"
 import type { MessageModel } from "@chatbotx.io/database/types"
 import { signAppointmentScheduleToken } from "@chatbotx.io/encryption"
+import { signLeaderboardViewToken } from "@chatbotx.io/encryption/leaderboard-view-token"
+import { signMiniAppToken } from "@chatbotx.io/encryption/mini-app-token"
 import { signMinigamePlayToken } from "@chatbotx.io/encryption/minigame-play-token"
+import { signShopToken } from "@chatbotx.io/encryption/shop-token"
 import { signUserHash } from "@chatbotx.io/encryption/user-hash"
+import { isEmailThreadSourceId } from "@chatbotx.io/utils"
 import {
   DATE_FORMAT,
   DATE_TIME_FORMAT,
@@ -33,13 +43,17 @@ import {
 import { VARIABLE_PLACEHOLDER_SOURCE } from "@chatbotx.io/utils/variables"
 import {
   getAssignedTeamName,
+  listSenderTeamNames,
   resolveAssigneeEmail,
   resolveAssigneeId,
   resolveAssigneeName,
+  resolveSenderName,
 } from "./helpers/assigned"
 import {
   findPrimaryContactChannel,
+  getFirstContactAdId,
   getLatestContactNoteString,
+  listContactAdIdsString,
   listContactNotesString,
   listContactTagsString,
 } from "./helpers/contact"
@@ -48,14 +62,20 @@ import {
   getLastCommentedPostText,
 } from "./helpers/integration-fields"
 import {
+  getContactLastCallRecording,
+  getContactLastCallTranscript,
+} from "./helpers/last-call"
+import {
   getContactLastInput,
   getContactLastInputType,
+  getContactLastTextInput,
 } from "./helpers/last-input"
+import { getLeaderboardReferrerName } from "./helpers/leaderboard"
 import { getChatHistory } from "./helpers/message"
 import { getQueuedMessages } from "./helpers/queued-messages"
 import { toPublicStorageUrl } from "./helpers/storage-url"
 import { logger } from "./logger"
-import type { ContactVariableContext } from "./schema"
+import type { ContactVariableContext, ReplaceVariableProps } from "./schema"
 
 const LOCALE_SEPARATOR_RE = /[-_]/
 // Exported so javascript-interpolation.ts scans the same placeholder syntax as
@@ -82,18 +102,39 @@ const contactSourceLabels: Record<ContactSource, string> = {
   [contactSources.enum.botLink]: "Bot Link",
   [contactSources.enum.chatPlugin]: "Chat Plugin",
   [contactSources.enum.comments]: "Facebook/IG Comment",
+  [contactSources.enum.liveComments]: "Facebook/IG Livestream",
   [contactSources.enum.imported]: "Imported",
   [contactSources.enum.api]: "API",
   [contactSources.enum.direct]: "Direct",
+  [contactSources.enum.inboundWebhook]: "Inbound Webhook",
 }
 
-const formatContactSource = (source: string | null | undefined): string => {
+// Comments also arrive from channels outside Meta; those get their own name
+// instead of the "Facebook/IG" label. Only Facebook and Instagram have lives.
+const commentSourceLabelsByChannel: Partial<Record<string, string>> = {
+  tiktok: "TikTok Comment",
+  threads: "Threads Comment",
+}
+
+const formatContactSource = (
+  source: string | null | undefined,
+  channel: string | null | undefined,
+): string => {
   if (!source) {
     return "Unknown"
   }
   const parsedSource = contactSources.safeParse(source)
   if (!parsedSource.success) {
     return source
+  }
+  const channelCommentLabel = channel
+    ? commentSourceLabelsByChannel[channel]
+    : undefined
+  if (
+    parsedSource.data === contactSources.enum.comments &&
+    channelCommentLabel
+  ) {
+    return channelCommentLabel
   }
   return contactSourceLabels[parsedSource.data]
 }
@@ -169,7 +210,7 @@ export const getContactTimezone = ({
   workspace?.timezone ??
   DEFAULT_FILTER_TIMEZONE
 
-const formatDate = (
+export const formatDate = (
   date: Date | string | null | undefined,
   timezone: string | null,
 ): string | null => {
@@ -180,7 +221,7 @@ const formatDate = (
   return formatWithFallback(date, timezone, DATE_FORMAT)
 }
 
-const formatDateTime = (
+export const formatDateTime = (
   date: Date | string | null | undefined,
   timezone: string | null,
 ): string | null => {
@@ -212,6 +253,21 @@ const getWorkspaceLogo = ({
   return workspace.logo
 }
 
+const resolveVariableContactAvatarUrl = async (
+  context: ContactVariableContext,
+): Promise<string | null> => {
+  const { contact, contactInbox } = context
+  return await resolveContactAvatarUrl(
+    {
+      workspaceId: contact.workspaceId,
+      contact,
+      contactInbox,
+    },
+    (key) => toPublicStorageUrl(key, contact.workspaceId),
+    ensureContactAvatarMirrored,
+  )
+}
+
 const getContactLocationValue = (
   contact: ContactVariableContext["contact"],
   key: "latitude" | "longitude",
@@ -222,7 +278,13 @@ const getContactLocationValue = (
 
 const getReferralValue = (
   contactInbox: ContactVariableContext["contactInbox"],
-  key: "adId" | "adTitle" | "ctwaClid" | "sourceUrl" | "sourcePlatform",
+  key:
+    | "adId"
+    | "adTitle"
+    | "adBody"
+    | "ctwaClid"
+    | "sourceUrl"
+    | "sourcePlatform",
 ): string | null => {
   const value = contactInbox?.referral?.[key]
   return typeof value === "string" && value.length > 0 ? value : null
@@ -232,11 +294,12 @@ const getFlowStepValue = async (
   context: ContactVariableContext,
   key: "lastStep" | "currentStep",
 ): Promise<string | null> => {
-  const conversation = await conversationService.findDMByContact({
-    workspaceId: context.contact.workspaceId,
-    contactId: context.contact.id,
-    channel: context.contactInbox?.channel as ChannelType | undefined,
-  })
+  const conversation = isEmailThreadSourceId(context.conversation?.sourceId)
+    ? context.conversation
+    : await conversationService.findDMByContact({
+        workspaceId: context.contact.workspaceId,
+        contactId: context.contact.id,
+      })
   return conversation?.[key] ?? null
 }
 
@@ -271,15 +334,19 @@ const getCommentMessagePostId = (
   return typeof postId === "string" ? postId : null
 }
 
-// The contact's own language, in the order the platform learns it: the channel
-// language we recorded, then the locale their profile reports. Undefined when
-// the contact never told us, so the caller picks the fallback. Blank values
-// normalise away here rather than shadowing that fallback.
-const getContactLanguage = (
-  context: ContactVariableContext,
-): string | undefined =>
-  languageFromLocale(context.contactInbox?.language) ??
-  languageFromLocale(context.contact.locale)
+/**
+ * Lifetime tag counters, accumulated on the contact by comment automations
+ * with `trackUserTags` on (see `contactService.incrementTagCounters`). The
+ * `typeof` guard is for a contact serialized into a job payload before the
+ * columns existed — an unknown total renders empty, not "undefined".
+ */
+const getContactTagCount = (
+  contact: ContactVariableContext["contact"],
+  key: "totalTagged" | "totalNewTagged",
+): string | null => {
+  const count: unknown = contact[key]
+  return typeof count === "number" ? String(count) : null
+}
 
 const getAppointment = async (
   context: ContactVariableContext,
@@ -303,8 +370,90 @@ const getAppointment = async (
   return latest ?? null
 }
 
-export const getSystemFieldValue = async (
+const getLastQuestionnairePoints = async (
   context: ContactVariableContext,
+): Promise<string | null> => {
+  const submission =
+    await questionnaireSubmissionService.findLatestCompletedForContact({
+      workspaceId: context.contact.workspaceId,
+      contactId: context.contact.id,
+    })
+
+  // A contact who never completed a scored questionnaire has 0 points (the
+  // value imported flows expect), not an empty substitution.
+  return String(submission?.totalPoints ?? 0)
+}
+
+const getFlowSenderValue = async (
+  context: ContactVariableContext,
+  resolve: (props: {
+    workspaceId: string
+    userId: string
+  }) => Promise<string | null>,
+): Promise<string | null> =>
+  context.sentByUserId
+    ? await resolve({
+        workspaceId: context.contact.workspaceId,
+        userId: context.sentByUserId,
+      })
+    : null
+
+const getLatestLeadValue = async (
+  context: ContactVariableContext,
+  key:
+    | "leadgenId"
+    | "formId"
+    | "formName"
+    | "adgroupId"
+    | "adId"
+    | "adName"
+    | "adsetId"
+    | "adsetName"
+    | "campaignId"
+    | "campaignName",
+): Promise<string | null> => {
+  const lead = await facebookLeadAdsLeadService.findLatestByContact({
+    workspaceId: context.contact.workspaceId,
+    contactId: context.contact.id,
+  })
+
+  return lead?.[key] ?? null
+}
+
+/**
+ * The ad the contact came from most recently: the click-to-message referral
+ * of this inbox or the ad of the latest Lead Ads lead, whichever is newer, so
+ * `{{last_ad}}` names the same ad as `{{last_ad_name}}` when the lead is the
+ * latest. A referral with no logged touch predates the touch log, which is
+ * older than any lead carrying an ad id, so the lead wins then.
+ */
+const getLastAdId = async (
+  context: ContactVariableContext,
+): Promise<string | null> => {
+  const { contact, contactInbox } = context
+  const referralAdId = getReferralValue(contactInbox, "adId")
+  const lead = await facebookLeadAdsLeadService.findLatestByContact({
+    workspaceId: contact.workspaceId,
+    contactId: contact.id,
+  })
+  const leadAdId = lead?.adId || null
+  if (!(referralAdId && contactInbox && lead && leadAdId)) {
+    return referralAdId ?? leadAdId
+  }
+
+  const referralAt = await contactReferralEventService.findLatestAdTouchAt({
+    workspaceId: contact.workspaceId,
+    contactId: contact.id,
+    contactInboxId: contactInbox.id,
+  })
+  if (referralAt && referralAt > lead.createdAt) {
+    return referralAdId
+  }
+  return leadAdId
+}
+
+export const getSystemFieldValue = async (
+  context: ContactVariableContext & Pick<ReplaceVariableProps, "pipelineItems">,
   key: SystemFieldType,
 ): Promise<string | null> => {
   const { contact, contactInbox, workspace } = context
@@ -325,14 +474,16 @@ export const getSystemFieldValue = async (
     case systemFieldTypes.enum.last_name:
       return contact.lastName
     case systemFieldTypes.enum.full_name:
-      return [contact.firstName, contact.lastName].filter(Boolean).join(" ")
+      // The name as the channel or a member gave it; the database keeps it in
+      // step with first/last (never join them here: word order differs).
+      return contact.fullName ?? ""
     case systemFieldTypes.enum.profile_pic:
-      return await toPublicStorageUrl(contact.avatar, contact.workspaceId)
+      return await resolveVariableContactAvatarUrl(context)
     case systemFieldTypes.enum.gender:
-      return resolveGenderLabel(
-        getContactLanguage(context) ?? workspace?.language,
-        contact.gender,
-      )
+      // Salutation follows the workspace language, not the contact's own
+      // locale: a Vietnamese workspace greets every contact as Anh/Chị, and
+      // everything else renders English (see resolveGenderLabel).
+      return resolveGenderLabel(workspace?.language, contact.gender)
     case systemFieldTypes.enum.user_country:
       return contact.country
     case systemFieldTypes.enum.user_state:
@@ -350,18 +501,36 @@ export const getSystemFieldValue = async (
         contactInbox?.language ?? languageFromLocale(contact.locale) ?? null
       )
     case systemFieldTypes.enum.user_id:
-      return contactInbox?.sourceId ?? null
+      return contact.id
     case systemFieldTypes.enum.subscribed_date:
       return formatDate(contactInbox?.createdAt, contactTimezone)
     case systemFieldTypes.enum.last_seen:
       return formatDateTime(contactInbox?.contactLastReadAt, contactTimezone)
+    case systemFieldTypes.enum.last_opportunity_id:
+      // The context's loader shares one query per render; without one, read it.
+      return await (context.pipelineItems?.lastItemId() ??
+        loadLastPipelineItemId({
+          workspaceId: contact.workspaceId,
+          contactId: contact.id,
+        }))
     case systemFieldTypes.enum.last_input:
       return await getContactLastInput(contact.id)
     case systemFieldTypes.enum.last_input_type:
       return await getContactLastInputType(contact.id)
+    // The stored column the "Last user input type" contact filter reads, so
+    // the variable and the filter agree (`storyMention`, `reel`).
+    case systemFieldTypes.enum.last_user_input_type:
+      return contactInbox?.lastUserInputType ?? null
+    case systemFieldTypes.enum.last_text_input:
+      return await getContactLastTextInput(contact.id)
+    case systemFieldTypes.enum.last_call_recorded:
+      return await getContactLastCallRecording(contact.id)
+    case systemFieldTypes.enum.last_call_transcript:
+      return await getContactLastCallTranscript(contact.id)
     case systemFieldTypes.enum.user_channel:
       return capitalizeFirstLetter(
-        contactInbox?.channel ?? (await findPrimaryContactChannel(contact.id)),
+        contactInbox?.channel ??
+          (await findPrimaryContactChannel(contact.id, contact.workspaceId)),
       )
     case systemFieldTypes.enum.user_tags:
       return await listContactTagsString(contact.id)
@@ -384,10 +553,36 @@ export const getSystemFieldValue = async (
         contactInboxId: contactInbox.id,
       })
     }
+    case systemFieldTypes.enum.leaderboard_view_token: {
+      if (!contactInbox) {
+        return null
+      }
+      return await signLeaderboardViewToken({
+        workspaceId: contact.workspaceId,
+        contactId: contact.id,
+        contactInboxId: contactInbox.id,
+      })
+    }
+    case systemFieldTypes.enum.referral_name:
+      return await getLeaderboardReferrerName(contact.id, contact.workspaceId)
+    case systemFieldTypes.enum.mini_app_token:
+      return await signMiniAppToken({
+        workspaceId: contact.workspaceId,
+        contactId: contact.id,
+      })
+    // The conversation is resolved when the order is placed, from the
+    // contact's latest one; the token only has to say who the customer is.
+    case systemFieldTypes.enum.shop_token:
+      return await signShopToken({
+        workspaceId: contact.workspaceId,
+        contactId: contact.id,
+        contactInboxId: contactInbox?.id ?? null,
+        conversationId: null,
+      })
     case systemFieldTypes.enum.workspace_id:
       return contact.workspaceId
     case systemFieldTypes.enum.user_source:
-      return formatContactSource(contactInbox?.source)
+      return formatContactSource(contactInbox?.source, contactInbox?.channel)
     case systemFieldTypes.enum.assigned_admin_name:
       return await resolveAssigneeName(contact.id, contact.workspaceId)
     case systemFieldTypes.enum.assigned_admin_email:
@@ -411,9 +606,9 @@ export const getSystemFieldValue = async (
     case systemFieldTypes.enum["ai.queued.messages"]:
       return await getQueuedMessages(context)
     case systemFieldTypes.enum.user_notes:
-      return await listContactNotesString(contact.id)
+      return await listContactNotesString(contact.id, contact.workspaceId)
     case systemFieldTypes.enum.avatar:
-      return await toPublicStorageUrl(contact.avatar, contact.workspaceId)
+      return await resolveVariableContactAvatarUrl(context)
     case systemFieldTypes.enum.current_time:
       return formatWithFallback(new Date(), timezone, DATE_TIME_FORMAT)
     case systemFieldTypes.enum.workspace_name:
@@ -460,15 +655,25 @@ export const getSystemFieldValue = async (
     case systemFieldTypes.enum.last_interaction:
       return formatDateTime(contactInbox?.lastIncomingMessageAt, timezone)
     case systemFieldTypes.enum.last_user_note:
-      return await getLatestContactNoteString(contact.id)
+      return await getLatestContactNoteString(contact.id, contact.workspaceId)
     case systemFieldTypes.enum.member_name:
       return await resolveAssigneeName(contact.id, contact.workspaceId)
     case systemFieldTypes.enum.team_name:
       return await getAssignedTeamName(contact.id)
+    case systemFieldTypes.enum.admin_name:
+      return await getFlowSenderValue(context, resolveSenderName)
+    case systemFieldTypes.enum.admin_team_name:
+      return await getFlowSenderValue(context, listSenderTeamNames)
     // No upstream tracking yet — intentionally null
     case systemFieldTypes.enum.last_order:
       return null
+    // Always an empty string, for a template slot that must stay blank.
+    case systemFieldTypes.enum.empty:
+      return ""
+    // `last_btt_title` is a legacy spelling of `last_btn_title`; the alias
+    // lets imported flows resolve it.
     case systemFieldTypes.enum.last_btn_title:
+    case systemFieldTypes.enum.last_btt_title:
       return contactInbox?.lastBtnTitle ?? null
     case systemFieldTypes.enum.consecutive_failed_reply:
       return contactInbox
@@ -478,16 +683,55 @@ export const getSystemFieldValue = async (
       return contactInbox?.sourceId ?? null
     case systemFieldTypes.enum.webchat_parent_url:
       return contactInbox?.webchatParentUrl ?? null
+    // User-created workspace API tokens are hash-only and shown exactly once
+    // at generation, so they can never back this field. `{{api_key}}`
+    // resolves instead to the workspace's system-managed default token
+    // (WorkspaceApiToken.isDefault), which additionally carries an
+    // AES-GCM-encrypted copy recoverable server-side — see
+    // workspaceApiTokenService.resolveDefaultTokenPlaintext. A workspace
+    // that predates this model gets its default token lazily minted (or its
+    // legacy plaintext migrated forward from the deprecated
+    // Workspace.token) on first resolve.
+    // `page_api_key` is a legacy spelling of `api_key`.
     case systemFieldTypes.enum.api_key:
-      return workspace?.token ?? null
+    case systemFieldTypes.enum.page_api_key:
+      if (workspace && isWorkspaceScheduledForDeletion(workspace)) {
+        return null
+      }
+      // Mirrors the `default:` branch below: a decrypt failure (rotated
+      // ENCRYPTION_KEY_PREV, corrupted blob, AAD mismatch) must degrade this
+      // field to null instead of failing the whole message render.
+      try {
+        return await workspaceApiTokenService.resolveDefaultTokenPlaintext({
+          workspaceId: contact.workspaceId,
+        })
+      } catch (err) {
+        logger.error(
+          { err, workspaceId: contact.workspaceId },
+          "Failed to resolve {{api_key}} default token plaintext",
+        )
+        return null
+      }
     case systemFieldTypes.enum.last_ad:
-      return getReferralValue(contactInbox, "adId")
+      return await getLastAdId(context)
     case systemFieldTypes.enum.last_ctwa:
       return getReferralValue(contactInbox, "ctwaClid")
+    // Unlike `last_ad`, these read the contact's ad touch log, so they span
+    // every inbox and every ad the contact came from, not just the latest.
+    case systemFieldTypes.enum.ad_ids:
+      return await listContactAdIdsString(contact.id, contact.workspaceId)
+    case systemFieldTypes.enum.ad_id:
+      return await getFirstContactAdId(contact.id, contact.workspaceId)
     case systemFieldTypes.enum.last_ad_source_url:
       return getReferralValue(contactInbox, "sourceUrl")
     case systemFieldTypes.enum.last_ad_source_platform:
       return getReferralValue(contactInbox, "sourcePlatform")
+    // Meta's `ad_title` and WhatsApp's `headline` both land in `adTitle`.
+    case systemFieldTypes.enum.last_ad_headline:
+      return getReferralValue(contactInbox, "adTitle")
+    // Only WhatsApp Click-to-WhatsApp referrals carry an ad body.
+    case systemFieldTypes.enum.last_ad_body:
+      return getReferralValue(contactInbox, "adBody")
     case systemFieldTypes.enum.last_fb_comment:
       return (await getLastUserComment(context))?.text ?? null
     case systemFieldTypes.enum.last_post_id: {
@@ -496,10 +740,12 @@ export const getSystemFieldValue = async (
     }
     case systemFieldTypes.enum.last_comment_id:
       return (await getLastUserComment(context))?.sourceId ?? null
+    case systemFieldTypes.enum.last_story_id:
+      return contactInbox?.lastStoryId ?? null
     case systemFieldTypes.enum.total_new_tagged:
-      return null
+      return getContactTagCount(contact, "totalNewTagged")
     case systemFieldTypes.enum.total_tagged:
-      return null
+      return getContactTagCount(contact, "totalTagged")
     case systemFieldTypes.enum.last_latitude:
       return getContactLocationValue(contact, "latitude")
     case systemFieldTypes.enum.last_longitude:
@@ -517,6 +763,8 @@ export const getSystemFieldValue = async (
       return await getFlowStepValue(context, "lastStep")
     case systemFieldTypes.enum.current_step:
       return await getFlowStepValue(context, "currentStep")
+    case systemFieldTypes.enum.booking_id:
+      return (await getAppointment(context))?.id ?? null
     case systemFieldTypes.enum.booking_calendar:
       return (await getAppointment(context))?.calendar.name ?? null
     case systemFieldTypes.enum.booking_date: {
@@ -528,6 +776,26 @@ export const getSystemFieldValue = async (
     }
     case systemFieldTypes.enum.last_input_failure:
       return contactInbox?.lastInputFailure ?? null
+    case systemFieldTypes.enum.last_points:
+      return await getLastQuestionnairePoints(context)
+    case systemFieldTypes.enum.last_lead_id:
+      return await getLatestLeadValue(context, "leadgenId")
+    case systemFieldTypes.enum.last_form_id:
+      return await getLatestLeadValue(context, "formId")
+    case systemFieldTypes.enum.last_form_name:
+      return await getLatestLeadValue(context, "formName")
+    case systemFieldTypes.enum.last_adgroup_id:
+      return await getLatestLeadValue(context, "adgroupId")
+    case systemFieldTypes.enum.last_ad_name:
+      return await getLatestLeadValue(context, "adName")
+    case systemFieldTypes.enum.last_adset_id:
+      return await getLatestLeadValue(context, "adsetId")
+    case systemFieldTypes.enum.last_adset_name:
+      return await getLatestLeadValue(context, "adsetName")
+    case systemFieldTypes.enum.last_campaign_id:
+      return await getLatestLeadValue(context, "campaignId")
+    case systemFieldTypes.enum.last_campaign_name:
+      return await getLatestLeadValue(context, "campaignName")
     case systemFieldTypes.enum.booking_link: {
       const appointment = await getAppointment(context)
       if (!appointment) {

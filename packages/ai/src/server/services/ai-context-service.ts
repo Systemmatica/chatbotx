@@ -16,7 +16,9 @@ import { normalizeError } from "universal-error-normalizer"
 import {
   AI_MESSAGE_HISTORY_LOOKBACK_MS,
   MAX_CONVERSATION_HISTORY,
-  MAX_SUMMARY_LENGTH,
+  MAX_CONVERSATION_HISTORY_HARD_CAP,
+  RECENT_CONVERSATION_HISTORY,
+  SUMMARY_COOLDOWN_MS,
 } from "../../constants"
 import { logger } from "../../logger"
 import { aiContextStore } from "../cache/ai-context-store"
@@ -40,6 +42,8 @@ type ContextInputMessage = {
   createdAt?: number
 }
 
+const dataUrlMediaTypePattern = /^data:([^;,]+)[;,]/
+
 function normalizeTimestamp(value?: number | Date): number | undefined {
   if (value instanceof Date) {
     return value.getTime()
@@ -56,6 +60,49 @@ function serializeMessageContent(content: AIMessage["content"]): string {
   return typeof content === "string" ? content : JSON.stringify(content)
 }
 
+function toJsonSafeFileData(data: unknown, mediaType: string): string | null {
+  if (typeof data === "string") {
+    return data
+  }
+  if (data instanceof URL) {
+    return data.toString()
+  }
+  if (data instanceof Buffer) {
+    return `data:${mediaType};base64,${data.toString("base64")}`
+  }
+  if (data instanceof Uint8Array) {
+    return `data:${mediaType};base64,${Buffer.from(data).toString("base64")}`
+  }
+  if (data instanceof ArrayBuffer) {
+    return `data:${mediaType};base64,${Buffer.from(data).toString("base64")}`
+  }
+  return null
+}
+
+function mediaTypeFromData(data: string, fallback = "image/png"): string {
+  const match = dataUrlMediaTypePattern.exec(data)
+  return match?.[1] ?? fallback
+}
+
+type AIContentPart = Exclude<AIMessage["content"], string>[number]
+
+// Cache entries written under v6 carry `image` parts; canonicalize them to the
+// v7 `file` part while leaving text/file parts untouched.
+function toModelUserPart(part: AIContentPart) {
+  if (part.type === "image") {
+    return {
+      type: "file" as const,
+      data: part.image,
+      mediaType: part.mimeType ?? mediaTypeFromData(part.image),
+    }
+  }
+  return part
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null
+}
+
 function fallbackMessageId(props: {
   role: AIMessage["role"]
   content: AIMessage["content"]
@@ -67,10 +114,19 @@ function fallbackMessageId(props: {
     .digest("hex")
 }
 
-function isSameContextMessage(
+export function isSameContextMessage(
   existing: AIMessage,
   incoming: AIMessage,
 ): boolean {
+  // `seq` is assigned once, at append time, from a monotonic per-conversation
+  // counter — it can never collide between two distinct history entries,
+  // unlike `messageId`'s content-hash fallback below. Prefer it whenever both
+  // sides already have one (i.e. both are stored history entries, not a
+  // freshly-normalized incoming message still being deduped).
+  if (existing.seq !== undefined && incoming.seq !== undefined) {
+    return existing.seq === incoming.seq
+  }
+
   if (existing.messageId && incoming.messageId) {
     return existing.messageId === incoming.messageId
   }
@@ -80,6 +136,20 @@ function isSameContextMessage(
     existing.createdAt === incoming.createdAt &&
     serializeMessageContent(existing.content) ===
       serializeMessageContent(incoming.content)
+  )
+}
+
+/** The DB query replays up to 100 rows. Suppress just the consumed IDs so
+ * a delayed trigger between them can still enter the conversation. */
+export function rememberProcessedMessages(
+  previous: string[] | undefined,
+  messages: AIMessage[],
+): string[] {
+  const ids = messages.flatMap((message) =>
+    message.messageId ? [message.messageId] : [],
+  )
+  return [...new Set([...(previous ?? []), ...ids])].slice(
+    -MAX_CONVERSATION_HISTORY_HARD_CAP,
   )
 }
 
@@ -93,6 +163,12 @@ export const aiContextService = {
   ): AIMessage | null {
     const createdAt = normalizeTimestamp(metadata?.createdAt)
     const messageId = metadata?.messageId
+
+    if (message.role === "system") {
+      // AI SDK v7 rejects system messages in `messages`. Instructions are
+      // always passed at the top level, so never write new system entries.
+      return null
+    }
 
     if (typeof message.content === "string") {
       const normalizedContent = message.content
@@ -114,38 +190,50 @@ export const aiContextService = {
       return null
     }
 
-    const normalizedParts: Array<
-      { type: "text"; text: string } | { type: "image"; image: string }
-    > = []
+    const normalizedParts: Exclude<AIMessage["content"], string> = []
 
-    for (const part of message.content) {
-      if (part.type === "text") {
+    const messageParts: unknown[] = message.content
+    for (const part of messageParts) {
+      if (!isRecord(part) || typeof part.type !== "string") {
+        continue
+      }
+
+      if (part.type === "text" && typeof part.text === "string") {
         normalizedParts.push({ type: "text", text: part.text })
         continue
       }
 
-      if (part.type !== "image") {
+      if (message.role !== "user") {
         continue
       }
 
-      const raw = part.image
-      let imageStr: string
-
-      if (typeof raw === "string") {
-        imageStr = raw
-      } else if (raw instanceof URL) {
-        imageStr = raw.toString()
-      } else if (raw instanceof Buffer) {
-        imageStr = `data:image/png;base64,${raw.toString("base64")}`
-      } else if (raw instanceof Uint8Array) {
-        imageStr = `data:image/png;base64,${Buffer.from(raw).toString("base64")}`
-      } else if (raw instanceof ArrayBuffer) {
-        imageStr = `data:image/png;base64,${Buffer.from(raw).toString("base64")}`
-      } else {
+      if (part.type === "file" && typeof part.mediaType === "string") {
+        const data = toJsonSafeFileData(part.data, part.mediaType)
+        if (data) {
+          normalizedParts.push({
+            type: "file",
+            data,
+            mediaType: part.mediaType,
+          })
+        }
         continue
       }
 
-      normalizedParts.push({ type: "image", image: imageStr })
+      // Redis entries written by v6 used `image`; preserve read compatibility
+      // but canonicalize every new write to a v7 file part.
+      if (part.type === "image") {
+        const image = toJsonSafeFileData(part.image, "image/png")
+        if (image) {
+          normalizedParts.push({
+            type: "file",
+            data: image,
+            mediaType:
+              typeof part.mimeType === "string"
+                ? part.mimeType
+                : mediaTypeFromData(image),
+          })
+        }
+      }
     }
 
     if (normalizedParts.length === 0) {
@@ -206,18 +294,36 @@ export const aiContextService = {
    * Map AIMessage (context format) to ModelMessage (AI SDK format)
    */
   mapContextToModelMessages(history: AIMessage[]): ModelMessage[] {
-    return history
-      .filter((msg) => msg.role !== "tool")
-      .map((msg) => {
-        const content = serializeMessageContent(msg.content)
-        if (msg.role === "user") {
-          return { role: "user", content }
+    return history.flatMap((msg): ModelMessage[] => {
+      switch (msg.role) {
+        case "user":
+          return [
+            {
+              role: "user",
+              content:
+                typeof msg.content === "string"
+                  ? msg.content
+                  : msg.content.map(toModelUserPart),
+            },
+          ]
+        case "assistant":
+          return [
+            {
+              role: "assistant",
+              content: serializeMessageContent(msg.content),
+            },
+          ]
+        // Instructions go through the top-level `instructions` option and
+        // tool turns are not replayed from the cached context.
+        case "system":
+        case "tool":
+          return []
+        default: {
+          const _exhaustive: never = msg.role
+          return _exhaustive
         }
-        if (msg.role === "assistant") {
-          return { role: "assistant", content }
-        }
-        return { role: "system", content }
-      })
+      }
+    })
   },
 
   /**
@@ -227,8 +333,14 @@ export const aiContextService = {
     workspaceId: string
     conversationId: string
     preferredModels?: AIAgentProviderModels
+    /**
+     * Leaves a message out of a new context: one another job answers. Caching
+     * it now would place it before this job's reply.
+     */
+    excludeMessage?: (message: DBConversationMessage) => boolean
   }): Promise<AIContext | null> {
-    const { workspaceId, conversationId, preferredModels } = props
+    const { workspaceId, conversationId, preferredModels, excludeMessage } =
+      props
 
     return await aiContextStore
       .runExclusive(conversationId, async () => {
@@ -244,7 +356,8 @@ export const aiContextService = {
 
         if (
           context &&
-          context.markerMessageId !== conversation.aiContextLastMessageId
+          (context.markerMessageId !== conversation.aiContextLastMessageId ||
+            context.history.some((message) => message.role === "system"))
         ) {
           await aiContextStore.delete(conversationId)
           context = null
@@ -266,22 +379,44 @@ export const aiContextService = {
             sinceTime,
           })
 
-          const aiHistory = this.mapDbMessagesToContext(dbMessages)
-          const modelMessages = this.mapContextToModelMessages(aiHistory)
-
-          const summary =
-            modelMessages.length > 0
-              ? await summarizeConversation({
-                  workspaceId,
-                  messages: modelMessages,
-                  preferredModels,
-                })
-              : ""
+          const aiHistoryUnseq = this.mapDbMessagesToContext(
+            excludeMessage
+              ? dbMessages.filter((msg) => !excludeMessage(msg))
+              : dbMessages,
+          )
+          const aiHistory = aiHistoryUnseq.map((msg, index) => ({
+            ...msg,
+            seq: index,
+          }))
+          const older = aiHistory.slice(0, -RECENT_CONVERSATION_HISTORY)
+          const result = older.length
+            ? await summarizeConversation({
+                workspaceId,
+                messages: older,
+                preferredModels,
+              }).catch((err) => {
+                // A provider lookup can fail before generation starts. Keep
+                // the loaded rows available for this reply and the next one.
+                logger.error(
+                  { err, workspaceId, conversationId },
+                  "[ai-context-service] Initial summary unavailable",
+                )
+                return { success: false } as const
+              })
+            : null
 
           const nextContext = aiContextSchema.parse({
             markerMessageId: conversation.aiContextLastMessageId,
-            summary: summary.slice(0, MAX_SUMMARY_LENGTH),
-            history: aiHistory,
+            summary: result?.success ? result.summary : "",
+            history: result?.success
+              ? aiHistory.slice(older.length)
+              : aiHistory,
+            summarizedMessageIds: result?.success
+              ? rememberProcessedMessages([], older)
+              : [],
+            summaryRetryAfter:
+              result && !result.success ? Date.now() + SUMMARY_COOLDOWN_MS : 0,
+            nextSeq: aiHistory.length,
             summarizing: false,
             needsResummarize: false,
             updatedAt: Date.now(),
@@ -317,6 +452,7 @@ export const aiContextService = {
    */
   async appendHistory(props: {
     conversationId: string
+    agentId?: string
     newMessages: ContextInputMessage[]
   }): Promise<AIContext | null> {
     const { conversationId, newMessages } = props
@@ -339,14 +475,20 @@ export const aiContextService = {
           )
           .filter((msg): msg is AIMessage => msg !== null)
 
+        const processed = new Set(context.summarizedMessageIds)
+        let nextSeq = context.nextSeq ?? currentHistory.length
         let hasNewHistory = false
         for (const msg of normalizedNewMessages) {
+          if (msg.messageId && processed.has(msg.messageId)) {
+            continue
+          }
           const isDuplicate = currentHistory.some((h) =>
             isSameContextMessage(h, msg),
           )
           if (!isDuplicate) {
             hasNewHistory = true
-            currentHistory.push(msg)
+            currentHistory.push({ ...msg, seq: nextSeq })
+            nextSeq += 1
           }
         }
 
@@ -354,11 +496,61 @@ export const aiContextService = {
           return await aiContextStore.get(conversationId)
         }
 
-        const shouldSummarize = currentHistory.length > MAX_CONVERSATION_HISTORY
-        const isSummarizing = context.summarizing === true
+        // Last-resort guard: cap history unconditionally, independent of
+        // whether the summarize job (below) is healthy. If `summarizing` is
+        // stuck (bug, race, Redis hiccup during reset), this is what actually
+        // prevents unbounded prompt growth rather than just detecting it.
+        // Applied before the summarize-trigger check below so that check
+        // (and the persisted history) always agree on the same array.
+        let boundedHistory = currentHistory
+        if (currentHistory.length > MAX_CONVERSATION_HISTORY_HARD_CAP) {
+          const droppedCount =
+            currentHistory.length - MAX_CONVERSATION_HISTORY_HARD_CAP
+          boundedHistory = currentHistory.slice(
+            -MAX_CONVERSATION_HISTORY_HARD_CAP,
+          )
+          logger.error(
+            {
+              conversationId,
+              historyLengthBeforeTruncate: currentHistory.length,
+              hardCap: MAX_CONVERSATION_HISTORY_HARD_CAP,
+              droppedCount,
+            },
+            "[ai-context-service] history exceeded hard cap — the summarizer safety net already failed; truncating to protect the AI prompt from unbounded growth",
+          )
+        }
+
+        const shouldSummarize =
+          boundedHistory.length > MAX_CONVERSATION_HISTORY &&
+          (context.summaryRetryAfter ?? 0) <= Date.now()
+        const isSummarizing =
+          context.summarizing === true &&
+          Date.now() - (context.summarizingStartedAt ?? context.updatedAt) <
+            SUMMARY_COOLDOWN_MS
+
+        if (shouldSummarize && isSummarizing) {
+          logger.warn(
+            {
+              conversationId,
+              historyLength: boundedHistory.length,
+              maxConversationHistory: MAX_CONVERSATION_HISTORY,
+            },
+            "[ai-context-service] history exceeds cap while a summarize job is already marked in-flight — if this repeats across messages, the 'summarizing' flag is likely stuck and history is growing unbounded",
+          )
+        }
 
         await aiContextStore.update(conversationId, {
-          history: currentHistory,
+          history: boundedHistory,
+          ...(boundedHistory !== currentHistory && {
+            summarizedMessageIds: rememberProcessedMessages(
+              context.summarizedMessageIds,
+              currentHistory.slice(
+                0,
+                currentHistory.length - boundedHistory.length,
+              ),
+            ),
+          }),
+          nextSeq,
           needsResummarize: shouldSummarize && isSummarizing,
         })
 
@@ -369,10 +561,11 @@ export const aiContextService = {
               type: AIJobAction.summarizeConversation,
               data: {
                 conversationId,
+                agentId: props.agentId,
               },
             },
             {
-              jobId: `summarize-${conversationId}`,
+              jobId: `summarize-${conversationId}-${boundedHistory[0]?.seq ?? "legacy"}`,
               removeOnComplete: true,
               removeOnFail: true,
             },

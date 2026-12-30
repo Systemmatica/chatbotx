@@ -2,6 +2,7 @@
 
 import type { ContactFilterField } from "@chatbotx.io/database/partials"
 import { Button } from "@chatbotx.io/ui/components/ui/button"
+import type { DateTimePickerProps } from "@chatbotx.io/ui/components/ui/date-picker"
 import { cn } from "@chatbotx.io/ui/lib/utils"
 import { FilterIcon } from "lucide-react"
 import { useTranslations } from "next-intl"
@@ -14,10 +15,13 @@ import {
   type ContactFilterGroup,
   countContactFilterLeafConditions,
   isContactFilterGroupItem,
-} from "../schemas"
+} from "../schema"
 import { ContactFilterConditionEditDialog } from "./contact-filter-condition-dialog"
 import { ContactFilterConditionForm } from "./contact-filter-condition-form"
-import { ContactFilterConditionRow } from "./contact-filter-condition-row"
+import {
+  ContactFilterConditionRow,
+  ReadOnlyConditionRow,
+} from "./contact-filter-condition-row"
 import {
   ContactFilterAddGroupButton,
   ContactFilterGroupBlock,
@@ -64,6 +68,9 @@ type ContactListFilterPanelProps = {
   inboxChannel?: string
   /** Show "Add group" (Notion-style and/or groups). Defaults to true. */
   allowGroups?: boolean
+  hourCycle?: DateTimePickerProps["hourCycle"]
+  /** Set while a link's filter could not be read: shown as a removable chip that matches nobody. */
+  onRemoveInvalidFilter?: () => void
 }
 
 const EMPTY_EXCLUDE_FIELDS: ContactFilterField[] = []
@@ -75,10 +82,12 @@ export function ContactListFilterPanel({
   excludeFields = EMPTY_EXCLUDE_FIELDS,
   inboxChannel,
   allowGroups = true,
+  hourCycle,
+  onRemoveInvalidFilter,
 }: ContactListFilterPanelProps) {
   const t = useTranslations()
   const { configs, conditionOptions, operatorLabelByValue } =
-    useContactFilterConfigs(inboxChannel)
+    useContactFilterConfigs(inboxChannel, false, filter.conditions)
   const [editingIndex, setEditingIndex] = useState<number | null>(null)
   const filteredConfigs = useMemo(
     () =>
@@ -178,6 +187,12 @@ export function ContactListFilterPanel({
       </div>
 
       <div className="flex flex-col gap-2">
+        {onRemoveInvalidFilter ? (
+          <ReadOnlyConditionRow
+            label={t("fields.contactFilter.invalidFilter")}
+            onRemove={onRemoveInvalidFilter}
+          />
+        ) : null}
         {filter.conditions.map((item, index) =>
           isContactFilterGroupItem(item) ? (
             <ContactFilterGroupBlock
@@ -185,6 +200,7 @@ export function ContactListFilterPanel({
               configs={configs}
               filteredConfigs={filteredConfigs}
               group={item}
+              hourCycle={hourCycle}
               // biome-ignore lint/suspicious/noArrayIndexKey: groups have no stable id; position is their identity.
               key={`group-${index}`}
               onChange={(group) => handleUpdateItem(index, group)}
@@ -206,6 +222,7 @@ export function ContactListFilterPanel({
         <ContactFilterConditionForm
           conditionOptions={conditionOptions}
           configs={filteredConfigs}
+          hourCycle={hourCycle}
           onAdd={handleAddCondition}
         />
 
@@ -218,6 +235,7 @@ export function ContactListFilterPanel({
             condition={editingCondition}
             conditionOptions={conditionOptions}
             configs={filteredConfigs}
+            hourCycle={hourCycle}
             key={editingIndex}
             onClose={() => setEditingIndex(null)}
             onSubmit={(data) => {

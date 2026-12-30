@@ -1,0 +1,100 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "e2ba6134-45b2-4db8-a4fb-01901251118c",
+  "prevIds": [
+    "31be9278-7dc3-438c-a09e-ccf0461696c1"
+  ],
+  "footprints": [
+    {
+      "statementType": "drop_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "Reflink",
+        "widgetAuthorizedDomains"
+      ],
+      "writes": [
+        "s|col|public.Reflink.widgetAuthorizedDomains",
+        "n|col|public.Reflink.widgetAuthorizedDomains",
+        "e|col|public.Reflink.widgetAuthorizedDomains"
+      ],
+      "reads": [
+        "n|tbl|public.Reflink",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "drop_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "Reflink",
+        "widgetHiddenInboxIds"
+      ],
+      "writes": [
+        "s|col|public.Reflink.widgetHiddenInboxIds",
+        "n|col|public.Reflink.widgetHiddenInboxIds",
+        "e|col|public.Reflink.widgetHiddenInboxIds"
+      ],
+      "reads": [
+        "n|tbl|public.Reflink",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "IntegrationOpenai",
+        "IntegrationOpenAI_workspaceId_key"
+      ],
+      "writes": [
+        "s|idx|public.IntegrationOpenAI_workspaceId_key",
+        "n|idx|public.IntegrationOpenAI_workspaceId_key",
+        "e|idx|public.IntegrationOpenAI_workspaceId_key",
+        "n|rel|public.IntegrationOpenAI_workspaceId_key"
+      ],
+      "reads": [
+        "n|tbl|public.IntegrationOpenai",
+        "n|sch|public",
+        "n|col|public.IntegrationOpenai.workspaceId"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "IntegrationOpenai",
+        "name": "IntegrationOpenAI_workspaceId_key",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "workspaceId",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": true,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"Reflink\",\"widgetAuthorizedDomains\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"Reflink\",\"widgetHiddenInboxIds\"]"
+    }
+  ]
+}

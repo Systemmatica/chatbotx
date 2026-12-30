@@ -4,7 +4,7 @@ import {
   BROADCAST_TEXT_FLOW_FOLDER_NAME,
   type ChannelType,
 } from "@chatbotx.io/database/partials"
-import { BUTTON_LABEL_MAX } from "@chatbotx.io/flow-config"
+import { CHANNEL_FLOW_POLICIES } from "@chatbotx.io/flow-config"
 import { InputField } from "@chatbotx.io/ui/components/form/input-field"
 import { Button } from "@chatbotx.io/ui/components/ui/button"
 import { PlusIcon, TrashIcon } from "lucide-react"
@@ -57,7 +57,7 @@ export function BroadcastTextMessageEditor({
             <InputField
               formItemClassName="w-48 shrink-0"
               label={t("fields.buttonLabel.label")}
-              maxLength={BUTTON_LABEL_MAX}
+              maxLength={CHANNEL_FLOW_POLICIES[channel].limits.buttonLabel}
               name={`textMessage.buttons.${index}.label`}
               required
             />

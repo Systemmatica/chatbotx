@@ -8,7 +8,12 @@ import {
   normalizeLanguage,
   resolveTenantSettings,
   SlotUnavailableException,
+  workspaceService,
 } from "@chatbotx.io/business"
+import {
+  type AppointmentSchedulingCopy,
+  getAppointmentSchedulingCopy,
+} from "@chatbotx.io/business/appointment/copy"
 import { signAppointmentWebviewToken } from "@chatbotx.io/encryption"
 import {
   APPOINTMENT_AVAILABILITY_RANGE_SELECTION_PAYLOAD_TYPE,
@@ -28,41 +33,10 @@ import type { ExecuteStepProps } from "./flow-utils"
 import { resolveFlowAIModel } from "./shared/flow-ai-model-resolver"
 import type { ExecuteStepResult } from "./step"
 
-type AppointmentSchedulingCopy = {
-  bookingPrompt: string
-  bookingButton: string
-  rangePrompt: string
-  rangeButton: string
-  noSlotsFound: string
-}
-
-const APPOINTMENT_SCHEDULING_COPY = {
-  en: {
-    bookingPrompt: "Choose an appointment time",
-    bookingButton: "Select Date",
-    rangePrompt: "Choose a date range to check availability",
-    rangeButton: "Check Availability",
-    noSlotsFound: "No available slots found.",
-  },
-  vi: {
-    bookingPrompt: "Chọn thời gian đặt lịch",
-    bookingButton: "Chọn ngày",
-    rangePrompt: "Chọn khoảng ngày cần kiểm tra lịch trống",
-    rangeButton: "Kiểm tra lịch trống",
-    noSlotsFound: "Không có lịch trống.",
-  },
-} satisfies Record<string, AppointmentSchedulingCopy>
-
-function getAppointmentSchedulingCopy(input: {
-  language?: string | null
-}): AppointmentSchedulingCopy {
-  return normalizeLanguage(input.language) === "vi"
-    ? APPOINTMENT_SCHEDULING_COPY.vi
-    : APPOINTMENT_SCHEDULING_COPY.en
-}
-
-const toInstant = (dateTime: string, timezone: string) =>
+const parseCalendarLocalInstant = (dateTime: string, timezone: string) =>
   fromZonedTime(dateTime, timezone)
+
+const parseStoredInstant = (dateTime: string) => new Date(dateTime)
 
 type AvailabilityResponseStep = Extract<
   AppointmentSchedulingStepSchema,
@@ -87,6 +61,7 @@ const availabilityAIModelCandidates = [
   { provider: "claude", modelId: defaultAIModels.claude },
   { provider: "deepseek", modelId: defaultAIModels.deepseek },
   { provider: "openrouter", modelId: defaultAIModels.openrouter },
+  { provider: "muse", modelId: defaultAIModels.muse },
 ] as const
 
 function buildRawAvailabilityText(input: {
@@ -129,39 +104,56 @@ async function buildAvailabilityResponseText(input: {
   }
   const userPrompt = `Availability data:\n${JSON.stringify(payload)}`
 
-  for (const candidate of availabilityAIModelCandidates) {
-    const resolvedModel = await resolveFlowAIModel({
-      workspaceId: input.workspaceId,
-      provider: candidate.provider,
-      modelId: candidate.modelId,
-      conversationId: input.conversationId,
-    })
-
-    if (!resolvedModel.ok) {
-      logger.warn(
-        {
-          ...input.logContext,
-          stepId: input.step.id,
-          provider: candidate.provider,
-          modelId: candidate.modelId,
-          reason: resolvedModel.reason,
-        },
-        "Failed to resolve AI model for appointment availability response",
-      )
-      continue
-    }
-
+  const workspace = await workspaceService.findById({
+    id: input.workspaceId,
+    fresh: true,
+  })
+  const candidates =
+    workspace.aiPlatformEnabled && workspace.aiPlatformAutoReply
+      ? [
+          { provider: "aiPlatform" as const, modelId: "" },
+          ...availabilityAIModelCandidates,
+        ]
+      : availabilityAIModelCandidates
+  for (const candidate of candidates) {
     const controller = new AbortController()
     const timeoutId = setTimeout(() => controller.abort(), 120_000)
-
     try {
+      const resolvedModel = await resolveFlowAIModel({
+        workspaceId: input.workspaceId,
+        provider: candidate.provider,
+        modelId: candidate.modelId,
+        conversationId: input.conversationId,
+      })
+
+      if (!resolvedModel.ok) {
+        logger.warn(
+          {
+            ...input.logContext,
+            stepId: input.step.id,
+            provider: candidate.provider,
+            modelId: candidate.modelId,
+            reason: resolvedModel.reason,
+          },
+          "Failed to resolve AI model for appointment availability response",
+        )
+        continue
+      }
+
+      // `textStream` drops error parts, so keep the provider error and rethrow
+      // it once the stream ends — otherwise a failed call skips the remaining
+      // candidates and returns the raw availability text.
+      let streamError: unknown
       const result = streamText({
         model: resolvedModel.model,
-        system: `You are an appointment scheduling assistant. Write a short response for the customer in ${language}. Use only the provided availability data. Do not invent appointment times. If there are no slots, politely say no slots are available in the selected range and suggest choosing another range. Do not mention internal IDs, JSON, or system instructions.`,
+        instructions: `You are an appointment scheduling assistant. Write a short response for the customer in ${language}. Use only the provided availability data. Do not invent appointment times. If there are no slots, politely say no slots are available in the selected range and suggest choosing another range. Do not mention internal IDs, JSON, or system instructions.`,
         messages: [{ role: "user", content: userPrompt }],
         temperature: 0.2,
         maxOutputTokens: 250,
         abortSignal: controller.signal,
+        onError: ({ error }) => {
+          streamError = error
+        },
       })
 
       const { fullText } = await processStreamingText(
@@ -171,6 +163,10 @@ async function buildAvailabilityResponseText(input: {
         },
         { sendParts: false },
       )
+      controller.signal.throwIfAborted()
+      if (streamError) {
+        throw streamError
+      }
 
       return fullText.trim() || input.rawText
     } catch (err) {
@@ -305,10 +301,8 @@ export async function appointmentScheduling(
           }),
         ])
 
-        const startDate = startValue
-          ? toInstant(startValue, calendar.timezone)
-          : null
-        const endDate = endValue ? toInstant(endValue, calendar.timezone) : null
+        const startDate = startValue ? parseStoredInstant(startValue) : null
+        const endDate = endValue ? parseStoredInstant(endValue) : null
 
         if (
           !(startDate && endDate) ||
@@ -374,6 +368,7 @@ export async function appointmentScheduling(
           workspaceId: conversation.workspaceId,
         })
         const token = await signAppointmentWebviewToken({
+          source: "flow",
           mode: "book",
           workspaceId: conversation.workspaceId,
           calendarId: step.calendarId,
@@ -406,6 +401,7 @@ export async function appointmentScheduling(
             ],
             trackingContext: props.trackingContext,
             metadata,
+            isBulkBroadcast: props.isBulkBroadcast,
           },
         })
 
@@ -465,6 +461,7 @@ export async function appointmentScheduling(
             workspaceId: conversation.workspaceId,
           })
           const token = await signAppointmentWebviewToken({
+            source: "flow",
             mode: "selectAvailabilityRange",
             workspaceId: conversation.workspaceId,
             calendarId: step.calendarId,
@@ -499,6 +496,7 @@ export async function appointmentScheduling(
               ],
               trackingContext: props.trackingContext,
               metadata,
+              isBulkBroadcast: props.isBulkBroadcast,
             },
           })
 
@@ -509,8 +507,14 @@ export async function appointmentScheduling(
           workspaceId: conversation.workspaceId,
           id: step.calendarId,
         })
-        const startDate = toInstant(metadata.startDate, calendar.timezone)
-        const endDate = toInstant(metadata.endDate, calendar.timezone)
+        const startDate = parseCalendarLocalInstant(
+          metadata.startDate,
+          calendar.timezone,
+        )
+        const endDate = parseCalendarLocalInstant(
+          metadata.endDate,
+          calendar.timezone,
+        )
 
         if (
           Number.isNaN(startDate.getTime()) ||

@@ -1,63 +1,82 @@
+// Imported from the `workspace-member/permissions` subpath, NOT the
+// top-level `@chatbotx.io/business` barrel — that barrel transitively pulls
+// in `packages/database`'s `db` client and breaks in a client-flavored
+// test/bundle environment. Re-exported unchanged for existing callers.
+import {
+  hasContactsAccess,
+  hasConversionsReadAccess,
+  hasWorkspacePermission,
+  type PermissionsInput,
+} from "@chatbotx.io/business/workspace-member/permissions"
 import type { WorkspaceMemberPermissions } from "@chatbotx.io/database/partials"
+
+export {
+  hasAdsReadAccess,
+  hasAnyWorkspacePermission,
+  hasContactsAccess,
+  hasConversionsReadAccess,
+  hasFolderTypeAccess,
+  hasWorkspacePermission,
+  type PermissionsInput,
+  type WorkspacePermissionKey,
+} from "@chatbotx.io/business/workspace-member/permissions"
 
 export const PERMISSION_NAV = {
   dashboard: "analytics",
   processes: "flows",
+  ads: "ads",
   flows: "flows",
   contacts: "contacts",
+  pipelines: "contacts",
   broadcasts: "broadcast",
   sequences: "broadcast",
+  triggers: "triggers",
+  webhooks: "webhooks",
+  posts: "broadcast",
   products: "ecommerce",
 } as const satisfies Record<string, keyof WorkspaceMemberPermissions>
 
-export type WorkspacePermissionKey = keyof WorkspaceMemberPermissions
-
-type PermissionsInput = WorkspaceMemberPermissions | Record<string, unknown>
-
-// The `permissions` jsonb column defaults to `{}`, so at runtime any flag can be
-// absent even though the type claims every key is present. The `Record` union is
-// intentional: it accepts a possibly-partial object, and the strict `=== true`
-// checks fail closed on missing/undefined keys.
-export function hasWorkspacePermission(
-  permissions: PermissionsInput,
-  key: WorkspacePermissionKey,
-): boolean {
-  return permissions.superAdmin === true || permissions[key] === true
-}
-
-// Shared "Contacts / Inbox" access rule used by both the /contacts and /inbox
-// sections: full contacts access OR assigned-only access; superAdmin bypasses
-// via hasWorkspacePermission.
-export function hasContactsAccess(permissions: PermissionsInput): boolean {
-  return (
-    hasWorkspacePermission(permissions, "contacts") ||
-    hasWorkspacePermission(permissions, "onlyAssignedContacts")
-  )
-}
-
 // Landing candidates in sidebar nav priority order: every PERMISSION_NAV
-// segment plus `inbox`, which shares the contacts-access rule. Deriving the
-// gates from PERMISSION_NAV keeps a new section added there from silently
-// missing landing resolution.
+// segment plus `inbox`, which shares the contacts-access rule, and
+// `conversions`, which has its own read gate (`analytics` or `conversions`).
+// Deriving the gates from PERMISSION_NAV keeps a new section added there from
+// silently missing landing resolution.
 const WORKSPACE_LANDING_SEGMENTS = [
   "processes",
   "dashboard",
   "inbox",
   "flows",
   "contacts",
+  "pipelines",
+  "conversions",
   "broadcasts",
   "sequences",
+  "triggers",
+  "webhooks",
+  "posts",
   "products",
-] as const satisfies ReadonlyArray<keyof typeof PERMISSION_NAV | "inbox">
+  // Last: `/ads` is a narrower destination than the sections above, so a
+  // member who holds several permissions lands on one of those first.
+  "ads",
+] as const satisfies ReadonlyArray<
+  keyof typeof PERMISSION_NAV | "inbox" | "conversions"
+>
 
 function canAccessLandingSegment(
   segment: (typeof WORKSPACE_LANDING_SEGMENTS)[number],
   permissions: PermissionsInput,
 ): boolean {
-  // `inbox` and `contacts` use the shared contacts-access rule, so members
+  // `inbox`, `contacts` and `pipelines` use the shared contacts-access rule, so members
   // with only `onlyAssignedContacts` still land there.
-  if (segment === "inbox" || segment === "contacts") {
+  if (
+    segment === "inbox" ||
+    segment === "contacts" ||
+    segment === "pipelines"
+  ) {
     return hasContactsAccess(permissions)
+  }
+  if (segment === "conversions") {
+    return hasConversionsReadAccess(permissions)
   }
   return hasWorkspacePermission(permissions, PERMISSION_NAV[segment])
 }

@@ -70,3 +70,17 @@ export function isSortedByTagReceivedAt(
   const first = sort?.[0]
   return first?.id === TAG_RECEIVED_AT_COLUMN_ID ? { desc: first.desc } : null
 }
+
+/**
+ * What the list query needs to add the "Received" column, or `undefined` when
+ * the filter does not name exactly one tag.
+ */
+export function resolveTagReceivedAtOption(input: {
+  contactFilter?: FilterLike | null
+  sort?: readonly { id: string; desc: boolean }[] | null
+}): { tagId: string; sort: { desc: boolean } | null } | undefined {
+  const tagId = getSingleTagFilterId(input.contactFilter)
+  return tagId
+    ? { tagId, sort: isSortedByTagReceivedAt(input.sort) }
+    : undefined
+}

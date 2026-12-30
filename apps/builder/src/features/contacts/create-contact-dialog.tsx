@@ -9,26 +9,32 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@chatbotx.io/ui/components/ui/dialog"
-import { useRouter } from "next/navigation"
 import { useTranslations } from "next-intl"
 import { type ReactElement, useState } from "react"
-import { InboxStoreProvider } from "@/features/inboxes/provider/inbox-store-context"
-import { CreateContactForm } from "./create-contact-form"
+import { CreateContactForm, type CreatedContact } from "./create-contact-form"
+import { useInvalidateContacts } from "./hooks/use-contacts"
 
 export function CreateContactDialog({
   workspaceId,
+  canViewEmailAndPhone,
   trigger,
+  onCreated,
 }: {
   workspaceId: string
+  /** Whether the member may see and write contact email and phone. */
+  canViewEmailAndPhone: boolean
   trigger?: ReactElement
+  /** Called with the new contact once it is created (optional). */
+  onCreated?: (contact: CreatedContact) => void
 }) {
-  const router = useRouter()
   const t = useTranslations()
+  const invalidateContacts = useInvalidateContacts()
 
   const [open, setOpen] = useState(false)
-  const onSubmmited = () => {
+  const onSubmmited = (contact: CreatedContact) => {
     setOpen(false)
-    router.refresh()
+    invalidateContacts()
+    onCreated?.(contact)
   }
 
   return (
@@ -56,13 +62,12 @@ export function CreateContactDialog({
           <DialogDescription />
         </DialogHeader>
         <div className="flex items-center space-x-2">
-          <InboxStoreProvider workspaceId={workspaceId}>
-            <CreateContactForm
-              onCancelled={() => setOpen(false)}
-              onSubmmited={onSubmmited}
-              workspaceId={workspaceId}
-            />
-          </InboxStoreProvider>
+          <CreateContactForm
+            canViewEmailAndPhone={canViewEmailAndPhone}
+            onCancelled={() => setOpen(false)}
+            onSubmmited={onSubmmited}
+            workspaceId={workspaceId}
+          />
         </div>
       </DialogContent>
     </Dialog>

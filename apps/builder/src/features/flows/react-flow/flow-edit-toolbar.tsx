@@ -47,6 +47,7 @@ import { useTranslations } from "next-intl"
 import { useAction } from "next-safe-action/hooks"
 import { useCallback, useEffect, useRef, useState } from "react"
 import { toast } from "sonner"
+import { useInvalidateFlows } from "@/features/flows/provider/flow-hook"
 import { GetInboxUrlDialog } from "@/features/inboxes/components/get-inbox-url"
 import { publishFlowAction } from "../actions/publish-flow-action"
 import { revertToPublishedAction } from "../actions/revert-to-published-action"
@@ -56,7 +57,7 @@ import { downloadFlowExport } from "../lib/download-flow-export"
 import {
   type PublishFlowSchema,
   updateFlowVersionSchema,
-} from "../schemas/action"
+} from "../schema/action"
 import AnalyticsFlow from "./components/analytics-flow"
 import { FlowVersionsDialog } from "./components/flow-versions-dialog"
 import { MessengerAdPayloadDialog } from "./components/messenger-ad-payload-dialog"
@@ -88,6 +89,7 @@ export function FlowEditToolbar({
   const t = useTranslations()
   const router = useRouter()
   const lastBranchClearedCountRef = useRef(0)
+  const invalidateFlows = useInvalidateFlows()
 
   const [isValidating, setIsValidating] = useState<boolean>(false)
   const [action, setAction] = useState<
@@ -172,7 +174,15 @@ export function FlowEditToolbar({
         // "published & clean" (the Messenger Ads JSON action, the revert
         // button) update immediately instead of staying stale until reload.
         markSaved?.(getNodes(), getEdges())
+        invalidateFlows()
         router.refresh()
+      },
+      // Server-side publish checks (e.g. a required pipeline field left empty)
+      // must reach the author, or the publish looks like it did nothing.
+      onError: ({ error }) => {
+        if (error.serverError) {
+          toast.error(error.serverError, { duration: 8000 })
+        }
       },
     },
   )
@@ -186,6 +196,7 @@ export function FlowEditToolbar({
           applyVersionToCanvas(data.nodes as Node[], data.edges as Edge[])
           toast.success(t("messages.revertToPublishedSuccess"))
           setAction(null)
+          invalidateFlows()
           router.refresh()
         }
       },

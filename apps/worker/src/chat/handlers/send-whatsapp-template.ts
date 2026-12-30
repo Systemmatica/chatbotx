@@ -1,53 +1,75 @@
 import {
-  broadcastToWorkspaceParty,
   contactInboxService,
+  conversationService,
+  messageService,
+  messageStatusBranchService,
+  queueMessageCreatedEvent,
 } from "@chatbotx.io/business"
-import { db, eq } from "@chatbotx.io/database/client"
-import { createMessageRepository } from "@chatbotx.io/database/repositories"
 import {
-  conversationModel,
-  type messageModel,
-} from "@chatbotx.io/database/schema"
+  MessageTemplateUnavailableError,
+  parseSendError,
+} from "@chatbotx.io/business/errors"
+import {
+  SENT_FROM_INBOX_KEY,
+  sentByUserAttributes,
+} from "@chatbotx.io/database/partials"
+import type { messageModel } from "@chatbotx.io/database/schema"
 import type {
   ContactInboxModel,
   ConversationModel,
 } from "@chatbotx.io/database/types"
 import { emit } from "@chatbotx.io/event-bus"
-import type { MetadataPayload } from "@chatbotx.io/flow-config"
 import {
+  BROADCAST_PAYLOAD_TYPE,
   bindWaTemplateQuickReplyButtons,
   extractTemplateParams,
+  isBulkOutboundMetadata,
+  type MetadataPayload,
   messageEventTypeSchema,
   type SendWaTemplateMessageStepSchema,
   stepTypes,
   type TemplateComponent,
+  type WaTemplateStatusBranch,
 } from "@chatbotx.io/flow-config"
-import { RealtimeEventType } from "@chatbotx.io/partysocket-config"
 import {
   ChannelError,
   ChannelErrorCategory,
   type MessageTemplateEntity,
-  parseSdkError,
   shouldAddressBySourceUserId,
 } from "@chatbotx.io/sdk"
 import { createId } from "@chatbotx.io/utils"
+import { resolveStackFrames } from "@chatbotx.io/utils/error-log"
+import { isManualSend, type SendFrom } from "@chatbotx.io/utils/send-from"
 import { contactVariableService } from "@chatbotx.io/variables"
 import type {
   BotResponseTrackingContext,
   ChatJobSendWhatsappTemplateMessage,
+  ChatJobSendWhatsappTemplateToConversation,
 } from "@chatbotx.io/worker-config"
-import {
-  enqueueIntegrationJob,
-  IntegrationJobAction,
-} from "@chatbotx.io/worker-config"
+import { assertPaymentRequestsSendable } from "../../integration/handlers/wa-payment-request-guard"
 import {
   replaceWhatsappTemplateVariables,
   validateWhatsappTemplate,
 } from "../../integration/handlers/wa-template-handler"
 import { logger } from "../../lib/logger"
-import { shouldSuppressRetryableChannelError } from "../utils/retry"
+import { skipIfBroadcastNotSendable } from "../utils/broadcast-sendable-guard"
+import {
+  shouldSuppressRetryableChannelError,
+  willSendRetry,
+} from "../utils/retry"
+import { checkReviewChatJob } from "../utils/review-chat-guard"
+import { recordTemplateSent } from "./record-template-sent"
 import { convertButtonsToTemplate } from "./send-flow-step"
-import { sendFlowStepToChannel } from "./send-message"
+import {
+  isDeliveredDirectMessage,
+  markConversationReadAfterDelivery,
+  sendFlowStepToChannel,
+  settleFailedTemplateMessage,
+} from "./send-message"
+import {
+  recordTemplateSentEvent,
+  recordTemplateThrowEvent,
+} from "./template-webhook-events"
 
 // Meta rejects (error 131062) an authentication-category template sent to a
 // Business-Scoped User ID (BSUID) recipient. Declared as data so the guard
@@ -80,47 +102,6 @@ const assertTemplateAllowedForContactInbox = (props: {
   }
 }
 
-type EnqueueTemplateSentEvaluationInput = {
-  workspaceId: string
-  integrationWhatsappId: string
-  contactInboxId: string
-  templateId: string
-  messageId: string
-}
-
-async function enqueueTemplateSentEvaluation(
-  input: EnqueueTemplateSentEvaluationInput,
-): Promise<void> {
-  try {
-    await enqueueIntegrationJob(
-      {
-        type: IntegrationJobAction.evaluateTemplateSent,
-        data: {
-          workspaceId: input.workspaceId,
-          integrationWhatsappId: input.integrationWhatsappId,
-          contactInboxId: input.contactInboxId,
-          templateId: input.templateId,
-        },
-      },
-      {
-        jobId: `ads-conversion-evaluate-template-${input.messageId}`,
-      },
-    )
-  } catch (err) {
-    logger.warn(
-      {
-        err,
-        workspaceId: input.workspaceId,
-        integrationWhatsappId: input.integrationWhatsappId,
-        contactInboxId: input.contactInboxId,
-        templateId: input.templateId,
-        messageId: input.messageId,
-      },
-      "Failed to enqueue ads conversion template-sent evaluation",
-    )
-  }
-}
-
 export interface ProcessWhatsappTemplateParams {
   broadcastId?: string
   contactInbox: ContactInboxModel
@@ -130,10 +111,34 @@ export interface ProcessWhatsappTemplateParams {
     versionId?: string
     buttons: SendWaTemplateMessageStepSchema["buttons"]
   }
+  /**
+   * Set when a workspace member triggered this send: the sent analytics are
+   * then recorded as a human agent message instead of a bot message.
+   */
+  humanSender?: { adminId: string }
+  isBulkBroadcast?: boolean
   metadata?: MetadataPayload
+  /**
+   * Where the send was started (see `SendFrom`). `inbox` stamps the row so a
+   * failed send keeps it with its error; anything else removes it.
+   */
+  sendFrom?: SendFrom
+  /** The inbox user who sent the running flow, for `{{admin_name}}` in the params. */
+  sentByUserId?: string
+  /**
+   * Statuses whose step button leads somewhere; they are recorded against the
+   * provider message id so ingress keeps those statuses on the integration queue.
+   */
+  statusBranches?: readonly WaTemplateStatusBranch[]
   step?: SendWaTemplateMessageStepSchema
   template: SendWaTemplateMessageStepSchema["template"]
   trackingContext?: BotResponseTrackingContext
+  /**
+   * Whether a rethrow from here produces another `message:failed` for this same
+   * send — a BullMQ attempt still in hand. Defaults to terminal: the flow-step
+   * caller swallows the rethrow and never retries.
+   */
+  willRetryOnThrow?: boolean
 }
 
 export interface ProcessWhatsappTemplateResult {
@@ -215,7 +220,18 @@ export async function processWhatsappTemplate(
     step,
     trackingContext,
     metadata,
+    isBulkBroadcast,
+    willRetryOnThrow = false,
+    humanSender,
+    sentByUserId,
+    statusBranches,
+    sendFrom,
   } = params
+  const isBroadcastSend = metadata?.type === BROADCAST_PAYLOAD_TYPE
+  const isBulkOutbound = isBulkOutboundMetadata(
+    metadata,
+    isBulkBroadcast || broadcastId !== undefined,
+  )
 
   const eventLogData = {
     context: {
@@ -225,6 +241,7 @@ export async function processWhatsappTemplate(
       channel: contactInbox.channel,
       contactInboxId: contactInbox.id,
       inboxId: contactInbox.inboxId,
+      sourceId: contactInbox.sourceId,
     },
     action: {
       flowId: flow?.id || "",
@@ -236,6 +253,11 @@ export async function processWhatsappTemplate(
   }
 
   let newMessage: typeof messageModel.$inferSelect | null = null
+  // Set once the provider accepted the template: a failure after that point is
+  // bookkeeping, and the delivered message must not be removed or marked.
+  let isDispatched = false
+  // Set by `sendFlowStepToChannel` once the channel accepted it, even if its bookkeeping then throws.
+  const dispatch = { accepted: false }
 
   try {
     const validated = await validateWhatsappTemplate(
@@ -247,7 +269,7 @@ export async function processWhatsappTemplate(
         { templateId: template.id, inboxId: contactInbox.inboxId },
         "Template validation failed - not approved or not found",
       )
-      throw new Error(`Template validation failed: ${template.id}`)
+      throw new MessageTemplateUnavailableError(template.id)
     }
 
     assertTemplateAllowedForContactInbox({
@@ -259,19 +281,28 @@ export async function processWhatsappTemplate(
       contactId: conversation.contactId,
       contactInbox,
       conversation,
+      sentByUserId,
     })
+    const templateComponents =
+      (validated.template.components as TemplateComponent[]) || []
     const replacedParams = await replaceWhatsappTemplateVariables({
       templateParams: template.params,
       variables,
       // Authoritative source for NAMED vs POSITIONAL placeholders, so the send
       // works even for broadcasts/flows saved before named-parameter support.
-      components: (validated.template.components as TemplateComponent[]) || [],
+      components: templateComponents,
+    })
+
+    assertPaymentRequestsSendable({
+      params: replacedParams,
+      components: templateComponents,
     })
 
     const flowButtons = flow?.buttons ?? []
     const flowButtonTemplates =
       flow && flowButtons.length > 0
         ? convertButtonsToTemplate({
+            channel: contactInbox.channel,
             flowId: flow.id,
             flowVersionId: flow.versionId,
             buttons: flowButtons,
@@ -282,7 +313,7 @@ export async function processWhatsappTemplate(
 
     const resolvedParams = withQuickReplyButtonParams({
       params: replacedParams,
-      components: (validated.template.components as TemplateComponent[]) || [],
+      components: templateComponents,
       stepButtons: flowButtons,
       flowButtonTemplates,
     })
@@ -303,6 +334,11 @@ export async function processWhatsappTemplate(
       ...(trackingContext && { trackingContext }),
       payload: {} as MessageTemplateEntity["payload"],
       metadata,
+      ...(sendFrom && { [SENT_FROM_INBOX_KEY]: sendFrom === "inbox" }),
+      ...sentByUserAttributes(
+        humanSender?.adminId ??
+          (isManualSend(sendFrom) ? sentByUserId : undefined),
+      ),
     }
 
     if (flowButtonTemplates.length > 0) {
@@ -312,8 +348,7 @@ export async function processWhatsappTemplate(
       }
     }
 
-    const repository = await createMessageRepository()
-    newMessage = await repository.create({
+    newMessage = await messageService.create({
       contactInboxId: contactInbox.id,
       workspaceId: conversation.workspaceId,
       conversationId: conversation.id,
@@ -331,31 +366,27 @@ export async function processWhatsappTemplate(
     }
     const createdMessage = newMessage
 
-    const trackingInvalidation = await db.transaction(async (tx) => {
-      const invalidation =
-        await contactInboxService.recordOutboundMessageCreated({
-          tx,
-          contactInboxId: contactInbox.id,
-          contactId: contactInbox.contactId,
-          workspaceId: conversation.workspaceId,
-          at: createdMessage.createdAt,
-        })
-
-      await tx
-        .update(conversationModel)
-        .set({ lastActivityAt: createdMessage.createdAt })
-        .where(eq(conversationModel.id, conversation.id))
-
-      return invalidation
-    })
+    const trackingInvalidation =
+      await conversationService.recordOutboundMessageActivity({
+        workspaceId: conversation.workspaceId,
+        conversationId: conversation.id,
+        contactInboxId: contactInbox.id,
+        contactId: contactInbox.contactId,
+        at: createdMessage.createdAt,
+        // Template sends are proactive, never a reply to the last message.
+        closeHumanReplyWindow: false,
+      })
     if (trackingInvalidation) {
       await contactInboxService.invalidateTracking(trackingInvalidation)
     }
 
-    broadcastToWorkspaceParty(conversation.workspaceId, {
-      eventType: RealtimeEventType.messageCreated,
-      data: newMessage,
-    })
+    if (!isBulkOutbound) {
+      queueMessageCreatedEvent(
+        conversation.workspaceId,
+        newMessage,
+        conversation,
+      )
+    }
 
     const result = await sendFlowStepToChannel({
       conversation,
@@ -376,14 +407,48 @@ export async function processWhatsappTemplate(
       },
       metadata,
       messageId: newMessage.id,
+      // Any responder may send a template and it never changes thread
+      // ownership, so the conversation-routing send gate lets it through.
+      isTemplateMessage: true,
+      botSentAnalytics: {
+        triggerHandler: "processWhatsappTemplate",
+        triggerType: humanSender
+          ? "message_human_sent_whatsapp_template"
+          : "message_bot_sent_whatsapp_template",
+      },
+      humanSender: humanSender && {
+        ...humanSender,
+        occurredAt: createdMessage.createdAt,
+      },
+      dispatch,
     })
+    isDispatched = true
+    // Announced here, not inside sendFlowStepToChannel: this handler passes it no
+    // `messageCreatedAt` because its own sourceId save below is not interchangeable
+    // with `updateMessageSourceId` (its result gates the status-branch marker).
+    await recordTemplateSentEvent(
+      { conversation, contactInbox, message: newMessage },
+      result.sentCount,
+    )
 
-    await enqueueTemplateSentEvaluation({
+    // Same rule as a flow reply: a delivered bot DM honours the inbox's
+    // markReadOnOutbound option. Templates get no channel echo on WhatsApp, so
+    // the send result is the only delivery signal.
+    if (isDeliveredDirectMessage({ message: createdMessage, result })) {
+      await markConversationReadAfterDelivery({
+        workspaceId: conversation.workspaceId,
+        conversationId: conversation.id,
+        inboxId: contactInbox.inboxId,
+        readAt: createdMessage.createdAt,
+        silent: isBulkOutbound,
+      })
+    }
+
+    await recordTemplateSent({
       workspaceId: conversation.workspaceId,
-      integrationWhatsappId: validated.inbox.integrationWhatsapp.id,
-      contactInboxId: contactInbox.id,
+      contactInbox,
       templateId: template.id,
-      messageId: newMessage.id,
+      message: newMessage,
     })
 
     await emit(messageEventTypeSchema.enum["message:sent"], {
@@ -392,39 +457,18 @@ export async function processWhatsappTemplate(
       occurredAt: new Date(),
     })
 
-    // Bot-message quota accounting: `chat/worker.ts`'s pre-send gate blocks
-    // `sendWhatsappTemplateMessage` jobs, but nothing previously counted a
-    // successful send here — the quota gate and the quota meter must stay
-    // structurally paired or the gate is enforced against a counter that
-    // never moves.
-    emit("analytics:dashboard", {
-      eventType: "message:bot_sent",
-      workspaceId: conversation.workspaceId,
-      contactId: conversation.contactId,
-      senderType: "bot",
-      occurredAt: new Date(),
-      source: contactInbox.source,
-      sourceId: contactInbox.sourceId,
-      channel: contactInbox.channel,
-      metadata: {
-        triggerContext: {
-          triggerSource: "worker",
-          triggerHandler: "processWhatsappTemplate",
-          triggerType: "message_bot_sent_whatsapp_template",
-        },
-      },
-    })
-
     const providerMessageId = result?.messageIds?.[0]
 
+    let isSourceIdSaved = false
     if (providerMessageId) {
       try {
-        await repository.updateSourceId(
-          newMessage.id,
-          providerMessageId,
-          conversation.workspaceId,
-          newMessage.createdAt,
-        )
+        const updated = await messageService.updateSourceId({
+          id: newMessage.id,
+          sourceId: providerMessageId,
+          workspaceId: conversation.workspaceId,
+          createdAt: newMessage.createdAt,
+        })
+        isSourceIdSaved = updated !== null
       } catch (err) {
         logger.error(
           err,
@@ -433,13 +477,25 @@ export async function processWhatsappTemplate(
       }
     }
 
+    if (providerMessageId && isSourceIdSaved && statusBranches?.length) {
+      // Ingress reads this marker to keep those statuses on `integration`.
+      // Written only once the sourceId is saved: a status handled with the
+      // marker must find its message, while one arriving before it goes to
+      // `low` and runs later.
+      await messageStatusBranchService.mark({
+        channel: contactInbox.channel,
+        providerMessageId,
+        statuses: statusBranches,
+      })
+    }
+
     return {
       messageId: newMessage.id,
       providerMessageId,
       message: { ...newMessage, sourceId: providerMessageId || null },
     }
   } catch (error) {
-    const errorData = await parseSdkError(error)
+    const errorData = await parseSendError(error)
 
     logger.error(
       {
@@ -450,6 +506,12 @@ export async function processWhatsappTemplate(
       },
       "Failed to send WhatsApp template to provider",
     )
+    const willRetry = willSendRetry({
+      error,
+      channel: contactInbox.channel,
+      willRetryOnThrow,
+      isBroadcast: isBroadcastSend,
+    })
     await emit(messageEventTypeSchema.enum["message:failed"], {
       ...eventLogData,
       action: {
@@ -457,8 +519,29 @@ export async function processWhatsappTemplate(
         flowId: flow?.id || "",
       },
       errorData,
+      // Captured here while the throw is still in hand: `errorData` is a
+      // stackless `ParsedError`, so `ErrorLog.stackTrace` has no other source.
+      errorStack: resolveStackFrames(error),
       occurredAt: new Date(),
+      willRetry,
     })
+
+    if (newMessage && !isDispatched) {
+      // Before the settle can delete the row.
+      await recordTemplateThrowEvent(
+        { conversation, contactInbox, message: newMessage },
+        { accepted: dispatch.accepted, willRetry, error: errorData },
+      )
+      await settleFailedTemplateMessage({
+        message: newMessage,
+        conversationId: conversation.id,
+        workspaceId: conversation.workspaceId,
+        errorMessage: errorData.message,
+        sendFrom,
+        silent: isBulkOutbound,
+        willRetry,
+      })
+    }
 
     throw error
   }
@@ -466,6 +549,7 @@ export async function processWhatsappTemplate(
 
 export async function sendWhatsappTemplateMessage(
   data: ChatJobSendWhatsappTemplateMessage["data"],
+  willRetryOnThrow = false,
 ): Promise<ProcessWhatsappTemplateResult | undefined> {
   const {
     conversation,
@@ -475,6 +559,26 @@ export async function sendWhatsappTemplateMessage(
     contactInbox,
     metadata,
   } = data
+  const isBroadcastSend = metadata?.type === BROADCAST_PAYLOAD_TYPE
+
+  if (
+    checkReviewChatJob({
+      action: "sendWhatsappTemplateMessage",
+      conversation,
+    })
+  ) {
+    return
+  }
+
+  if (
+    await skipIfBroadcastNotSendable({
+      broadcastId,
+      contactId: conversation.contactId,
+      handler: "sendWhatsappTemplateMessage",
+    })
+  ) {
+    return
+  }
 
   const eventLogData = {
     context: {
@@ -484,6 +588,7 @@ export async function sendWhatsappTemplateMessage(
       channel: contactInbox.channel,
       contactInboxId: contactInbox.id,
       inboxId: contactInbox.inboxId,
+      sourceId: contactInbox.sourceId,
     },
     action: {
       flowId: "",
@@ -500,14 +605,19 @@ export async function sendWhatsappTemplateMessage(
     )
 
     if (!validated) {
-      const error = new Error(
-        `WhatsApp template not found or not approved: ${templateId}`,
-      )
+      const error = new MessageTemplateUnavailableError(templateId)
       await emit(messageEventTypeSchema.enum["message:failed"], {
         ...eventLogData,
         action: { messageId: "", flowId: "" },
-        errorData: await parseSdkError(error),
+        errorData: await parseSendError(error),
+        errorStack: resolveStackFrames(error),
         occurredAt: new Date(),
+        willRetry: willSendRetry({
+          error,
+          channel: contactInbox.channel,
+          willRetryOnThrow,
+          isBroadcast: isBroadcastSend,
+        }),
       })
       throw error
     }
@@ -520,6 +630,7 @@ export async function sendWhatsappTemplateMessage(
     const result = await processWhatsappTemplate({
       conversation,
       contactInbox,
+      willRetryOnThrow,
       template: {
         id: template.id,
         name: template.name,
@@ -527,6 +638,7 @@ export async function sendWhatsappTemplateMessage(
         params: templateParams,
       },
       broadcastId,
+      isBulkBroadcast: broadcastId !== undefined,
       metadata,
     })
 
@@ -540,6 +652,83 @@ export async function sendWhatsappTemplateMessage(
         broadcastId,
       },
       "Error sending WhatsApp template message for broadcast",
+    )
+    if (
+      shouldSuppressRetryableChannelError(error, contactInbox.channel, {
+        isBroadcast: isBroadcastSend,
+      })
+    ) {
+      return
+    }
+    throw error
+  }
+}
+
+/**
+ * Sends one approved WhatsApp template to a single open conversation with the
+ * agent's runtime params. Shares the whole delivery engine with the broadcast
+ * path (`processWhatsappTemplate`: variable resolution, message row, realtime,
+ * provider send, `isTemplateMessage` 24h/standby bypass) but skips the
+ * broadcast sendability guard, since there is no broadcast.
+ */
+export async function sendWhatsappTemplateToConversation(
+  data: ChatJobSendWhatsappTemplateToConversation["data"],
+  willRetryOnThrow = false,
+): Promise<ProcessWhatsappTemplateResult | undefined> {
+  const {
+    conversation,
+    contactInbox,
+    templateId,
+    templateData,
+    metadata,
+    initiatedBy,
+    adminId,
+    sendFrom,
+  } = data
+
+  if (
+    checkReviewChatJob({
+      action: "sendWhatsappTemplateToConversation",
+      conversation,
+    })
+  ) {
+    return
+  }
+
+  try {
+    const validated = await validateWhatsappTemplate(
+      templateId,
+      contactInbox.inboxId,
+    )
+    if (!validated) {
+      throw new Error(
+        `WhatsApp template not found or not approved: ${templateId}`,
+      )
+    }
+
+    const { template } = validated
+    const templateParams =
+      templateData ??
+      extractTemplateParams((template.components as TemplateComponent[]) || [])
+
+    return await processWhatsappTemplate({
+      conversation,
+      contactInbox,
+      willRetryOnThrow,
+      template: {
+        id: template.id,
+        name: template.name,
+        language: template.language,
+        params: templateParams,
+      },
+      metadata,
+      humanSender: initiatedBy === "user" && adminId ? { adminId } : undefined,
+      sendFrom,
+    })
+  } catch (error) {
+    logger.error(
+      { err: error, conversationId: conversation.id, templateId },
+      "Error sending WhatsApp template message to conversation",
     )
     if (shouldSuppressRetryableChannelError(error, contactInbox.channel)) {
       return

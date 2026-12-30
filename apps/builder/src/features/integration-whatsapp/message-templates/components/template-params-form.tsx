@@ -2,9 +2,11 @@
 
 import {
   type ButtonSubType,
+  createEmptyPaymentRequest,
   dateToExpirationTimeMs,
   expirationTimeMsToDate,
   extractParameterInfos,
+  findTemplatePaymentButtons,
   type ParameterInfo,
   type TemplateComponent,
   type WhatsappFlowFieldMapping,
@@ -19,7 +21,6 @@ import {
 } from "@chatbotx.io/ui/components/ui/dialog"
 import { Input } from "@chatbotx.io/ui/components/ui/input"
 import { Label } from "@chatbotx.io/ui/components/ui/label"
-import ky from "ky"
 import { Pencil } from "lucide-react"
 import { useTranslations } from "next-intl"
 import {
@@ -33,23 +34,37 @@ import { Controller, useFormContext } from "react-hook-form"
 import { TiptapEditorField } from "@/components/tiptap/tiptap-editor-field"
 import { CreateCustomFieldDialog } from "@/features/custom-fields/create-custom-field"
 import { CustomFieldSelect } from "@/features/custom-fields/custom-field-select"
-import { useCustomFieldStore } from "@/features/custom-fields/provider/custom-field-store-context"
+import { useInvalidateCustomFields } from "@/features/custom-fields/provider/custom-field-hook"
 import { useWhatsappFlow } from "@/features/flows/react-flow/stores/whatsapp-flow-store-provider"
-import type {
-  GetWhatsappFlowScreensResponse,
-  WhatsappFlowScreenResource,
-} from "@/features/integration-whatsapp/flows/schema/query"
+import {
+  FILE_ANSWER_CUSTOM_FIELD_TYPES,
+  FlowFileAnswerBadge,
+  FlowFileMappingField,
+} from "@/features/integration-whatsapp/flows/flow-file-mapping-field"
+import {
+  buildFlowFieldMappings,
+  collectFlowOutputs,
+} from "@/features/integration-whatsapp/flows/lib/build-flow-field-mappings"
+import type { WhatsappFlowScreenResource } from "@/features/integration-whatsapp/flows/schema/query"
+import type { DatePickerProps } from "@/features/workspaces/provider/workspace-display-settings-provider"
 import { useWorkspaceId } from "@/hooks/routing"
-import { buildFlowFieldMappings } from "../lib/build-flow-field-mappings"
+import { client } from "@/lib/orpc/orpc"
 import {
   type MetaCatalogProductOption,
   MetaCatalogProductSelect,
 } from "./meta-catalog-product-select"
 import { MpmSectionsField } from "./mpm-sections-field"
+import { PaymentRequestParamField } from "./payment-request-param-field"
 
 type TemplateParamsFormProps = {
   components: TemplateComponent[]
   parentName: string
+  /**
+   * Clock format of the limited-time-offer expiry picker. Only the Inbox passes
+   * it (the workspace clock preference); broadcasts and flows keep the 24-hour
+   * default.
+   */
+  datePickerProps?: DatePickerProps
 }
 
 function getFieldName(param: ParameterInfo, parentName: string): string {
@@ -82,6 +97,12 @@ type ButtonParamFieldProps = {
 }
 
 function UrlButtonParamField({ param, fieldName }: ButtonParamFieldProps) {
+  // A carousel-card button's params live at `carousel[cardIndex].button[...]`,
+  // which `replaceWhatsappTemplateVariables` never walks (it only resolves
+  // `header`/`body`/`button` at the template's top level) — offering bot
+  // fields there would insert a token that never resolves at send time. A
+  // top-level button (no cardIndex) IS resolved, so it gets the picker.
+  const isCarouselButton = param.cardIndex !== undefined
   return (
     <div className="grid grid-cols-[90px_18px_1fr] items-start gap-2">
       <div className="flex h-7 items-center justify-center rounded-md border bg-muted text-muted-foreground text-xs">
@@ -92,6 +113,7 @@ function UrlButtonParamField({ param, fieldName }: ButtonParamFieldProps) {
       </div>
       <TiptapEditorField
         channels={["whatsapp"]}
+        includeBotFieldVariables={!isCarouselButton}
         name={`${fieldName}.text`}
         placeholder=""
         showEmojiPicker={false}
@@ -181,6 +203,7 @@ const buttonParamFieldRenderers: Record<
   catalog: CatalogButtonParamField,
   mpm: MpmSectionsField,
   quick_reply: UnsupportedButtonParamField,
+  payment_request: PaymentRequestParamField,
 }
 
 function ButtonParamField(props: ButtonParamFieldProps) {
@@ -192,7 +215,7 @@ function ButtonParamField(props: ButtonParamFieldProps) {
   return <Renderer {...props} />
 }
 
-function TemplateFlowFieldMappings({
+export function TemplateFlowFieldMappings({
   fieldName,
   param,
 }: {
@@ -204,9 +227,7 @@ function TemplateFlowFieldMappings({
   const { getValues, setValue, watch } = useFormContext()
   const whatsappFlows = useWhatsappFlow((s) => s.whatsappFlows)
   const loadingWhatsappFlows = useWhatsappFlow((s) => s.loadingWhatsappFlows)
-  const getAllCustomFields = useCustomFieldStore(
-    (state) => state.getAllCustomFields,
-  )
+  const invalidateCustomFields = useInvalidateCustomFields()
   const [screens, setScreens] = useState<WhatsappFlowScreenResource[]>([])
   const [loadingScreens, setLoadingScreens] = useState(false)
   const [screenError, setScreenError] = useState(false)
@@ -223,9 +244,21 @@ function TemplateFlowFieldMappings({
   const mappings =
     (watch(`${fieldName}.fieldMappings`) as WhatsappFlowFieldMapping[]) ?? []
 
+  // Answers that are lists of uploaded files get a format choice; the same
+  // union the mappings are built from, so the two always agree.
+  const fileAnswerKeys = useMemo(
+    () =>
+      new Set(
+        collectFlowOutputs(screens)
+          .filter((output) => output.kind === "file")
+          .map((output) => output.value),
+      ),
+    [screens],
+  )
+
   const handleCustomFieldCreated = useCallback(() => {
-    getAllCustomFields()
-  }, [getAllCustomFields])
+    invalidateCustomFields()
+  }, [invalidateCustomFields])
 
   useEffect(() => {
     if (!(workspaceId && flow?.id)) {
@@ -238,11 +271,11 @@ function TemplateFlowFieldMappings({
       setLoadingScreens(true)
       setScreenError(false)
       try {
-        const data = await ky
-          .get<GetWhatsappFlowScreensResponse>(
-            `/api/workspaces/${workspaceId}/whatsapp-flows/${flow.id}/screens`,
-          )
-          .json()
+        const data =
+          await client.whatsappFlowAPIs.getWhatsappFlowScreensInternalAPI({
+            workspaceId,
+            flowId: flow.id,
+          })
         setScreens(data.screens ?? [])
       } catch {
         setScreens([])
@@ -337,25 +370,41 @@ function TemplateFlowFieldMappings({
           />
         </div>
         <div className="space-y-2">
-          {mappings.map((mapping, index) => (
-            <div
-              className="grid grid-cols-[minmax(0,1fr)_18px_minmax(0,1fr)] items-end gap-2"
-              key={mapping.paramKey}
-            >
-              <Input disabled value={mapping.paramLabel ?? mapping.paramKey} />
-              <div className="flex h-9 items-center justify-center text-muted-foreground">
-                →
-              </div>
-              <CustomFieldSelect
-                allowCreate={false}
-                label=""
-                name={`${fieldName}.fieldMappings.${index}.customFieldId`}
-                placeholder={t(
-                  "flows.whatsappFlow.selectCustomFieldPlaceholder",
+          {mappings.map((mapping, index) => {
+            const isFileAnswer = fileAnswerKeys.has(mapping.paramKey)
+            return (
+              <div className="space-y-2" key={mapping.paramKey}>
+                <div className="grid grid-cols-[minmax(0,1fr)_18px_minmax(0,1fr)] items-end gap-2">
+                  <div className="flex items-center gap-2">
+                    <Input
+                      disabled
+                      value={mapping.paramLabel ?? mapping.paramKey}
+                    />
+                    {isFileAnswer && <FlowFileAnswerBadge />}
+                  </div>
+                  <div className="flex h-9 items-center justify-center text-muted-foreground">
+                    →
+                  </div>
+                  <CustomFieldSelect
+                    allowCreate={false}
+                    customFieldTypes={
+                      isFileAnswer ? FILE_ANSWER_CUSTOM_FIELD_TYPES : undefined
+                    }
+                    label=""
+                    name={`${fieldName}.fieldMappings.${index}.customFieldId`}
+                    placeholder={t(
+                      "flows.whatsappFlow.selectCustomFieldPlaceholder",
+                    )}
+                  />
+                </div>
+                {isFileAnswer && (
+                  <FlowFileMappingField
+                    mappingName={`${fieldName}.fieldMappings.${index}`}
+                  />
                 )}
-              />
-            </div>
-          ))}
+              </div>
+            )
+          })}
         </div>
       </div>
     )
@@ -464,7 +513,13 @@ function CarouselParamField({
   return null
 }
 
-function LimitedTimeOfferField({ fieldName }: { fieldName: string }) {
+function LimitedTimeOfferField({
+  fieldName,
+  datePickerProps,
+}: {
+  fieldName: string
+  datePickerProps?: DatePickerProps
+}) {
   const t = useTranslations()
   const { control } = useFormContext()
   // Computed per render (not module scope) so the cutoff keeps advancing
@@ -482,6 +537,7 @@ function LimitedTimeOfferField({ fieldName }: { fieldName: string }) {
         name={`${fieldName}.expiration_time_ms`}
         render={({ field }) => (
           <DateTimePicker
+            {...datePickerProps}
             disabled={disablePastDates}
             granularity="minute"
             onChange={(date) =>
@@ -535,6 +591,7 @@ function LocationParamField({ fieldName }: { fieldName: string }) {
 export function TemplateParamsForm({
   components,
   parentName,
+  datePickerProps,
 }: TemplateParamsFormProps) {
   const t = useTranslations()
   const { getValues, setValue } = useFormContext()
@@ -557,6 +614,19 @@ export function TemplateParamsForm({
             setValue(`${fieldName}.fieldMappings`, [])
           }
         }
+        // The payment method is fixed by the template; values typed for
+        // another method (a different template was picked) are discarded.
+        if (
+          param.buttonSubType === "payment_request" &&
+          param.paymentMethod &&
+          getValues(`${fieldName}.payment_request.method`) !==
+            param.paymentMethod
+        ) {
+          setValue(
+            `${fieldName}.payment_request`,
+            createEmptyPaymentRequest(param.paymentMethod),
+          )
+        }
       } else if (param.type === "carousel" && param.cardIndex !== undefined) {
         setValue(`${fieldName}.card_index`, param.cardIndex)
       } else if (
@@ -572,12 +642,23 @@ export function TemplateParamsForm({
     }
   }, [getValues, parameters, parentName, setValue])
 
-  if (parameters.length === 0) {
+  // A payment button whose method cannot be told from the template can never
+  // be sent, so say so instead of showing nothing.
+  const hasUnsupportedPaymentButton = findTemplatePaymentButtons(
+    components,
+  ).some((button) => button.method === null)
+
+  if (parameters.length === 0 && !hasUnsupportedPaymentButton) {
     return null
   }
 
   return (
     <div className="space-y-2">
+      {hasUnsupportedPaymentButton && (
+        <p className="text-destructive text-xs">
+          {t("whatsapp.messageTemplate.params.payment.unsupportedButton")}
+        </p>
+      )}
       {parameters.map((param: ParameterInfo) => {
         const fieldName = getFieldName(param, parentName)
         const key = `param-${param.type}-${param.format ?? ""}-${param.paramName}-${param.cardIndex ?? ""}-${param.buttonIndex ?? ""}`
@@ -595,7 +676,13 @@ export function TemplateParamsForm({
         }
 
         if (param.type === "limited_time_offer") {
-          return <LimitedTimeOfferField fieldName={fieldName} key={key} />
+          return (
+            <LimitedTimeOfferField
+              datePickerProps={datePickerProps}
+              fieldName={fieldName}
+              key={key}
+            />
+          )
         }
 
         if (param.format === "location") {
@@ -636,6 +723,7 @@ export function TemplateParamsForm({
             </div>
             <TiptapEditorField
               channels={["whatsapp"]}
+              includeBotFieldVariables
               name={`${fieldName}.text`}
               placeholder=""
               showEmojiPicker={false}

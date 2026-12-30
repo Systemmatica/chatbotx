@@ -1,4 +1,5 @@
 import type { EncryptedData } from "@chatbotx.io/encryption"
+import { accessTokenMatches } from "../../auth-cas"
 import {
   and,
   type DatabaseClient,
@@ -6,63 +7,79 @@ import {
   eq,
   gt,
   inArray,
-  isNotNull,
   isNull,
   lt,
-  lte,
   or,
+  type SQL,
+  type SQLWrapper,
   sql,
 } from "../../client"
 import {
+  type ConnectionStatusState,
+  inboxStatuses,
+  type MetaCapiConnectionMethod,
+  PROVIDER_ACCOUNT_TARGET_BATCH_SIZE,
+  type ProviderAccountRouteScope,
+  type ProviderAccountTarget,
+  ROOT_TENANT_ID,
+  type RoutingRolesSnapshot,
+  threadControlRoles,
+  type WhatsappCallHoursSnapshot,
+} from "../../partials"
+import {
+  connectionModel,
   type IntegrationWhatsappRegistrationError,
+  inboxModel,
   integrationWhatsappModel,
-  whatsappSignupSessionModel,
+  platformCredentialModel,
+  tenantModel,
+  workspaceModel,
 } from "../../schema"
-import type {
-  IntegrationWhatsappModel,
-  WhatsappSignupSessionModel,
-} from "../../types"
-
-/**
- * How long a phone-number selection stays usable. The user only has to pick a
- * number from a list already on screen, so this is generous; the window exists
- * to bound how long the signup access token sits at rest.
- */
-export const WHATSAPP_SIGNUP_SESSION_TTL_MS = 10 * 60 * 1000
-
-/** Caps how many rows one purge pass deletes, to keep the lock window short. */
-const SIGNUP_SESSION_PURGE_BATCH_SIZE = 500
-
-type CreateWhatsappSignupSessionInput = {
-  userId: string
-  ownerId: string
-  workspaceId?: string | null
-  wabaId: string
-  businessId: string
-  encryptedAccessToken: EncryptedData
-  apiVersion: string
-  candidatePhoneNumberIds: string[]
-  now?: Date
-}
-
-type WhatsappSignupSessionClaimInput = {
-  id: string
-  userId: string
-  ownerId: string
-  phoneNumberId: string
-  now?: Date
-  tx?: DatabaseClient
-}
-
-type PurgeWhatsappSignupSessionsInput = {
-  now?: Date
-  batchSize?: number
-  tx?: DatabaseClient
-}
+import type { IntegrationWhatsappModel } from "../../types"
+import { metaCapiDestinationRepository } from "../meta-capi-destination"
+import {
+  capiConnectValues,
+  capiDisconnectValues,
+  capiReconnectedValues,
+} from "../meta-capi-destination/setup-values"
 
 type WorkspaceIntegrationRef = {
   id: string
   workspaceId: string
+}
+
+export type IntegrationWhatsappClientResource = Pick<
+  IntegrationWhatsappModel,
+  | "id"
+  | "name"
+  | "inboxId"
+  | "displayPhoneNumber"
+  | "tokenRefreshError"
+  | "phoneNumberId"
+  | "wabaId"
+  | "hasCapiScope"
+  | "capiScopeCheckedAt"
+  | "datasetId"
+  | "workspaceId"
+  | "createdAt"
+  | "isCoexist"
+> & {
+  /** Connected with the owner's own system-user token and Meta app, not through Embedded Signup. */
+  isManual: boolean
+  inbox?: {
+    id: string
+    name: string
+    /** Lifecycle state; absent for rows predating the Connection backfill. */
+    connection?: ConnectionStatusState | null
+  } | null
+}
+
+export type ManualWhatsappWebhookSetup = {
+  id: string
+  webhookUrl: string | null
+  verifyToken: string | null
+  /** The owner's Meta app secret is stored, so incoming webhooks are signature-verified. */
+  hasAppSecret: boolean
 }
 
 type UpdateWhatsappRegistrationInput = WorkspaceIntegrationRef & {
@@ -106,8 +123,26 @@ type UpdateDatasetIdIfNullInput = WorkspaceIntegrationRef & {
   datasetId: string
 }
 
-type UpdateCapiAccessTokenInput = WorkspaceIntegrationRef & {
-  capiAccessToken: EncryptedData
+type UpdateCapiTestEventCodeInput = WorkspaceIntegrationRef & {
+  capiTestEventCode: string | null
+}
+
+type UpdateCallSettingsInput = WorkspaceIntegrationRef & {
+  values: Partial<{
+    callRecordingEnabled: boolean
+    callRecordingRetentionDays: number
+    callTranscriptionEnabled: boolean
+    /** Mirrors of Meta's calling settings — written only once Meta accepts. */
+    callingEnabled: boolean
+    inboundCallsEnabled: boolean
+    callHours: WhatsappCallHoursSnapshot | null
+  }>
+  /**
+   * Match the number only while it records calls. The recording check and
+   * the write are then one statement, so a concurrent "recording off" can
+   * never be overtaken by a "transcription on" that read the old value.
+   */
+  onlyWhileRecording?: boolean
 }
 
 const workspaceIntegrationFilter = (input: WorkspaceIntegrationRef) =>
@@ -131,24 +166,65 @@ const capiScopeCasFilter = (
   )
 
 /**
- * Matches exactly one session a caller is allowed to act on: theirs, not yet
- * consumed, not yet expired, and offering the phone number they picked.
- *
- * Shared by the read and the claim so a session can never pass the lookup and
- * then fail the update for a reason the caller was not told about.
+ * Connected with the owner's own system-user token and Meta app rather than
+ * through Embedded Signup (`auth.metadata.isManual`).
  */
-const activeSignupSessionFilter = (
-  input: Omit<WhatsappSignupSessionClaimInput, "tx" | "now">,
-  now: Date,
-) =>
-  and(
-    eq(whatsappSignupSessionModel.id, input.id),
-    eq(whatsappSignupSessionModel.userId, input.userId),
-    eq(whatsappSignupSessionModel.ownerId, input.ownerId),
-    isNull(whatsappSignupSessionModel.consumedAt),
-    gt(whatsappSignupSessionModel.expiresAt, now),
-    sql`${input.phoneNumberId} = ANY(${whatsappSignupSessionModel.candidatePhoneNumberIds})`,
+const isManualWhatsappAuth = (auth: SQLWrapper): SQL<boolean> =>
+  sql<boolean>`COALESCE(${auth} #>> '{metadata,isManual}', 'false') = 'true'`
+
+type ProviderAccountScopeSql = {
+  credentialOwnerId: SQL
+  isManualIntegration: SQL
+}
+
+/**
+ * Whether a number connected through the provider app `appId`: the app id its
+ * auth stored at connect time. Numbers that predate that field have none, so
+ * they match only when `legacyFallback` holds.
+ */
+const connectedThroughApp = (
+  appId: string,
+  legacyFallback: SQL,
+): SQL | undefined =>
+  or(
+    sql`${integrationWhatsappModel.auth} ->> 'clientId' = ${appId}`,
+    and(
+      sql`(${integrationWhatsappModel.auth} ->> 'clientId') IS NULL`,
+      legacyFallback,
+    ),
   )
+
+/** The `WHERE` fragment that restricts a WABA's numbers to what `scope` may act on. */
+const providerAccountScopeFilter = (
+  scope: ProviderAccountRouteScope,
+  { credentialOwnerId, isManualIntegration }: ProviderAccountScopeSql,
+): SQL | undefined => {
+  switch (scope.kind) {
+    case "manualIntegration":
+      return and(
+        eq(integrationWhatsappModel.id, scope.integrationId),
+        eq(integrationWhatsappModel.workspaceId, scope.workspaceId),
+      )
+    case "credentialOwner":
+      return and(
+        sql`${credentialOwnerId} = ${scope.ownerId}`,
+        sql`NOT (${isManualIntegration})`,
+        connectedThroughApp(scope.appId, sql`TRUE`),
+      )
+    case "platform":
+      return and(
+        sql`NOT (${isManualIntegration})`,
+        connectedThroughApp(
+          scope.appId,
+          sql`NOT EXISTS (SELECT 1 FROM ${platformCredentialModel} WHERE ${platformCredentialModel.userId} = ${credentialOwnerId} AND ${platformCredentialModel.type} = 'whatsapp' AND ${platformCredentialModel.usePlatformCredential} = false)`,
+        ),
+      )
+    default: {
+      const _exhaustive: never = scope
+      return _exhaustive
+    }
+  }
+}
 
 class IntegrationWhatsappRepository {
   async findConnectedPhoneNumberIds(
@@ -172,9 +248,31 @@ class IntegrationWhatsappRepository {
       .select({
         id: integrationWhatsappModel.id,
         workspaceId: integrationWhatsappModel.workspaceId,
+        wabaId: integrationWhatsappModel.wabaId,
         auth: integrationWhatsappModel.auth,
       })
       .from(integrationWhatsappModel)
+  }
+
+  /**
+   * Integrations whose inbox is still connected — the rows a webhook
+   * re-subscription may act on (a disconnected inbox has had its subscription
+   * removed on purpose).
+   */
+  findAllConnectedForWebhookSubscription(tx: DatabaseClient = db) {
+    return tx
+      .select({
+        id: integrationWhatsappModel.id,
+        workspaceId: integrationWhatsappModel.workspaceId,
+        wabaId: integrationWhatsappModel.wabaId,
+        auth: integrationWhatsappModel.auth,
+      })
+      .from(integrationWhatsappModel)
+      .innerJoin(
+        inboxModel,
+        eq(inboxModel.id, integrationWhatsappModel.inboxId),
+      )
+      .where(eq(inboxModel.status, inboxStatuses.enum.connected))
   }
 
   findForTokenRefreshByWorkspaceIds(
@@ -208,27 +306,81 @@ class IntegrationWhatsappRepository {
   }
 
   /**
+   * No workspace scope — for inbound webhook handlers that only know the
+   * integration id from the URL.
+   */
+  async findByIdUnscoped(
+    id: string,
+    tx: DatabaseClient = db,
+  ): Promise<IntegrationWhatsappModel | null> {
+    const [row] = await tx
+      .select()
+      .from(integrationWhatsappModel)
+      .where(eq(integrationWhatsappModel.id, id))
+      .limit(1)
+
+    return row ?? null
+  }
+
+  /**
    * Replace the stored OAuth credentials after a token refresh. Scoped by
    * workspace so a forged integration id can never touch another tenant's row.
    */
   async updateAuth(
-    input: WorkspaceIntegrationRef & { auth: Record<string, unknown> },
+    input: WorkspaceIntegrationRef & {
+      auth: Record<string, unknown>
+      /** Compare-and-set: write only while the stored access token is this one. */
+      expectedAccessToken?: string
+    },
     tx: DatabaseClient = db,
-  ): Promise<void> {
-    await tx
+  ): Promise<{ phoneNumberId: string } | undefined> {
+    const [row] = await tx
       .update(integrationWhatsappModel)
       .set({ auth: input.auth, tokenRefreshError: null })
-      .where(workspaceIntegrationFilter(input))
+      .where(
+        and(
+          workspaceIntegrationFilter(input),
+          input.expectedAccessToken
+            ? accessTokenMatches(
+                integrationWhatsappModel.auth,
+                input.expectedAccessToken,
+              )
+            : undefined,
+        ),
+      )
+      .returning({ phoneNumberId: integrationWhatsappModel.phoneNumberId })
+
+    return row
   }
 
   async markTokenRefreshError(
+    input: WorkspaceIntegrationRef & { error: string },
+    tx: DatabaseClient = db,
+  ): Promise<{ phoneNumberId: string; inboxId: string } | undefined> {
+    const [row] = await tx
+      .update(integrationWhatsappModel)
+      .set({ tokenRefreshError: input.error })
+      .where(workspaceIntegrationFilter(input))
+      .returning({
+        phoneNumberId: integrationWhatsappModel.phoneNumberId,
+        inboxId: integrationWhatsappModel.inboxId,
+      })
+
+    return row
+  }
+
+  /**
+   * No workspace scope — called from the inbound webhook-verification handler
+   * before a workspace context is resolved.
+   */
+  async updateAuthUnscoped(
     id: string,
-    error: string,
+    auth: Record<string, unknown>,
     tx: DatabaseClient = db,
   ): Promise<void> {
     await tx
       .update(integrationWhatsappModel)
-      .set({ tokenRefreshError: error })
+      .set({ auth })
       .where(eq(integrationWhatsappModel.id, id))
   }
 
@@ -247,6 +399,24 @@ class IntegrationWhatsappRepository {
         id: integrationWhatsappModel.id,
         wabaId: integrationWhatsappModel.wabaId,
       })
+      .from(integrationWhatsappModel)
+      .where(
+        and(
+          eq(integrationWhatsappModel.inboxId, input.inboxId),
+          eq(integrationWhatsappModel.workspaceId, input.workspaceId),
+        ),
+      )
+      .limit(1)
+
+    return row ?? null
+  }
+
+  async findAuthByInboxIdForWorkspace(
+    input: { workspaceId: string; inboxId: string },
+    tx: DatabaseClient = db,
+  ): Promise<Pick<IntegrationWhatsappModel, "auth"> | null> {
+    const [row] = await tx
+      .select({ auth: integrationWhatsappModel.auth })
       .from(integrationWhatsappModel)
       .where(
         and(
@@ -284,6 +454,78 @@ class IntegrationWhatsappRepository {
     return row ?? null
   }
 
+  /**
+   * Records that the user declined chat-history sharing in the WhatsApp
+   * Business app. Terminal for coexist history on this number — Meta will
+   * never push it — so the UI hides the retry CTA.
+   */
+  async markHistoryDeclined(
+    input: { id: string },
+    tx: DatabaseClient = db,
+  ): Promise<void> {
+    await tx
+      .update(integrationWhatsappModel)
+      .set({ historyDeclined: true, updatedAt: new Date() })
+      .where(eq(integrationWhatsappModel.id, input.id))
+  }
+
+  /**
+   * One batch of the numbers registered under a WABA that `scope` may act on,
+   * each with its `Connection`, in one indexed read
+   * (`IntegrationWhatsapp_wabaId_idx`, joined on the unique
+   * `Connection.inboxId`). The scope is applied in SQL, before the limit, and
+   * rows are keyset-paged by integration id: pass the last id of the previous
+   * batch as `afterIntegrationId` until a batch comes back shorter than
+   * {@link PROVIDER_ACCOUNT_TARGET_BATCH_SIZE}.
+   */
+  async listAccountTargetsByWabaId(
+    input: {
+      wabaId: string
+      scope: ProviderAccountRouteScope
+      afterIntegrationId?: string
+    },
+    tx: DatabaseClient = db,
+  ): Promise<ProviderAccountTarget[]> {
+    // Worker-safe mirror of `resolveCredentialOwnerIdForWorkspace`: the
+    // tenant's owner for a reseller tenant, else the workspace's own owner.
+    const credentialOwnerId = sql`CASE WHEN ${workspaceModel.tenantId} <> ${ROOT_TENANT_ID} THEN COALESCE(${tenantModel.ownerId}, ${workspaceModel.ownerId}) ELSE ${workspaceModel.ownerId} END`
+
+    return await tx
+      .select({
+        integrationId: integrationWhatsappModel.id,
+        workspaceId: integrationWhatsappModel.workspaceId,
+        workspaceOwnerId: workspaceModel.ownerId,
+        inboxId: integrationWhatsappModel.inboxId,
+        connectionId: connectionModel.id,
+      })
+      .from(integrationWhatsappModel)
+      .innerJoin(
+        workspaceModel,
+        eq(workspaceModel.id, integrationWhatsappModel.workspaceId),
+      )
+      .leftJoin(tenantModel, eq(tenantModel.id, workspaceModel.tenantId))
+      .leftJoin(
+        connectionModel,
+        eq(connectionModel.inboxId, integrationWhatsappModel.inboxId),
+      )
+      .where(
+        and(
+          eq(integrationWhatsappModel.wabaId, input.wabaId),
+          input.afterIntegrationId
+            ? gt(integrationWhatsappModel.id, input.afterIntegrationId)
+            : undefined,
+          providerAccountScopeFilter(input.scope, {
+            credentialOwnerId,
+            isManualIntegration: isManualWhatsappAuth(
+              integrationWhatsappModel.auth,
+            ),
+          }),
+        ),
+      )
+      .orderBy(integrationWhatsappModel.id)
+      .limit(PROVIDER_ACCOUNT_TARGET_BATCH_SIZE)
+  }
+
   async findByPhoneNumberId(
     input: { phoneNumberId: string; wabaId?: string },
     tx: DatabaseClient = db,
@@ -302,6 +544,34 @@ class IntegrationWhatsappRepository {
       .limit(1)
 
     return row ?? null
+  }
+
+  /**
+   * The WhatsApp numbers whose display phone, ignoring punctuation, equals
+   * `digits`. `displayPhoneNumber` is free-form and not unique, so this can
+   * return several rows (at most two are fetched: enough to tell "ambiguous").
+   * Empty `digits` never match — legacy rows default the column to `""`.
+   */
+  async listByDisplayPhoneDigits(
+    input: { workspaceId: string; digits: string },
+    tx: DatabaseClient = db,
+  ): Promise<{ id: string; inboxId: string }[]> {
+    if (input.digits.length === 0) {
+      return []
+    }
+    return await tx
+      .select({
+        id: integrationWhatsappModel.id,
+        inboxId: integrationWhatsappModel.inboxId,
+      })
+      .from(integrationWhatsappModel)
+      .where(
+        and(
+          eq(integrationWhatsappModel.workspaceId, input.workspaceId),
+          sql`regexp_replace(${integrationWhatsappModel.displayPhoneNumber}, '\\D', '', 'g') = ${input.digits}`,
+        ),
+      )
+      .limit(2)
   }
 
   listByWorkspaceId(
@@ -324,6 +594,71 @@ class IntegrationWhatsappRepository {
         },
       },
     })
+  }
+
+  listClientResourcesByWorkspaceId(
+    workspaceId: string,
+    tx: DatabaseClient = db,
+  ): Promise<IntegrationWhatsappClientResource[]> {
+    return tx.query.integrationWhatsappModel.findMany({
+      columns: {
+        id: true,
+        name: true,
+        inboxId: true,
+        displayPhoneNumber: true,
+        tokenRefreshError: true,
+        phoneNumberId: true,
+        wabaId: true,
+        hasCapiScope: true,
+        capiScopeCheckedAt: true,
+        datasetId: true,
+        workspaceId: true,
+        createdAt: true,
+        isCoexist: true,
+      },
+      extras: {
+        isManual: (table) => isManualWhatsappAuth(table.auth).as("isManual"),
+      },
+      where: { workspaceId },
+      orderBy: { createdAt: "asc" },
+      with: {
+        inbox: {
+          columns: { id: true, name: true },
+          with: {
+            connection: { columns: { status: true, statusReason: true } },
+          },
+        },
+      },
+    })
+  }
+
+  /**
+   * The webhook values a manually connected number's owner enters in their own
+   * Meta app, for the settings sheet only (the verify token is a secret: never
+   * add it to a public or client-wide resource). Manual numbers only.
+   */
+  async listManualWebhookSetupsByWorkspaceId(
+    workspaceId: string,
+    tx: DatabaseClient = db,
+  ): Promise<ManualWhatsappWebhookSetup[]> {
+    return await tx
+      .select({
+        id: integrationWhatsappModel.id,
+        webhookUrl: sql<
+          string | null
+        >`${integrationWhatsappModel.auth} #>> '{metadata,webhookUrl}'`,
+        verifyToken: sql<
+          string | null
+        >`${integrationWhatsappModel.auth} ->> 'verifyToken'`,
+        hasAppSecret: sql<boolean>`COALESCE(${integrationWhatsappModel.auth} ->> 'clientSecret', '') <> ''`,
+      })
+      .from(integrationWhatsappModel)
+      .where(
+        and(
+          eq(integrationWhatsappModel.workspaceId, workspaceId),
+          isManualWhatsappAuth(integrationWhatsappModel.auth),
+        ),
+      )
   }
 
   async findVerificationCodeRequestedAt(
@@ -398,6 +733,8 @@ class IntegrationWhatsappRepository {
         auth: input.auth,
         hasCapiScope: input.hasCapiScope,
         capiScopeCheckedAt: input.capiScopeCheckedAt,
+        // A new token ends the last refresh failure, so the banner clears.
+        tokenRefreshError: null,
       })
       .where(workspaceIntegrationFilter(input))
       .returning()
@@ -440,13 +777,13 @@ class IntegrationWhatsappRepository {
     return row ?? null
   }
 
-  async updateCapiAccessToken(
-    input: UpdateCapiAccessTokenInput,
+  async updateCapiTestEventCode(
+    input: UpdateCapiTestEventCodeInput,
     tx: DatabaseClient = db,
   ): Promise<IntegrationWhatsappModel | null> {
     const [row] = await tx
       .update(integrationWhatsappModel)
-      .set({ capiAccessToken: input.capiAccessToken })
+      .set({ capiTestEventCode: input.capiTestEventCode })
       .where(workspaceIntegrationFilter(input))
       .returning()
 
@@ -462,36 +799,47 @@ class IntegrationWhatsappRepository {
     input: WorkspaceIntegrationRef & {
       datasetId: string
       capiAccessToken: EncryptedData
+      /** The member who connected it; null for a token caller. */
+      capiSettingsUpdatedById: string | null
+      capiConnectionMethod: MetaCapiConnectionMethod
     },
     tx: DatabaseClient = db,
   ): Promise<IntegrationWhatsappModel | null> {
     const [row] = await tx
       .update(integrationWhatsappModel)
-      .set({
-        datasetId: input.datasetId,
-        capiAccessToken: input.capiAccessToken,
-        capiDisconnectedAt: null,
-      })
+      .set(capiConnectValues(input))
       .where(workspaceIntegrationFilter(input))
       .returning()
 
     return row ?? null
   }
 
+  /**
+   * Takes the destination's exclusive advisory lock first (see
+   * `metaCapiDestinationRepository.lockForCreate`), so the UPDATE waits for
+   * every event insert in flight and none starts between it and its commit.
+   */
   async setCapiDisconnectedAt(
     input: WorkspaceIntegrationRef & { capiDisconnectedAt: Date },
-    tx: DatabaseClient = db,
+    client: DatabaseClient = db,
   ): Promise<IntegrationWhatsappModel | null> {
-    const [row] = await tx
-      .update(integrationWhatsappModel)
-      .set({
-        capiDisconnectedAt: input.capiDisconnectedAt,
-        capiAccessToken: null,
-      })
-      .where(workspaceIntegrationFilter(input))
-      .returning()
+    return await client.transaction(async (tx) => {
+      await metaCapiDestinationRepository.lockExclusive(
+        {
+          channel: "whatsapp",
+          workspaceId: input.workspaceId,
+          integrationId: input.id,
+        },
+        tx,
+      )
+      const [row] = await tx
+        .update(integrationWhatsappModel)
+        .set(capiDisconnectValues(input.capiDisconnectedAt))
+        .where(workspaceIntegrationFilter(input))
+        .returning()
 
-    return row ?? null
+      return row ?? null
+    })
   }
 
   async clearCapiDisconnectedAt(
@@ -500,20 +848,7 @@ class IntegrationWhatsappRepository {
   ): Promise<IntegrationWhatsappModel | null> {
     const [row] = await tx
       .update(integrationWhatsappModel)
-      .set({ capiDisconnectedAt: null })
-      .where(workspaceIntegrationFilter(input))
-      .returning()
-
-    return row ?? null
-  }
-
-  async clearCapiAccessToken(
-    input: WorkspaceIntegrationRef,
-    tx: DatabaseClient = db,
-  ): Promise<IntegrationWhatsappModel | null> {
-    const [row] = await tx
-      .update(integrationWhatsappModel)
-      .set({ capiAccessToken: null })
+      .set(capiReconnectedValues)
       .where(workspaceIntegrationFilter(input))
       .returning()
 
@@ -577,103 +912,173 @@ class IntegrationWhatsappRepository {
       )
   }
 
-  async createSignupSession(
-    input: CreateWhatsappSignupSessionInput,
+  /** Whether the number backing this inbox auto-records in-app calls. */
+  async isCallRecordingEnabledForInbox(
+    input: { workspaceId: string; inboxId: string },
     tx: DatabaseClient = db,
-  ): Promise<WhatsappSignupSessionModel> {
-    const now = input.now ?? new Date()
+  ): Promise<boolean> {
     const [row] = await tx
-      .insert(whatsappSignupSessionModel)
-      .values({
-        userId: input.userId,
-        ownerId: input.ownerId,
-        workspaceId: input.workspaceId || null,
-        wabaId: input.wabaId,
-        businessId: input.businessId,
-        encryptedAccessToken: input.encryptedAccessToken,
-        apiVersion: input.apiVersion,
-        candidatePhoneNumberIds: input.candidatePhoneNumberIds,
-        expiresAt: new Date(now.getTime() + WHATSAPP_SIGNUP_SESSION_TTL_MS),
-      })
-      .returning()
-
-    if (!row) {
-      throw new Error("Failed to create WhatsApp signup session")
-    }
-
-    return row
-  }
-
-  /**
-   * Reads a session without spending it, so the connect flow can do its
-   * network work before committing to the single use.
-   */
-  async findActiveSignupSession(
-    input: WhatsappSignupSessionClaimInput,
-  ): Promise<WhatsappSignupSessionModel | null> {
-    const { tx = db, now = new Date() } = input
-    const [row] = await tx
-      .select()
-      .from(whatsappSignupSessionModel)
-      .where(activeSignupSessionFilter(input, now))
-      .limit(1)
-
-    return row ?? null
-  }
-
-  /**
-   * Spends the session. The conditional UPDATE is the single-use guarantee:
-   * concurrent connects contend on the same row and only one sees a result.
-   *
-   * Pass the connect transaction as `tx` so the session is spent only if the
-   * integration it authorizes is actually written.
-   */
-  async consumeSignupSession(
-    input: WhatsappSignupSessionClaimInput,
-  ): Promise<WhatsappSignupSessionModel | null> {
-    const { tx = db, now = new Date() } = input
-    const [row] = await tx
-      .update(whatsappSignupSessionModel)
-      .set({ consumedAt: now })
-      .where(activeSignupSessionFilter(input, now))
-      .returning()
-
-    return row ?? null
-  }
-
-  /**
-   * Drops sessions that can never be used again. Each row holds an encrypted
-   * signup access token, so this bounds how long that token is retained.
-   *
-   * Returns how many rows were removed so a scheduler can keep calling until a
-   * pass comes back empty, without having to know `batchSize`.
-   */
-  async purgeFinishedSignupSessions(
-    input: PurgeWhatsappSignupSessionsInput = {},
-  ): Promise<number> {
-    const {
-      tx = db,
-      now = new Date(),
-      batchSize = SIGNUP_SESSION_PURGE_BATCH_SIZE,
-    } = input
-
-    const finishedIds = tx
-      .select({ id: whatsappSignupSessionModel.id })
-      .from(whatsappSignupSessionModel)
+      .select({ enabled: integrationWhatsappModel.callRecordingEnabled })
+      .from(integrationWhatsappModel)
       .where(
-        or(
-          isNotNull(whatsappSignupSessionModel.consumedAt),
-          lte(whatsappSignupSessionModel.expiresAt, now),
+        and(
+          eq(integrationWhatsappModel.inboxId, input.inboxId),
+          eq(integrationWhatsappModel.workspaceId, input.workspaceId),
         ),
       )
-      .limit(batchSize)
+      .limit(1)
+    return row?.enabled === true
+  }
 
-    const deleted = await tx
-      .delete(whatsappSignupSessionModel)
-      .where(inArray(whatsappSignupSessionModel.id, finishedIds))
-      .returning({ id: whatsappSignupSessionModel.id })
+  /** Toggle auto-recording of in-app calls for this number. */
+  async updateCallRecordingEnabled(
+    input: WorkspaceIntegrationRef & { enabled: boolean },
+    tx: DatabaseClient = db,
+  ): Promise<void> {
+    await tx
+      .update(integrationWhatsappModel)
+      .set({ callRecordingEnabled: input.enabled })
+      .where(workspaceIntegrationFilter(input))
+  }
 
-    return deleted.length
+  /** Sets the Pix-with-redirect send policy; `null` when the number is not in this workspace. */
+  async updatePixRedirectEnabled(
+    input: WorkspaceIntegrationRef & { enabled: boolean },
+    tx: DatabaseClient = db,
+  ): Promise<IntegrationWhatsappModel | null> {
+    const [row] = await tx
+      .update(integrationWhatsappModel)
+      .set({ pixRedirectEnabled: input.enabled })
+      .where(workspaceIntegrationFilter(input))
+      .returning()
+
+    return row ?? null
+  }
+
+  /** Updates recording/retention/transcription settings for a number (Calls card). */
+  async updateCallSettings(
+    input: UpdateCallSettingsInput,
+    tx: DatabaseClient = db,
+  ): Promise<IntegrationWhatsappModel | null> {
+    const [row] = await tx
+      .update(integrationWhatsappModel)
+      .set(input.values)
+      .where(
+        input.onlyWhileRecording
+          ? and(
+              workspaceIntegrationFilter(input),
+              eq(integrationWhatsappModel.callRecordingEnabled, true),
+            )
+          : workspaceIntegrationFilter(input),
+      )
+      .returning()
+
+    return row ?? null
+  }
+
+  /** Sets (or clears) the flow started when Meta hands a conversation to this app. */
+  async updateHandoverResumeFlow(
+    input: WorkspaceIntegrationRef & { handoverResumeFlowId: string | null },
+    tx: DatabaseClient = db,
+  ): Promise<IntegrationWhatsappModel | null> {
+    const [row] = await tx
+      .update(integrationWhatsappModel)
+      .set({ handoverResumeFlowId: input.handoverResumeFlowId })
+      .where(workspaceIntegrationFilter(input))
+      .returning()
+
+    return row ?? null
+  }
+
+  /**
+   * Stores a routing-roles snapshot unless a newer one (by `checkedAt`) is
+   * already stored: two syncs answered out of order never let the older Meta
+   * answer win. A `lastSyncFailedAt` newer than the snapshot is kept. `null` when the row is missing or a newer snapshot kept it.
+   * The same statement lifts the auto-take suspension (`2494191`) when the
+   * snapshot shows `escalation` AND was obtained after the refusal: only a later
+   * successful refresh that shows the role clears it, and no read-then-write can
+   * interleave.
+   */
+  async updateRoutingRolesIfNewer(
+    input: WorkspaceIntegrationRef & { routingRoles: RoutingRolesSnapshot },
+    tx: DatabaseClient = db,
+  ): Promise<IntegrationWhatsappModel | null> {
+    const [row] = await tx
+      .update(integrationWhatsappModel)
+      .set({
+        // A failure newer than this snapshot's lookup (`checkedAt`) survives the
+        // write, decided in the statement so a failure recorded meanwhile is
+        // never erased by an older successful answer.
+        routingRoles: sql`CASE WHEN COALESCE(${integrationWhatsappModel.routingRoles} ->> 'lastSyncFailedAt', '') > ${input.routingRoles.checkedAt} THEN ${JSON.stringify(input.routingRoles)}::jsonb || jsonb_build_object('lastSyncFailedAt', ${integrationWhatsappModel.routingRoles} ->> 'lastSyncFailedAt') ELSE ${JSON.stringify(input.routingRoles)}::jsonb END`,
+        ...(input.routingRoles.enabled &&
+        input.routingRoles.roles.includes(threadControlRoles.enum.escalation)
+          ? {
+              // Only an answer obtained AFTER the refusal lifts it: a sync that
+              // started before a 2494191 (checkedAt is the lookup's start) is older
+              // than the refusal and must not undo it.
+              autoTakeSuspendedAt: sql`CASE WHEN ${integrationWhatsappModel.autoTakeSuspendedAt} < ${input.routingRoles.checkedAt}::timestamptz THEN NULL ELSE ${integrationWhatsappModel.autoTakeSuspendedAt} END`,
+            }
+          : {}),
+      })
+      .where(
+        and(
+          workspaceIntegrationFilter(input),
+          sql`COALESCE(${integrationWhatsappModel.routingRoles} ->> 'checkedAt', '') < ${input.routingRoles.checkedAt}`,
+        ),
+      )
+      .returning()
+
+    return row ?? null
+  }
+
+  /**
+   * Records a failed roles check beside the last good snapshot
+   * (`routingRoles.lastSyncFailedAt`), keeping the newest failure time. A row
+   * that never had a snapshot has nothing to mark: it already reads as not
+   * fresh. `null` when nothing was written.
+   */
+  async markRoutingRolesSyncFailed(
+    input: WorkspaceIntegrationRef & { failedAt: string },
+    tx: DatabaseClient = db,
+  ): Promise<IntegrationWhatsappModel | null> {
+    const [row] = await tx
+      .update(integrationWhatsappModel)
+      .set({
+        routingRoles: sql`jsonb_set(${integrationWhatsappModel.routingRoles}, '{lastSyncFailedAt}', to_jsonb(${input.failedAt}::text))`,
+      })
+      .where(
+        and(
+          workspaceIntegrationFilter(input),
+          sql`${integrationWhatsappModel.routingRoles} IS NOT NULL`,
+          sql`COALESCE(${integrationWhatsappModel.routingRoles} ->> 'lastSyncFailedAt', '') < ${input.failedAt}`,
+        ),
+      )
+      .returning()
+
+    return row ?? null
+  }
+
+  /**
+   * Suspends automatic take-back after Meta rejected a `take` with 2494191
+   * (this app does not hold `escalation`). Keeps the first suspension time;
+   * `null` when the row is missing or already suspended.
+   */
+  async suspendAutoTake(
+    input: WorkspaceIntegrationRef & { suspendedAt: Date },
+    tx: DatabaseClient = db,
+  ): Promise<IntegrationWhatsappModel | null> {
+    const [row] = await tx
+      .update(integrationWhatsappModel)
+      .set({ autoTakeSuspendedAt: input.suspendedAt })
+      .where(
+        and(
+          workspaceIntegrationFilter(input),
+          isNull(integrationWhatsappModel.autoTakeSuspendedAt),
+        ),
+      )
+      .returning()
+
+    return row ?? null
   }
 }
 

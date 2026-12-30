@@ -1,167 +1,255 @@
-import { createId } from "@chatbotx.io/utils"
-import {
-  and,
-  type DatabaseClient,
-  db,
-  desc,
-  eq,
-  lt,
-  or,
-  sql,
-} from "../../client"
+import { type DatabaseClient, db, sql } from "../../client"
 import type {
-  ContactActivityActorType,
-  ContactActivityPayload,
+  ContactActivityReferenceType,
   ContactActivityType,
 } from "../../partials/contact-activity"
-import { contactActivityModel } from "../../schema"
-import type { ContactActivityModel } from "../../types"
 
-export type ContactActivityActor = {
-  type: ContactActivityActorType
-  /** Set for `user` actors. */
-  userId?: string | null
-}
-
-export type RecordContactActivityInput = {
-  workspaceId: string
+export type ContactActivityRecord = {
+  activityType: ContactActivityType
   contactId: string
-  type: ContactActivityType
-  actor: ContactActivityActor
-  payload?: ContactActivityPayload
-  tx?: DatabaseClient
+  occurredAt: Date
+  parentReferenceId: string
+  referenceId: string
+  referenceType: ContactActivityReferenceType
 }
 
-/** Position in the feed: rows strictly older than this are returned. */
-export type ContactActivityBefore = {
-  createdAt: Date
-  /** Absent when the cursor points at a derived (non-table) event at `createdAt`. */
-  id?: string
+export type ContactKeywordMessageRecord = {
+  automatedResponseId: string
+  contactId: string
+  messageId: string
+  normalizedText: string
+  occurredAt: Date
+  text: string
+}
+
+export type ContactDeliveredRecord = {
+  contactId: string
+  deliveredAt: Date
 }
 
 /**
- * A re-added tag whose link is older than this is a no-op re-add (the insert
- * hit `ON CONFLICT DO NOTHING`), not a new event. Built lazily (not at module
- * load) so test suites that mock the db client can still import this file.
+ * Primary-key columns after `workspaceId`, per activity table. Purge walks a
+ * table by primary key (a `ctid` repeats across partitions); the table name is
+ * only ever one of these compile-time keys, never request input.
  */
-const freshTagLink = () => sql`interval '5 minutes'`
+export const CONTACT_ACTIVITY_TABLE_KEYS = {
+  ContactActivity: [
+    "contactId",
+    "activityType",
+    "referenceType",
+    "parentReferenceId",
+    "referenceId",
+  ],
+  ContactKeywordMessage: ["contactId", "messageId"],
+  ContactState: ["contactId"],
+} as const satisfies Record<string, readonly string[]>
 
-const actorUserId = (actor: ContactActivityActor): string | null =>
-  actor.type === "user" ? (actor.userId ?? null) : null
+export type ContactActivityTable = keyof typeof CONTACT_ACTIVITY_TABLE_KEYS
 
-class ContactActivityRepository {
-  async record(input: RecordContactActivityInput): Promise<void> {
-    const { tx = db } = input
-    await tx.insert(contactActivityModel).values({
-      workspaceId: input.workspaceId,
-      contactId: input.contactId,
-      type: input.type,
-      actorType: input.actor.type,
-      actorUserId: actorUserId(input.actor),
-      payload: input.payload ?? {},
-    })
-  }
+export const CONTACT_ACTIVITY_TABLES = Object.keys(
+  CONTACT_ACTIVITY_TABLE_KEYS,
+) as ContactActivityTable[]
 
-  /**
-   * Records a tag event unless it repeats the contact's current state for the
-   * tag. Tag emitters fire for every *attempted* attach/detach (including
-   * re-adding a tag the contact already holds), so the guard lives here, in
-   * one statement:
-   * - added: skipped when the link existed before (older than a few minutes,
-   *   or predating `ContactToTag.createdAt`) or the last event for the tag is
-   *   already "added";
-   * - removed: skipped while the link still exists or the last event for the
-   *   tag is already "removed".
-   */
-  async recordTagEvent(input: {
-    workspaceId: string
-    contactId: string
-    tagId: string
-    type: "tagAdded" | "tagRemoved"
-    actor: ContactActivityActor
-    tx?: DatabaseClient
-  }): Promise<boolean> {
-    const { tx = db, workspaceId, contactId, tagId, type } = input
+const asArray = (values: unknown[], pgType: string) =>
+  sql`ARRAY[${sql.join(
+    values.map((value) => sql`${value}`),
+    sql`, `,
+  )}]::${sql.raw(pgType)}[]`
 
-    const linkGuard =
-      type === "tagAdded"
-        ? sql`NOT EXISTS (
-            SELECT 1 FROM "ContactToTag" ctt
-            WHERE ctt."contactId" = ${contactId}::int8
-              AND ctt."tagId" = ${tagId}::int8
-              AND (ctt."createdAt" IS NULL OR ctt."createdAt" < now() - ${freshTagLink()})
-          )`
-        : sql`NOT EXISTS (
-            SELECT 1 FROM "ContactToTag" ctt
-            WHERE ctt."contactId" = ${contactId}::int8
-              AND ctt."tagId" = ${tagId}::int8
-          )`
+const asBigintArray = (ids: string[]) => asArray(ids, "bigint")
 
-    const result = await tx.execute(sql`
+const keyColumns = (table: ContactActivityTable) =>
+  sql.join(
+    [
+      sql`"workspaceId"`,
+      ...CONTACT_ACTIVITY_TABLE_KEYS[table].map((column) =>
+        sql.identifier(column),
+      ),
+    ],
+    sql`, `,
+  )
+
+/**
+ * Every insert is an `INSERT … SELECT` from workspace-scoped `Contact` rows
+ * taken `FOR KEY SHARE` in id order, so a write racing a contact delete or a
+ * workspace purge either lands before it or inserts nothing (the tables have
+ * no FKs). Callers hold the workspace fence first.
+ */
+export const contactActivityRepository = {
+  /** `firstOccurredAt` only ever moves earlier; callers dedupe by key first. */
+  async upsertActivities(
+    input: { records: ContactActivityRecord[]; workspaceId: string },
+    tx: DatabaseClient,
+  ): Promise<number> {
+    if (input.records.length === 0) {
+      return 0
+    }
+    const column = <Key extends keyof ContactActivityRecord>(key: Key) =>
+      input.records.map((record) => record[key])
+
+    const result = await tx.execute<Record<string, unknown>>(sql`
       INSERT INTO "ContactActivity"
-        ("id", "workspaceId", "contactId", "type", "actorType", "actorUserId", "payload")
-      SELECT
-        ${createId()}::int8,
-        ${workspaceId}::int8,
-        ${contactId}::int8,
-        ${type}::"contactActivityType",
-        ${input.actor.type}::"contactActivityActorType",
-        ${actorUserId(input.actor)}::int8,
-        ${JSON.stringify({ tagId })}::jsonb
-      WHERE ${linkGuard}
-        AND COALESCE((
-          SELECT a."type"::text FROM "ContactActivity" a
-          WHERE a."contactId" = ${contactId}::int8
-            AND a."type" IN ('tagAdded', 'tagRemoved')
-            AND a."payload"->>'tagId' = ${tagId}
-          ORDER BY a."createdAt" DESC, a."id" DESC
-          LIMIT 1
-        ), '') <> ${type}
+        ("workspaceId", "contactId", "activityType", "referenceType",
+         "parentReferenceId", "referenceId", "firstOccurredAt")
+      SELECT c."workspaceId", c."id", v."activityType", v."referenceType",
+             v."parentReferenceId", v."referenceId", v."occurredAt"
+      FROM unnest(
+        ${asBigintArray(column("contactId"))},
+        ${asArray(column("activityType"), '"contactActivityType"')},
+        ${asArray(column("referenceType"), '"contactActivityReferenceType"')},
+        ${asBigintArray(column("parentReferenceId"))},
+        ${asBigintArray(column("referenceId"))},
+        ${asArray(column("occurredAt"), "timestamptz")}
+      ) AS v("contactId", "activityType", "referenceType", "parentReferenceId", "referenceId", "occurredAt")
+      JOIN "Contact" c
+        ON c."id" = v."contactId"
+       AND c."workspaceId" = ${input.workspaceId}::bigint
+      ORDER BY c."id", v."activityType", v."referenceType", v."parentReferenceId", v."referenceId"
+      FOR KEY SHARE OF c
+      ON CONFLICT ("workspaceId", "contactId", "activityType", "referenceType", "parentReferenceId", "referenceId")
+      DO UPDATE SET "firstOccurredAt" = EXCLUDED."firstOccurredAt"
+      WHERE EXCLUDED."firstOccurredAt" < "ContactActivity"."firstOccurredAt"
     `)
+
+    return result.rowCount ?? 0
+  },
+
+  /** Keyed by `messageId`, so a retried dispatch cannot duplicate the text. */
+  async insertKeywordMessage(
+    input: { record: ContactKeywordMessageRecord; workspaceId: string },
+    tx: DatabaseClient,
+  ): Promise<boolean> {
+    const { record } = input
+    const result = await tx.execute<Record<string, unknown>>(sql`
+      INSERT INTO "ContactKeywordMessage"
+        ("workspaceId", "contactId", "messageId", "automatedResponseId",
+         "text", "normalizedText", "occurredAt")
+      SELECT c."workspaceId", c."id", ${record.messageId}::bigint,
+             ${record.automatedResponseId}::bigint, ${record.text},
+             ${record.normalizedText}, ${record.occurredAt}::timestamptz
+      FROM "Contact" c
+      WHERE c."id" = ${record.contactId}::bigint
+        AND c."workspaceId" = ${input.workspaceId}::bigint
+      FOR KEY SHARE OF c
+      ON CONFLICT ("workspaceId", "contactId", "messageId") DO NOTHING
+    `)
+
     return (result.rowCount ?? 0) > 0
-  }
+  },
 
-  /** Newest first, scoped to the workspace. */
-  async listByContact(input: {
-    workspaceId: string
-    contactId: string
-    before?: ContactActivityBefore
-    limit: number
-    tx?: DatabaseClient
-  }): Promise<ContactActivityModel[]> {
-    const { tx = db, workspaceId, contactId, before, limit } = input
-
-    let cursorFilter: ReturnType<typeof and> | undefined
-    if (before?.id) {
-      cursorFilter = or(
-        lt(contactActivityModel.createdAt, before.createdAt),
-        and(
-          eq(contactActivityModel.createdAt, before.createdAt),
-          lt(contactActivityModel.id, before.id),
-        ),
-      )
-    } else if (before) {
-      // Derived events sort before table rows at the same instant, so every
-      // row at exactly `createdAt` is still ahead.
-      cursorFilter = sql`${contactActivityModel.createdAt} <= ${before.createdAt.toISOString()}::timestamptz`
+  /** `lastDeliveredAt` only ever moves later, so a duplicate is a no-op write. */
+  async upsertLastDelivered(
+    input: { records: ContactDeliveredRecord[]; workspaceId: string },
+    tx: DatabaseClient,
+  ): Promise<number> {
+    if (input.records.length === 0) {
+      return 0
     }
 
-    return await tx
-      .select()
-      .from(contactActivityModel)
-      .where(
-        and(
-          eq(contactActivityModel.contactId, contactId),
-          eq(contactActivityModel.workspaceId, workspaceId),
-          cursorFilter,
-        ),
-      )
-      .orderBy(
-        desc(contactActivityModel.createdAt),
-        desc(contactActivityModel.id),
-      )
-      .limit(limit)
-  }
-}
+    const result = await tx.execute<Record<string, unknown>>(sql`
+      INSERT INTO "ContactState" ("workspaceId", "contactId", "lastDeliveredAt")
+      SELECT c."workspaceId", c."id", v."deliveredAt"
+      FROM unnest(
+        ${asBigintArray(input.records.map((record) => record.contactId))},
+        ${asArray(
+          input.records.map((record) => record.deliveredAt),
+          "timestamptz",
+        )}
+      ) AS v("contactId", "deliveredAt")
+      JOIN "Contact" c
+        ON c."id" = v."contactId"
+       AND c."workspaceId" = ${input.workspaceId}::bigint
+      ORDER BY c."id"
+      FOR KEY SHARE OF c
+      ON CONFLICT ("workspaceId", "contactId")
+      DO UPDATE SET "lastDeliveredAt" = EXCLUDED."lastDeliveredAt"
+      WHERE "ContactState"."lastDeliveredAt" IS NULL
+         OR EXCLUDED."lastDeliveredAt" > "ContactState"."lastDeliveredAt"
+    `)
 
-export const contactActivityRepository = new ContactActivityRepository()
+    return result.rowCount ?? 0
+  },
+
+  async deleteByContactIds(
+    input: { contactIds: string[]; workspaceId: string },
+    tx: DatabaseClient,
+  ): Promise<number> {
+    const contactIds = Array.from(new Set(input.contactIds))
+    if (contactIds.length === 0) {
+      return 0
+    }
+
+    let deleted = 0
+    for (const table of CONTACT_ACTIVITY_TABLES) {
+      const result = await tx.execute<Record<string, unknown>>(sql`
+        DELETE FROM ${sql.identifier(table)}
+        WHERE "workspaceId" = ${input.workspaceId}::bigint
+          AND "contactId" = ANY(${asBigintArray(contactIds)})
+      `)
+      deleted += result.rowCount ?? 0
+    }
+
+    return deleted
+  },
+
+  /**
+   * One activity type of the given contacts: per contact the primary-key
+   * prefix, so an index range delete pruned to the workspace's partition.
+   */
+  async deleteByContactsAndType(
+    input: {
+      activityType: ContactActivityType
+      contactIds: string[]
+      workspaceId: string
+    },
+    tx: DatabaseClient,
+  ): Promise<number> {
+    if (input.contactIds.length === 0) {
+      return 0
+    }
+    const result = await tx.execute<Record<string, unknown>>(sql`
+      DELETE FROM "ContactActivity"
+      WHERE "workspaceId" = ${input.workspaceId}::bigint
+        AND "contactId" = ANY(${asBigintArray(input.contactIds)})
+        AND "activityType" = ${input.activityType}::"contactActivityType"
+    `)
+
+    return result.rowCount ?? 0
+  },
+
+  async deleteWorkspaceBatch(input: {
+    limit: number
+    table: ContactActivityTable
+    workspaceId: string
+  }): Promise<number> {
+    const table = sql.identifier(input.table)
+    const columns = keyColumns(input.table)
+    const result = await db.execute<Record<string, unknown>>(sql`
+      DELETE FROM ${table}
+      WHERE "workspaceId" = ${input.workspaceId}::bigint
+        AND (${columns}) IN (
+          SELECT ${columns}
+          FROM ${table}
+          WHERE "workspaceId" = ${input.workspaceId}::bigint
+          ORDER BY ${columns}
+          LIMIT ${input.limit}
+        )
+    `)
+
+    return result.rowCount ?? 0
+  },
+
+  async hasWorkspaceRows(input: {
+    table: ContactActivityTable
+    workspaceId: string
+  }): Promise<boolean> {
+    const result = await db.execute<Record<string, unknown>>(sql`
+      SELECT 1
+      FROM ${sql.identifier(input.table)}
+      WHERE "workspaceId" = ${input.workspaceId}::bigint
+      LIMIT 1
+    `)
+
+    return result.rows.length > 0
+  },
+}

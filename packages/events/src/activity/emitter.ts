@@ -1,12 +1,12 @@
 import {
-  type ContactActivityPayload,
-  type ContactActivityType,
+  type ContactEventPayload,
+  type ContactEventType,
   type TriggerEventType,
   triggerEventTypes,
 } from "@chatbotx.io/database/partials"
 import {
-  type ContactActivityActor,
-  contactActivityRepository,
+  type ContactEventActor,
+  contactEventRepository,
 } from "@chatbotx.io/database/repositories"
 import { BaseEventEmitter } from "../base-emitter"
 import { getActivityActor } from "./context"
@@ -30,19 +30,19 @@ const asString = (value: unknown): string | undefined =>
   typeof value === "string" && value.length > 0 ? value : undefined
 
 /** The explicit "done by" user of an event wins over the request context. */
-const resolveActor = (byUserId: string | undefined): ContactActivityActor =>
+const resolveActor = (byUserId: string | undefined): ContactEventActor =>
   byUserId ? { type: "user", userId: byUserId } : getActivityActor()
 
 /**
  * Maps a domain event onto a contact activity row. Exported for tests; tag
  * events are handled separately because they need the dedup guard.
  */
-export function toContactActivity(
+export function toContactEvent(
   eventType: TriggerEventType,
   metadata: Record<string, unknown>,
 ): {
-  type: ContactActivityType
-  payload: ContactActivityPayload
+  type: ContactEventType
+  payload: ContactEventPayload
   byUserId?: string
 } | null {
   switch (eventType) {
@@ -114,7 +114,7 @@ class ActivityEventEmitterImpl extends BaseEventEmitter {
       if (!tagId) {
         return
       }
-      await contactActivityRepository.recordTagEvent({
+      await contactEventRepository.recordTagEvent({
         workspaceId: data.workspaceId,
         contactId: data.contactId,
         tagId,
@@ -127,11 +127,11 @@ class ActivityEventEmitterImpl extends BaseEventEmitter {
       return
     }
 
-    const activity = toContactActivity(eventType, metadata)
+    const activity = toContactEvent(eventType, metadata)
     if (!activity) {
       return
     }
-    await contactActivityRepository.record({
+    await contactEventRepository.record({
       workspaceId: data.workspaceId,
       contactId: data.contactId,
       type: activity.type,

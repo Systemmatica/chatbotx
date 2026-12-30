@@ -10,6 +10,7 @@ const mocks = vi.hoisted(() => ({
 vi.mock("@chatbotx.io/business", () => ({
   flowService: { importFlowExport: mocks.importFlowExport },
   customFieldService: { invalidate: mocks.invalidate },
+  botFieldService: { invalidate: vi.fn() },
 }))
 
 const { importFlowFromExport } = await import(
@@ -55,6 +56,7 @@ describe("importFlowFromExport", () => {
     mocks.importFlowExport.mockResolvedValueOnce({
       flowId: "flow-9",
       createdCustomFieldIds: ["cf-1"],
+      createdBotFieldIds: [],
     })
 
     await expect(
@@ -81,6 +83,7 @@ describe("importFlowFromExport", () => {
     mocks.importFlowExport.mockResolvedValueOnce({
       flowId: "flow-9",
       createdCustomFieldIds: [],
+      createdBotFieldIds: [],
     })
 
     await importFlowFromExport({ workspaceId: "ws-1", data: validExport })

@@ -1,25 +1,29 @@
 import {
+  botFieldService,
   contactCustomFieldService,
   customFieldService,
   externalRequestService,
 } from "@chatbotx.io/business"
 import { createSourceTimezoneResolver } from "@chatbotx.io/business/contact-custom-field"
 import { javascriptExecutionService } from "@chatbotx.io/business/javascript-execution"
-import { and, db, inArray } from "@chatbotx.io/database/client"
 import {
+  type CustomFieldType,
+  onDemandSystemFieldTypes,
   type SystemFieldType,
   systemFieldTypes,
 } from "@chatbotx.io/database/partials"
-import { customFieldModel } from "@chatbotx.io/database/schema"
 import {
   type CountCharactersStepSchema,
   type ExecuteJavascriptStepSchema,
   type ExternalRequestStepSchema,
+  FieldReferenceKind,
   type FormatDateStepSchema,
   FormatTimezone,
   type GenerateCodeStepSchema,
   GenerateCodeType,
   type GetDataFromJsonStepSchema,
+  parseFieldReference,
+  postCommentRefFromMetadata,
 } from "@chatbotx.io/flow-config"
 import {
   isTemporalCustomFieldType,
@@ -29,50 +33,193 @@ import {
   coerceCustomFieldValueForJavascript,
   contactVariableService,
   extractVariables,
+  getContactTimezone,
   getSystemFieldValue,
   interpolate,
   interpolateIntoJavascript,
+  isPostCommentVariable,
   resolveContactVariablesDeep,
   resolveJavascriptInput,
+  resolvePostCommentVariable,
 } from "@chatbotx.io/variables"
 import { faker } from "@faker-js/faker"
 import { formatInTimeZone } from "date-fns-tz"
 import { getProperty } from "dot-prop"
 import { logger } from "../../lib/logger"
 import type { ExecuteStepProps } from "./flow"
+import { logStepProviderError } from "./flow-utils"
 import type { ExecuteStepResult } from "./step"
+
+// ---------------------------------------------------------------------------
+// Shared field-reference read/write helpers for the tool steps below
+// (countCharacters, formatDate, generateCode, getDataFromJSON). Each step's
+// `inputFieldId` / `outputFieldId` / `mapping[].outputFieldId` slot may now
+// hold either a ContactCustomField id (legacy, unprefixed) or a `bot_field:
+// <id>` Account Field reference token — `parseFieldReference` tells the two
+// apart by value shape. Kept local to this file since only these four
+// handlers need field-reference-aware I/O; `setContactCustomField` (the "Set
+// Custom Field" step, in ./contact.ts) has its own bot-field-aware path via
+// `contactCustomFieldService.setValueByKey`.
+// ---------------------------------------------------------------------------
+
+/**
+ * True when the referenced field exists — a workspace-scoped ContactCustomField
+ * definition, or (also workspace-scoped) an Account Field. Used as an
+ * up-front guard before reading/computing a value, mirroring the original
+ * `countCharacters` existence check. Routed through the business layer
+ * (`customFieldService`/`botFieldService`) rather than querying `db` directly
+ * — see `.agents/rules/data-access.md`.
+ */
+async function referencedFieldExists({
+  fieldId,
+  workspaceId,
+}: {
+  fieldId: string
+  workspaceId: string
+}): Promise<boolean> {
+  const reference = parseFieldReference(fieldId)
+  if (reference.kind === FieldReferenceKind.botField) {
+    const botField = await botFieldService.find({
+      workspaceId,
+      id: reference.id,
+    })
+    return Boolean(botField)
+  }
+  const customField = await customFieldService.findBy({
+    where: { id: fieldId, workspaceId },
+  })
+  return Boolean(customField)
+}
+
+/**
+ * Reads a field's stored value regardless of kind. Returns `undefined` when
+ * the field doesn't exist or the contact/workspace has no value stored yet —
+ * callers treat that as "skip this step", matching the pre-bot-field
+ * behavior of a missing `contactCustomFieldModel` row. Routed through
+ * `contactCustomFieldService.findValue`/`botFieldService.findByKey` rather
+ * than querying `db` directly — see `.agents/rules/data-access.md`.
+ */
+async function readReferencedFieldValue({
+  fieldId,
+  workspaceId,
+  contactId,
+}: {
+  fieldId: string
+  workspaceId: string
+  contactId: string
+}): Promise<string | undefined> {
+  const reference = parseFieldReference(fieldId)
+  if (reference.kind === FieldReferenceKind.botField) {
+    const botField = await botFieldService.findByKey({
+      workspaceId,
+      key: reference.id,
+    })
+    return botField?.value ?? undefined
+  }
+  const value = await contactCustomFieldService.findValue({
+    contactId,
+    customFieldId: fieldId,
+  })
+  return value ?? undefined
+}
+
+/** Resolves a field's `CustomFieldType`, regardless of kind. */
+async function resolveReferencedFieldType({
+  fieldId,
+  workspaceId,
+}: {
+  fieldId: string
+  workspaceId: string
+}): Promise<CustomFieldType | undefined> {
+  const reference = parseFieldReference(fieldId)
+  if (reference.kind === FieldReferenceKind.botField) {
+    const botField = await botFieldService.find({
+      workspaceId,
+      id: reference.id,
+    })
+    return botField?.type
+  }
+  const customField = await customFieldService.findBy({
+    where: { id: reference.key, workspaceId },
+  })
+  return customField?.type
+}
+
+/**
+ * Writes a single field's value regardless of kind. Custom-field writes keep
+ * calling `setValues` unchanged (same call shape existing tests assert on).
+ * Account Field writes go through `setValueByKey` with `allowBotFields:
+ * true` — mirroring the "Set Custom Field" step's write path — and are
+ * logged + swallowed on failure (e.g. a since-deleted bot field) so one bad
+ * output never kills the rest of the flow step's job.
+ */
+async function writeReferencedFieldValue({
+  fieldId,
+  workspaceId,
+  contactId,
+  value,
+}: {
+  fieldId: string
+  workspaceId: string
+  contactId: string
+  value: string
+}): Promise<void> {
+  const reference = parseFieldReference(fieldId)
+  if (reference.kind === FieldReferenceKind.botField) {
+    try {
+      await contactCustomFieldService.setValueByKey({
+        workspaceId,
+        contactId,
+        keyword: fieldId,
+        value,
+        allowBotFields: true,
+      })
+    } catch (error: unknown) {
+      logger.error(
+        { err: error, workspaceId, contactId, fieldId },
+        "Failed to write Account Field value from a tool step; continuing",
+      )
+    }
+    return
+  }
+
+  await contactCustomFieldService.setValues({
+    workspaceId,
+    contactId,
+    fields: [{ customFieldId: fieldId, value }],
+  })
+}
 
 export async function countCharacters({
   conversation,
   step,
 }: ExecuteStepProps<CountCharactersStepSchema>) {
-  const customFieldIds = [step.inputFieldId, step.outputFieldId]
-  const customFieldsCount = await db.$count(
-    customFieldModel,
-    and(inArray(customFieldModel.id, customFieldIds)),
-  )
-  if (customFieldsCount !== 2) {
+  const { workspaceId, contactId } = conversation
+
+  const [inputExists, outputExists] = await Promise.all([
+    referencedFieldExists({ fieldId: step.inputFieldId, workspaceId }),
+    referencedFieldExists({ fieldId: step.outputFieldId, workspaceId }),
+  ])
+  if (!(inputExists && outputExists)) {
     return
   }
 
-  // Find target contact custom field
-  const targetContactCustomField =
-    await db.query.contactCustomFieldModel.findFirst({
-      where: {
-        customFieldId: step.inputFieldId,
-        contactId: conversation.contactId,
-      },
-    })
-  if (!targetContactCustomField) {
+  const inputValue = await readReferencedFieldValue({
+    fieldId: step.inputFieldId,
+    workspaceId,
+    contactId,
+  })
+  if (inputValue === undefined) {
     return
   }
 
-  const value = `${`${targetContactCustomField.value}`.length}`
+  const value = `${inputValue.length}`
 
-  await contactCustomFieldService.setValues({
-    workspaceId: conversation.workspaceId,
-    contactId: conversation.contactId,
-    fields: [{ customFieldId: step.outputFieldId, value }],
+  await writeReferencedFieldValue({
+    fieldId: step.outputFieldId,
+    workspaceId,
+    contactId,
+    value,
   })
 }
 
@@ -88,40 +235,45 @@ export async function formatDate({
   conversation,
   step,
 }: ExecuteStepProps<FormatDateStepSchema>) {
-  const inputContactCustomField =
-    await db.query.contactCustomFieldModel.findFirst({
-      where: {
-        customFieldId: step.inputFieldId,
-        contactId: conversation.contactId,
-      },
-    })
-  if (!inputContactCustomField) {
+  const { workspaceId, contactId } = conversation
+
+  const inputValue = await readReferencedFieldValue({
+    fieldId: step.inputFieldId,
+    workspaceId,
+    contactId,
+  })
+  if (inputValue === undefined) {
     return
   }
 
-  const outputCustomField = await customFieldService.findBy({
-    where: { id: step.outputFieldId, workspaceId: conversation.workspaceId },
+  // Writing a display string into a temporal output field would be re-parsed
+  // and corrupt the stored value — reject regardless of whether the output
+  // is a ContactCustomField or an Account Field.
+  const outputType = await resolveReferencedFieldType({
+    fieldId: step.outputFieldId,
+    workspaceId,
   })
-  if (!outputCustomField || isTemporalCustomFieldType(outputCustomField.type)) {
+  if (!outputType || isTemporalCustomFieldType(outputType)) {
     return
   }
 
   const resolveSourceTimezone = createSourceTimezoneResolver({
-    workspaceId: conversation.workspaceId,
-    contactId: conversation.contactId,
+    workspaceId,
+    contactId,
     strategy: FORMAT_DATE_TIMEZONE_STRATEGIES[step.timezone],
   })
 
   const newValue = formatInTimeZone(
-    inputContactCustomField.value,
+    inputValue,
     await resolveSourceTimezone(),
     step.format,
   )
 
-  await contactCustomFieldService.setValues({
-    workspaceId: conversation.workspaceId,
-    contactId: conversation.contactId,
-    fields: [{ customFieldId: step.outputFieldId, value: newValue }],
+  await writeReferencedFieldValue({
+    fieldId: step.outputFieldId,
+    workspaceId,
+    contactId,
+    value: newValue,
   })
 }
 
@@ -150,25 +302,35 @@ export async function generateCode({
   }
 
   if (value) {
-    await contactCustomFieldService.setValues({
+    await writeReferencedFieldValue({
+      fieldId: step.outputFieldId,
       workspaceId: conversation.workspaceId,
       contactId: conversation.contactId,
-      fields: [{ customFieldId: step.outputFieldId, value }],
+      value,
     })
   }
+}
+
+/** Stringifies a resolved JSON-path value for storage; `null`/`undefined` mean "no value to write". */
+function encodeJsonPathValue(value: unknown): string | null {
+  if (value === undefined || value === null) {
+    return null
+  }
+  return typeof value === "string" ? value : JSON.stringify(value)
 }
 
 export async function getDataFromJSON({
   conversation,
   step,
 }: ExecuteStepProps<GetDataFromJsonStepSchema>): Promise<ExecuteStepResult> {
-  const inputValue = await db.query.contactCustomFieldModel.findFirst({
-    where: {
-      contactId: conversation.contactId,
-      customFieldId: step.inputFieldId,
-    },
+  const { workspaceId, contactId } = conversation
+
+  const inputValue = await readReferencedFieldValue({
+    fieldId: step.inputFieldId,
+    workspaceId,
+    contactId,
   })
-  if (!inputValue) {
+  if (inputValue === undefined) {
     return {
       status: "error",
       errorMessage: "Input custom field not found",
@@ -178,7 +340,7 @@ export async function getDataFromJSON({
 
   let dataJSON: unknown
   try {
-    dataJSON = JSON.parse(inputValue.value)
+    dataJSON = JSON.parse(inputValue)
   } catch {
     return {
       status: "error",
@@ -187,45 +349,67 @@ export async function getDataFromJSON({
     }
   }
 
-  const mapping = step.mapping
+  const mapping = step.mapping.map((entry) => ({
+    ...entry,
+    reference: parseFieldReference(entry.outputFieldId),
+  }))
+  const customFieldMapping = mapping.filter(
+    (entry) => entry.reference.kind === FieldReferenceKind.customField,
+  )
+  const botFieldMapping = mapping.filter(
+    (entry) => entry.reference.kind === FieldReferenceKind.botField,
+  )
 
-  // Find valid custom fields
-  const validCustomFields = await db.query.customFieldModel.findMany({
-    where: {
-      workspaceId: conversation.workspaceId,
-      id: {
-        in: mapping.map((m) => m.outputFieldId),
-      },
-    },
-    columns: {
-      id: true,
-    },
-  })
-  const validCustomFieldIds = validCustomFields.map((v) => v.id)
-
-  // setValues already batches existence lookup, normalization, persistence, and
-  // change events into a single transaction — build the field list from the
-  // mapping and hand the whole batch over in one call.
-  const fields = mapping.flatMap((data) => {
-    if (!validCustomFieldIds.includes(data.outputFieldId)) {
-      return []
-    }
-    const value = getProperty(dataJSON, data.jsonPath)
-    if (value === undefined || value === null) {
-      return []
-    }
-    const encodedValue =
-      typeof value === "string" ? value : JSON.stringify(value)
-    return [{ customFieldId: data.outputFieldId, value: encodedValue }]
-  })
-
-  if (fields.length > 0) {
-    await contactCustomFieldService.setValues({
-      workspaceId: conversation.workspaceId,
-      contactId: conversation.contactId,
-      fields,
+  // Custom-field outputs: unchanged behavior — batched existence lookup then
+  // a single `setValues` call (transactional persistence + change events).
+  if (customFieldMapping.length > 0) {
+    const validCustomFields = await customFieldService.findManyByIds({
+      workspaceId,
+      ids: customFieldMapping.map((entry) => entry.outputFieldId),
     })
+    const validCustomFieldIds = new Set(validCustomFields.map((v) => v.id))
+
+    const fields = customFieldMapping.flatMap((entry) => {
+      if (!validCustomFieldIds.has(entry.outputFieldId)) {
+        return []
+      }
+      const encodedValue = encodeJsonPathValue(
+        getProperty(dataJSON, entry.jsonPath),
+      )
+      if (encodedValue === null) {
+        return []
+      }
+      return [{ customFieldId: entry.outputFieldId, value: encodedValue }]
+    })
+
+    if (fields.length > 0) {
+      await contactCustomFieldService.setValues({
+        workspaceId,
+        contactId,
+        fields,
+      })
+    }
   }
+
+  // Account Field outputs: one `setValueByKey` write per mapping entry — a
+  // missing or failing bot field is logged and skipped by
+  // `writeReferencedFieldValue`, never thrown.
+  await Promise.all(
+    botFieldMapping.map(async (entry) => {
+      const encodedValue = encodeJsonPathValue(
+        getProperty(dataJSON, entry.jsonPath),
+      )
+      if (encodedValue === null) {
+        return
+      }
+      await writeReferencedFieldValue({
+        fieldId: entry.outputFieldId,
+        workspaceId,
+        contactId,
+        value: encodedValue,
+      })
+    }),
+  )
 
   return { status: "success", result: null }
 }
@@ -240,6 +424,8 @@ async function resolveJsonBodyVariables(
   contactInbox: ExecuteStepProps<ExternalRequestStepSchema>["contactInbox"],
   conversation: ExecuteStepProps<ExternalRequestStepSchema>["conversation"],
   jsonBody: string,
+  sentByUserId: string | undefined,
+  postComment: ReturnType<typeof postCommentRefFromMetadata> | undefined,
 ): Promise<string> {
   const variableNames = extractVariables(jsonBody)
   if (variableNames.length === 0) {
@@ -250,6 +436,8 @@ async function resolveJsonBodyVariables(
     contactId,
     contactInbox,
     conversation,
+    sentByUserId,
+    ...(postComment ? { postComment } : {}),
   })
   const { customFieldsMap } = variables
 
@@ -260,12 +448,23 @@ async function resolveJsonBodyVariables(
         variables,
         variable as SystemFieldType,
       )
-      if (systemValue) {
+      // A blank value (e.g. `{{empty}}`) must still replace its placeholder;
+      // only a null value leaves the token as written.
+      if (systemValue !== null) {
         mapping[variable] = JSON.stringify(systemValue).slice(1, -1)
       }
     } else if (customFieldsMap.has(variable)) {
       const rawValue = String(customFieldsMap.get(variable)?.value)
       mapping[variable] = JSON.stringify(rawValue).slice(1, -1)
+    } else if (isPostCommentVariable(variable)) {
+      // Run-scoped to the comment this flow run is about; "" outside one. A
+      // custom field of the same name wins, as in every other interpolation.
+      const value = await resolvePostCommentVariable(
+        variables,
+        variable,
+        getContactTimezone(variables),
+      )
+      mapping[variable] = JSON.stringify(value).slice(1, -1)
     }
   }
 
@@ -276,7 +475,12 @@ export async function externalRequest({
   contactInbox,
   conversation,
   step,
+  sentByUserId,
+  metadata,
 }: ExecuteStepProps<ExternalRequestStepSchema>): Promise<ExecuteStepResult> {
+  // A flow a post-comment trigger started renders {{post.*}} / {{comment.*}}
+  // for that one comment; any other run renders them empty.
+  const postComment = postCommentRefFromMetadata(metadata) ?? undefined
   // Resolve everything except body.jsonBody through the generic deep-replace
   // (raw substitution); jsonBody needs JSON-escaped substitution instead so
   // contact data can't produce invalid or maliciously-injected JSON.
@@ -284,7 +488,12 @@ export async function externalRequest({
   const resolvedStepWithoutBody = await resolveContactVariablesDeep(
     conversation.contactId,
     stepWithoutBody,
-    { contactInbox, conversation },
+    {
+      contactInbox,
+      conversation,
+      sentByUserId,
+      ...(postComment ? { postComment } : {}),
+    },
   )
   const resolvedBody =
     body?.bodyType === "json"
@@ -295,12 +504,24 @@ export async function externalRequest({
             contactInbox,
             conversation,
             body.jsonBody,
+            sentByUserId,
+            postComment,
           ),
         }
       : await resolveContactVariablesDeep(conversation.contactId, body, {
           contactInbox,
           conversation,
+          sentByUserId,
+          ...(postComment ? { postComment } : {}),
         })
+
+  const logFailure = (error: unknown, httpCode: string | null) =>
+    logStepProviderError(
+      "external-request",
+      { conversation, contactInbox },
+      error,
+      httpCode,
+    )
 
   try {
     const result = await externalRequestService.executeAndMap({
@@ -316,15 +537,22 @@ export async function externalRequest({
     })
 
     if (result.statusCode >= 400) {
+      const errorMessage = `Request failed with status ${result.statusCode}`
+      await logFailure(errorMessage, String(result.statusCode))
       return {
         status: "error",
-        errorMessage: `Request failed with status ${result.statusCode}`,
+        errorMessage,
         result: null,
       }
     }
 
     return { status: "success", result: null }
   } catch (error) {
+    logger.error(
+      { err: error, workspaceId: conversation.workspaceId },
+      "[externalRequest] failed",
+    )
+    await logFailure(error, null)
     return {
       status: "error",
       errorMessage:
@@ -338,12 +566,17 @@ export async function handleExecuteJavascript({
   contactInbox,
   conversation,
   step,
+  sentByUserId,
+  metadata,
 }: ExecuteStepProps<ExecuteJavascriptStepSchema>): Promise<ExecuteStepResult> {
   try {
+    const postComment = postCommentRefFromMetadata(metadata)
     const variables = await contactVariableService.getAll({
       contactId: conversation.contactId,
       contactInbox,
       conversation,
+      sentByUserId,
+      ...(postComment ? { postComment } : {}),
     })
     // Coerced the same way resolveJavascriptInput coerces `{{name}}`
     // lookups below, so a custom field is typed consistently in `input`
@@ -356,8 +589,13 @@ export async function handleExecuteJavascript({
       ]),
     )
 
+    // On-demand fields are left out: a `{{key}}` placeholder still resolves
+    // them below, without a lookup on every run.
+    const eagerSystemFields = systemFieldTypes.options.filter(
+      (systemField) => !onDemandSystemFieldTypes.includes(systemField),
+    )
     const systemFieldEntries = await Promise.all(
-      systemFieldTypes.options.map(
+      eagerSystemFields.map(
         async (systemField) =>
           [
             systemField,
@@ -393,6 +631,7 @@ export async function handleExecuteJavascript({
       code,
       input,
       customFieldId: step.customFieldId,
+      mapping: step.mapping ?? [],
     })
 
     return { status: "success", result: null }

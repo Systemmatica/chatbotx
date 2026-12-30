@@ -1,9 +1,13 @@
 import type { FlowNode, NodeType, StepType } from "@chatbotx.io/flow-config"
 import {
   buttonStepDefaultFn,
+  buttonTypes,
+  CHANNEL_FLOW_POLICIES,
+  channelOffersQuickReplies,
   disabledCopyActionTypes,
+  getChannelFlowPolicy,
+  getQuickReplyCountLimit,
   hiddenActionsStepTypes,
-  MAX_QUICK_REPLIES,
   stepTypes,
   upgradeNodeSteps,
 } from "@chatbotx.io/flow-config"
@@ -45,9 +49,12 @@ import {
   useFormContext,
   useWatch,
 } from "react-hook-form"
-import { useCustomFieldStore } from "@/features/custom-fields/provider/custom-field-store-context"
-import { useInboxStore } from "@/features/inboxes/provider/inbox-store-context"
+import { useCustomFields } from "@/features/custom-fields/provider/custom-field-hook"
+import { useInboxListState } from "@/features/inboxes/provider/inbox-hook"
+import { useWorkspaceId } from "@/hooks/routing"
 import RecursiveDropdownMenu from "../components/recursive-dropdown-menu"
+import { resolveFlowValidationCodeKey } from "../flow-validation-message"
+import { useMenuAiPlatform } from "../hooks/use-menu-ai-platform"
 import { allSteps, DynamicStepEditor } from "../steps"
 import { ButtonStepEditor } from "../steps/button/editor"
 import { ErrorAlert } from "../steps/error-alert"
@@ -59,6 +66,8 @@ import { useFlowHistory } from "../stores/use-flow-history"
 import { useWhatsappFlow } from "../stores/whatsapp-flow-store-provider"
 import { createUndoGuard, showUndoToast } from "../undo-toast"
 import { allNodesConfig } from "./node-config"
+import { QuickReplySettingsDialog } from "./quick-reply-settings/quick-reply-settings-dialog"
+import { QuickReplySettingsEdgeSyncs } from "./quick-reply-settings/quick-reply-settings-edge-sync"
 import type { MenuItem } from "./types"
 
 const collectErrorMessages = (node: unknown): string[] => {
@@ -107,9 +116,15 @@ const replaceIds = (data: unknown): unknown => {
   return data
 }
 
-const NodeEditorQuickReplies = () => {
+const NodeEditorQuickReplies = ({ nodeId }: { nodeId: string }) => {
   const t = useTranslations()
   const { control } = useFormContext()
+  // Zalo OA and Zalo personal hide the add button; quick replies already on
+  // the node stay listed so they can be removed.
+  const channel = useWatch({ control, name: "beforeStep.channel" })
+  const maxQuickReplies = getQuickReplyCountLimit(
+    getChannelFlowPolicy(channel) ?? CHANNEL_FLOW_POLICIES.omnichannel,
+  )
 
   const {
     fields: quickReplies,
@@ -133,32 +148,49 @@ const NodeEditorQuickReplies = () => {
           {quickReplies.map((field, index) => (
             <SortableItem
               key={field.id}
-              render={<ButtonStepEditor parentName={`quickReplies.${index}`} />}
+              render={
+                <ButtonStepEditor
+                  // A quick reply is sent as a reply and cannot dial or copy.
+                  editorConfig={{
+                    hiddenButtonTypes: [
+                      buttonTypes.enum.callPhoneNumber,
+                      buttonTypes.enum.copyText,
+                    ],
+                  }}
+                  parentName={`quickReplies.${index}`}
+                />
+              }
               value={field.id}
             />
           ))}
         </SortableContent>
       </Sortable>
-      {quickReplies.length < MAX_QUICK_REPLIES ? (
-        <Button
-          onClick={() =>
-            appendQuickReply(
-              buttonStepDefaultFn({
-                label: `${t("fields.quickReply.label")} #${quickReplies.length + 1}`,
-              }),
-            )
-          }
-          type="button"
-          variant="dashed"
-        >
-          <PlusIcon />
-          {t("fields.quickReply.label")}
-        </Button>
-      ) : (
-        <p className="text-muted-foreground text-sm">
-          {t("flows.quickReplies.limitReached", { max: MAX_QUICK_REPLIES })}
-        </p>
-      )}
+      {channelOffersQuickReplies(channel) &&
+        (quickReplies.length < maxQuickReplies ? (
+          <Button
+            onClick={() =>
+              appendQuickReply(
+                buttonStepDefaultFn({
+                  label: `${t("fields.quickReply.label")} #${quickReplies.length + 1}`,
+                }),
+              )
+            }
+            type="button"
+            variant="dashed"
+          >
+            <PlusIcon />
+            {t("fields.quickReply.label")}
+          </Button>
+        ) : (
+          <p className="text-muted-foreground text-sm">
+            {t("flows.quickReplies.limitReached", { max: maxQuickReplies })}
+          </p>
+        ))}
+      {quickReplies.length > 0 && <QuickReplySettingsDialog />}
+      <QuickReplySettingsEdgeSyncs
+        hasQuickReplies={quickReplies.length > 0}
+        nodeId={nodeId}
+      />
     </div>
   )
 }
@@ -172,11 +204,12 @@ const NodeEditorMenu = memo(
     onClick: (menuItem: MenuItem) => void
   }) => {
     const t = useTranslations()
-    const inboxes = useInboxStore((s) => s.inboxes)
+    const { inboxes, status } = useInboxListState()
     const whatsappTemplates = useFlowTemplate((s) => s.whatsappTemplates)
     const whatsappFlows = useWhatsappFlow((s) => s.whatsappFlows)
     const messengerTemplates = useFlowTemplate((s) => s.messengerTemplates)
     const beforeStep = useWatch({ name: "beforeStep" })
+    const aiPlatform = useMenuAiPlatform()
 
     const [nodeMenus, setNodeMenus] = useState<MenuItem[]>([])
 
@@ -186,9 +219,11 @@ const NodeEditorMenu = memo(
         setNodeMenus(
           nodeConfig.menus(t, {
             inboxes,
+            inboxesStatus: status,
             templates: { waTemplates: whatsappTemplates, messengerTemplates },
             flows: { waFlows: whatsappFlows },
             beforeStep,
+            aiPlatform,
           }),
         )
       } else {
@@ -198,10 +233,12 @@ const NodeEditorMenu = memo(
       nodeType,
       t,
       inboxes,
+      status,
       whatsappTemplates,
       whatsappFlows,
       messengerTemplates,
       beforeStep,
+      aiPlatform,
     ])
 
     return (
@@ -250,7 +287,7 @@ export const NodeEditor = memo((props: NodeEditorProps) => {
   const t = useTranslations()
   const nodeConfig = nodeType ? allNodesConfig[nodeType]?.(t) : null
   const validator = nodeConfig?.validator.shape.data.shape.details
-  const customFields = useCustomFieldStore((state) => state.customFields)
+  const customFields = useCustomFields(useWorkspaceId()).data ?? []
   const customFieldLookup = useMemo(() => {
     const customFieldById = new Map(
       customFields.map((field) => [
@@ -348,8 +385,13 @@ export const NodeEditor = memo((props: NodeEditorProps) => {
     [editHistory],
   )
 
+  // `maxWait` is what bounds the loss. Without it, typing faster than every
+  // 700ms keeps rescheduling and the node data never reaches the flow, so the
+  // wrapper's autosave is never called at all — its own 4000ms ceiling can
+  // never fire. 2000ms stays under that ceiling, so the two debouncers compose
+  // into a bounded worst case.
   const pushToFlow = useMemo(
-    () => createDebouncedFn(pushNodeDetailsToFlow, 700),
+    () => createDebouncedFn(pushNodeDetailsToFlow, 700, 2000),
     [pushNodeDetailsToFlow],
   )
 
@@ -567,10 +609,19 @@ export const NodeEditor = memo((props: NodeEditorProps) => {
                         />
                       )}
                       {(() => {
-                        const messages = collectErrorMessages(
-                          // biome-ignore lint/suspicious/noExplicitAny: wip - dynamic form errors
-                          (form.formState.errors as any).steps?.[index],
-                        )
+                        // A validation code becomes its translated message;
+                        // one rule failing on several fields shows once.
+                        const messages = [
+                          ...new Set(
+                            collectErrorMessages(
+                              // biome-ignore lint/suspicious/noExplicitAny: wip - dynamic form errors
+                              (form.formState.errors as any).steps?.[index],
+                            ).map((message) => {
+                              const key = resolveFlowValidationCodeKey(message)
+                              return key ? t(key) : message
+                            }),
+                          ),
+                        ]
                         return messages.length > 0 ? (
                           <ErrorAlert message={messages.join(", ")} />
                         ) : (
@@ -630,15 +681,20 @@ export const NodeEditor = memo((props: NodeEditorProps) => {
           upgradedNodeDetails.quickReplies && (
             <>
               {(() => {
-                const messages = collectErrorMessages(
+                const messages = collectErrorMessages([
                   // biome-ignore lint/suspicious/noExplicitAny: wip - dynamic form errors
                   (form.formState.errors as any).quickReplies,
-                )
+                  // biome-ignore lint/suspicious/noExplicitAny: wip - dynamic form errors
+                  (form.formState.errors as any).quickReplySettings,
+                ]).map((message) => {
+                  const key = resolveFlowValidationCodeKey(message)
+                  return key ? t(key) : message
+                })
                 return messages.length > 0 ? (
                   <ErrorAlert message={messages.join(", ")} />
                 ) : null
               })()}
-              <NodeEditorQuickReplies />
+              <NodeEditorQuickReplies nodeId={nodeId} />
             </>
           )}
 

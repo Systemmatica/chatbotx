@@ -1,0 +1,3138 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "d6ab9810-7359-4c9c-a8a3-6022041a8866",
+  "prevIds": [
+    "77e4b62d-19b3-4462-836e-33625575f809"
+  ],
+  "footprints": [
+    {
+      "statementType": "create_enum",
+      "statementTarget": [
+        "enum",
+        "public",
+        "fbCommentAutomationType"
+      ],
+      "writes": [
+        "s|enum|public.fbCommentAutomationType",
+        "n|enum|public.fbCommentAutomationType",
+        "e|enum|public.fbCommentAutomationType",
+        "n|type|public.fbCommentAutomationType"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "public",
+        "FBCommentAutomation"
+      ],
+      "writes": [
+        "s|tbl|public.FBCommentAutomation",
+        "n|tbl|public.FBCommentAutomation",
+        "e|tbl|public.FBCommentAutomation",
+        "n|rel|public.FBCommentAutomation",
+        "n|type|public.FBCommentAutomation",
+        "n|rel|public.FBCommentAutomation_pkey"
+      ],
+      "reads": [
+        "n|sch|public",
+        "n|enum|public.fbCommentAutomationType"
+      ]
+    },
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "public",
+        "FBCommentAutomationEvent"
+      ],
+      "writes": [
+        "s|tbl|public.FBCommentAutomationEvent",
+        "n|tbl|public.FBCommentAutomationEvent",
+        "e|tbl|public.FBCommentAutomationEvent",
+        "n|rel|public.FBCommentAutomationEvent",
+        "n|type|public.FBCommentAutomationEvent",
+        "n|rel|public.FBCommentAutomationEvent_pkey"
+      ],
+      "reads": [
+        "n|sch|public",
+        "n|enum|public.commentAutomationReplyChannel",
+        "n|enum|public.commentAutomationReplyType",
+        "n|enum|public.commentAutomationEventStatus"
+      ]
+    },
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "public",
+        "FBCommentAutomationMiss"
+      ],
+      "writes": [
+        "s|tbl|public.FBCommentAutomationMiss",
+        "n|tbl|public.FBCommentAutomationMiss",
+        "e|tbl|public.FBCommentAutomationMiss",
+        "n|rel|public.FBCommentAutomationMiss",
+        "n|type|public.FBCommentAutomationMiss",
+        "n|rel|public.FBCommentAutomationMiss_pkey"
+      ],
+      "reads": [
+        "n|sch|public",
+        "n|enum|public.commentAutomationMissReason"
+      ]
+    },
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "public",
+        "FBCommentAutomationReply"
+      ],
+      "writes": [
+        "s|tbl|public.FBCommentAutomationReply",
+        "n|tbl|public.FBCommentAutomationReply",
+        "e|tbl|public.FBCommentAutomationReply",
+        "n|rel|public.FBCommentAutomationReply",
+        "n|type|public.FBCommentAutomationReply",
+        "n|rel|public.FBCommentAutomationReply_pkey"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "drop_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "CommentAutomationEvent"
+      ],
+      "writes": [
+        "s|fk|public.CommentAutomationEvent.CommentAutomationEvent_automationId_CommentAutomation_id_fkey",
+        "n|fk|public.CommentAutomationEvent.CommentAutomationEvent_automationId_CommentAutomation_id_fkey",
+        "e|fk|public.CommentAutomationEvent.CommentAutomationEvent_automationId_CommentAutomation_id_fkey",
+        "n|con|public.CommentAutomationEvent.CommentAutomationEvent_automationId_CommentAutomation_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.CommentAutomationEvent",
+        "n|sch|public",
+        "e|col|public.CommentAutomationEvent.automationId"
+      ]
+    },
+    {
+      "statementType": "drop_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "CommentAutomationMiss"
+      ],
+      "writes": [
+        "s|fk|public.CommentAutomationMiss.CommentAutomationMiss_automationId_CommentAutomation_id_fkey",
+        "n|fk|public.CommentAutomationMiss.CommentAutomationMiss_automationId_CommentAutomation_id_fkey",
+        "e|fk|public.CommentAutomationMiss.CommentAutomationMiss_automationId_CommentAutomation_id_fkey",
+        "n|con|public.CommentAutomationMiss.CommentAutomationMiss_automationId_CommentAutomation_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.CommentAutomationMiss",
+        "n|sch|public",
+        "e|col|public.CommentAutomationMiss.automationId"
+      ]
+    },
+    {
+      "statementType": "drop_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "CommentAutomationReply"
+      ],
+      "writes": [
+        "s|fk|public.CommentAutomationReply.CommentAutomationReply_automationId_CommentAutomation_id_fkey",
+        "n|fk|public.CommentAutomationReply.CommentAutomationReply_automationId_CommentAutomation_id_fkey",
+        "e|fk|public.CommentAutomationReply.CommentAutomationReply_automationId_CommentAutomation_id_fkey",
+        "n|con|public.CommentAutomationReply.CommentAutomationReply_automationId_CommentAutomation_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.CommentAutomationReply",
+        "n|sch|public",
+        "e|col|public.CommentAutomationReply.automationId"
+      ]
+    },
+    {
+      "statementType": "drop_table",
+      "statementTarget": [
+        "table",
+        "public",
+        "CommentAutomation"
+      ],
+      "writes": [
+        "s|tbl|public.CommentAutomation",
+        "n|tbl|public.CommentAutomation",
+        "e|tbl|public.CommentAutomation",
+        "n|rel|public.CommentAutomation",
+        "n|type|public.CommentAutomation"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "drop_table",
+      "statementTarget": [
+        "table",
+        "public",
+        "CommentAutomationEvent"
+      ],
+      "writes": [
+        "s|tbl|public.CommentAutomationEvent",
+        "n|tbl|public.CommentAutomationEvent",
+        "e|tbl|public.CommentAutomationEvent",
+        "n|rel|public.CommentAutomationEvent",
+        "n|type|public.CommentAutomationEvent"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "drop_table",
+      "statementTarget": [
+        "table",
+        "public",
+        "CommentAutomationMiss"
+      ],
+      "writes": [
+        "s|tbl|public.CommentAutomationMiss",
+        "n|tbl|public.CommentAutomationMiss",
+        "e|tbl|public.CommentAutomationMiss",
+        "n|rel|public.CommentAutomationMiss",
+        "n|type|public.CommentAutomationMiss"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "drop_table",
+      "statementTarget": [
+        "table",
+        "public",
+        "CommentAutomationReply"
+      ],
+      "writes": [
+        "s|tbl|public.CommentAutomationReply",
+        "n|tbl|public.CommentAutomationReply",
+        "e|tbl|public.CommentAutomationReply",
+        "n|rel|public.CommentAutomationReply",
+        "n|type|public.CommentAutomationReply"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "Broadcast",
+        "audienceRangeStart"
+      ],
+      "writes": [
+        "s|col|public.Broadcast.audienceRangeStart",
+        "n|col|public.Broadcast.audienceRangeStart",
+        "e|col|public.Broadcast.audienceRangeStart"
+      ],
+      "reads": [
+        "n|tbl|public.Broadcast",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "Broadcast",
+        "audienceRangeEnd"
+      ],
+      "writes": [
+        "s|col|public.Broadcast.audienceRangeEnd",
+        "n|col|public.Broadcast.audienceRangeEnd",
+        "e|col|public.Broadcast.audienceRangeEnd"
+      ],
+      "reads": [
+        "n|tbl|public.Broadcast",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "Broadcast",
+        "sendRatePerMinute"
+      ],
+      "writes": [
+        "s|col|public.Broadcast.sendRatePerMinute",
+        "n|col|public.Broadcast.sendRatePerMinute",
+        "e|col|public.Broadcast.sendRatePerMinute"
+      ],
+      "reads": [
+        "n|tbl|public.Broadcast",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "FBCommentAutomation",
+        "FBCommentAutomation_workspaceId_idx"
+      ],
+      "writes": [
+        "s|idx|public.FBCommentAutomation_workspaceId_idx",
+        "n|idx|public.FBCommentAutomation_workspaceId_idx",
+        "e|idx|public.FBCommentAutomation_workspaceId_idx",
+        "n|rel|public.FBCommentAutomation_workspaceId_idx"
+      ],
+      "reads": [
+        "n|tbl|public.FBCommentAutomation",
+        "n|sch|public",
+        "n|col|public.FBCommentAutomation.workspaceId"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "FBCommentAutomation",
+        "FBCommentAutomation_folderId_idx"
+      ],
+      "writes": [
+        "s|idx|public.FBCommentAutomation_folderId_idx",
+        "n|idx|public.FBCommentAutomation_folderId_idx",
+        "e|idx|public.FBCommentAutomation_folderId_idx",
+        "n|rel|public.FBCommentAutomation_folderId_idx"
+      ],
+      "reads": [
+        "n|tbl|public.FBCommentAutomation",
+        "n|sch|public",
+        "n|col|public.FBCommentAutomation.folderId"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "FBCommentAutomationEvent",
+        "FBCommentAutomationEvent_dedup_idx"
+      ],
+      "writes": [
+        "s|idx|public.FBCommentAutomationEvent_dedup_idx",
+        "n|idx|public.FBCommentAutomationEvent_dedup_idx",
+        "e|idx|public.FBCommentAutomationEvent_dedup_idx",
+        "n|rel|public.FBCommentAutomationEvent_dedup_idx"
+      ],
+      "reads": [
+        "n|tbl|public.FBCommentAutomationEvent",
+        "n|sch|public",
+        "n|col|public.FBCommentAutomationEvent.automationId",
+        "n|col|public.FBCommentAutomationEvent.commentId",
+        "n|col|public.FBCommentAutomationEvent.replyChannel"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "FBCommentAutomationEvent",
+        "FBCommentAutomationEvent_automation_occurredAt_idx"
+      ],
+      "writes": [
+        "s|idx|public.FBCommentAutomationEvent_automation_occurredAt_idx",
+        "n|idx|public.FBCommentAutomationEvent_automation_occurredAt_idx",
+        "e|idx|public.FBCommentAutomationEvent_automation_occurredAt_idx",
+        "n|rel|public.FBCommentAutomationEvent_automation_occurredAt_idx"
+      ],
+      "reads": [
+        "n|tbl|public.FBCommentAutomationEvent",
+        "n|sch|public",
+        "n|col|public.FBCommentAutomationEvent.workspaceId",
+        "n|col|public.FBCommentAutomationEvent.automationId",
+        "n|col|public.FBCommentAutomationEvent.occurredAt"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "FBCommentAutomationEvent",
+        "FBCommentAutomationEvent_contactId_idx"
+      ],
+      "writes": [
+        "s|idx|public.FBCommentAutomationEvent_contactId_idx",
+        "n|idx|public.FBCommentAutomationEvent_contactId_idx",
+        "e|idx|public.FBCommentAutomationEvent_contactId_idx",
+        "n|rel|public.FBCommentAutomationEvent_contactId_idx"
+      ],
+      "reads": [
+        "n|tbl|public.FBCommentAutomationEvent",
+        "n|sch|public",
+        "n|col|public.FBCommentAutomationEvent.contactId"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "FBCommentAutomationEvent",
+        "FBCommentAutomationEvent_contactInboxId_idx"
+      ],
+      "writes": [
+        "s|idx|public.FBCommentAutomationEvent_contactInboxId_idx",
+        "n|idx|public.FBCommentAutomationEvent_contactInboxId_idx",
+        "e|idx|public.FBCommentAutomationEvent_contactInboxId_idx",
+        "n|rel|public.FBCommentAutomationEvent_contactInboxId_idx"
+      ],
+      "reads": [
+        "n|tbl|public.FBCommentAutomationEvent",
+        "n|sch|public",
+        "n|col|public.FBCommentAutomationEvent.contactInboxId"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "FBCommentAutomationEvent",
+        "FBCommentAutomationEvent_private_unseen_idx"
+      ],
+      "writes": [
+        "s|idx|public.FBCommentAutomationEvent_private_unseen_idx",
+        "n|idx|public.FBCommentAutomationEvent_private_unseen_idx",
+        "e|idx|public.FBCommentAutomationEvent_private_unseen_idx",
+        "n|rel|public.FBCommentAutomationEvent_private_unseen_idx"
+      ],
+      "reads": [
+        "n|tbl|public.FBCommentAutomationEvent",
+        "n|sch|public",
+        "n|col|public.FBCommentAutomationEvent.contactInboxId"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "FBCommentAutomationEvent",
+        "FBCommentAutomationEvent_failed_createdAt_idx"
+      ],
+      "writes": [
+        "s|idx|public.FBCommentAutomationEvent_failed_createdAt_idx",
+        "n|idx|public.FBCommentAutomationEvent_failed_createdAt_idx",
+        "e|idx|public.FBCommentAutomationEvent_failed_createdAt_idx",
+        "n|rel|public.FBCommentAutomationEvent_failed_createdAt_idx"
+      ],
+      "reads": [
+        "n|tbl|public.FBCommentAutomationEvent",
+        "n|sch|public",
+        "n|col|public.FBCommentAutomationEvent.createdAt"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "FBCommentAutomationMiss",
+        "FBCommentAutomationMiss_dedup_idx"
+      ],
+      "writes": [
+        "s|idx|public.FBCommentAutomationMiss_dedup_idx",
+        "n|idx|public.FBCommentAutomationMiss_dedup_idx",
+        "e|idx|public.FBCommentAutomationMiss_dedup_idx",
+        "n|rel|public.FBCommentAutomationMiss_dedup_idx"
+      ],
+      "reads": [
+        "n|tbl|public.FBCommentAutomationMiss",
+        "n|sch|public",
+        "n|col|public.FBCommentAutomationMiss.automationId",
+        "n|col|public.FBCommentAutomationMiss.commentId"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "FBCommentAutomationMiss",
+        "FBCommentAutomationMiss_automation_occurredAt_idx"
+      ],
+      "writes": [
+        "s|idx|public.FBCommentAutomationMiss_automation_occurredAt_idx",
+        "n|idx|public.FBCommentAutomationMiss_automation_occurredAt_idx",
+        "e|idx|public.FBCommentAutomationMiss_automation_occurredAt_idx",
+        "n|rel|public.FBCommentAutomationMiss_automation_occurredAt_idx"
+      ],
+      "reads": [
+        "n|tbl|public.FBCommentAutomationMiss",
+        "n|sch|public",
+        "n|col|public.FBCommentAutomationMiss.workspaceId",
+        "n|col|public.FBCommentAutomationMiss.automationId",
+        "n|col|public.FBCommentAutomationMiss.occurredAt"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "FBCommentAutomationMiss",
+        "FBCommentAutomationMiss_contactId_idx"
+      ],
+      "writes": [
+        "s|idx|public.FBCommentAutomationMiss_contactId_idx",
+        "n|idx|public.FBCommentAutomationMiss_contactId_idx",
+        "e|idx|public.FBCommentAutomationMiss_contactId_idx",
+        "n|rel|public.FBCommentAutomationMiss_contactId_idx"
+      ],
+      "reads": [
+        "n|tbl|public.FBCommentAutomationMiss",
+        "n|sch|public",
+        "n|col|public.FBCommentAutomationMiss.contactId"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "FBCommentAutomationMiss",
+        "FBCommentAutomationMiss_contactInboxId_idx"
+      ],
+      "writes": [
+        "s|idx|public.FBCommentAutomationMiss_contactInboxId_idx",
+        "n|idx|public.FBCommentAutomationMiss_contactInboxId_idx",
+        "e|idx|public.FBCommentAutomationMiss_contactInboxId_idx",
+        "n|rel|public.FBCommentAutomationMiss_contactInboxId_idx"
+      ],
+      "reads": [
+        "n|tbl|public.FBCommentAutomationMiss",
+        "n|sch|public",
+        "n|col|public.FBCommentAutomationMiss.contactInboxId"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "FBCommentAutomationReply",
+        "FBCommentAutomationReply_dedup_idx"
+      ],
+      "writes": [
+        "s|idx|public.FBCommentAutomationReply_dedup_idx",
+        "n|idx|public.FBCommentAutomationReply_dedup_idx",
+        "e|idx|public.FBCommentAutomationReply_dedup_idx",
+        "n|rel|public.FBCommentAutomationReply_dedup_idx"
+      ],
+      "reads": [
+        "n|tbl|public.FBCommentAutomationReply",
+        "n|sch|public",
+        "n|col|public.FBCommentAutomationReply.automationId",
+        "n|col|public.FBCommentAutomationReply.contactId",
+        "n|col|public.FBCommentAutomationReply.postId"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "FBCommentAutomationReply",
+        "FBCommentAutomationReply_contactId_idx"
+      ],
+      "writes": [
+        "s|idx|public.FBCommentAutomationReply_contactId_idx",
+        "n|idx|public.FBCommentAutomationReply_contactId_idx",
+        "e|idx|public.FBCommentAutomationReply_contactId_idx",
+        "n|rel|public.FBCommentAutomationReply_contactId_idx"
+      ],
+      "reads": [
+        "n|tbl|public.FBCommentAutomationReply",
+        "n|sch|public",
+        "n|col|public.FBCommentAutomationReply.contactId"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "FBCommentAutomation"
+      ],
+      "writes": [
+        "s|fk|public.FBCommentAutomation.FBCommentAutomation_workspaceId_Workspace_id_fkey",
+        "n|fk|public.FBCommentAutomation.FBCommentAutomation_workspaceId_Workspace_id_fkey",
+        "e|fk|public.FBCommentAutomation.FBCommentAutomation_workspaceId_Workspace_id_fkey",
+        "n|con|public.FBCommentAutomation.FBCommentAutomation_workspaceId_Workspace_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.FBCommentAutomation",
+        "n|sch|public",
+        "n|tbl|public.Workspace",
+        "n|sch|public",
+        "n|col|public.FBCommentAutomation.workspaceId",
+        "n|col|public.Workspace.id",
+        "e|uniqueness|public.Workspace.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "FBCommentAutomation"
+      ],
+      "writes": [
+        "s|fk|public.FBCommentAutomation.FBCommentAutomation_folderId_Folder_id_fkey",
+        "n|fk|public.FBCommentAutomation.FBCommentAutomation_folderId_Folder_id_fkey",
+        "e|fk|public.FBCommentAutomation.FBCommentAutomation_folderId_Folder_id_fkey",
+        "n|con|public.FBCommentAutomation.FBCommentAutomation_folderId_Folder_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.FBCommentAutomation",
+        "n|sch|public",
+        "n|tbl|public.Folder",
+        "n|sch|public",
+        "n|col|public.FBCommentAutomation.folderId",
+        "n|col|public.Folder.id",
+        "e|uniqueness|public.Folder.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "FBCommentAutomationEvent"
+      ],
+      "writes": [
+        "s|fk|public.FBCommentAutomationEvent.FBCommentAutomationEvent_workspaceId_Workspace_id_fkey",
+        "n|fk|public.FBCommentAutomationEvent.FBCommentAutomationEvent_workspaceId_Workspace_id_fkey",
+        "e|fk|public.FBCommentAutomationEvent.FBCommentAutomationEvent_workspaceId_Workspace_id_fkey",
+        "n|con|public.FBCommentAutomationEvent.FBCommentAutomationEvent_workspaceId_Workspace_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.FBCommentAutomationEvent",
+        "n|sch|public",
+        "n|tbl|public.Workspace",
+        "n|sch|public",
+        "n|col|public.FBCommentAutomationEvent.workspaceId",
+        "n|col|public.Workspace.id",
+        "e|uniqueness|public.Workspace.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "FBCommentAutomationEvent"
+      ],
+      "writes": [
+        "s|fk|public.FBCommentAutomationEvent.FBCommentAutomationEvent_LOfdyJGW0vJy_fkey",
+        "n|fk|public.FBCommentAutomationEvent.FBCommentAutomationEvent_LOfdyJGW0vJy_fkey",
+        "e|fk|public.FBCommentAutomationEvent.FBCommentAutomationEvent_LOfdyJGW0vJy_fkey",
+        "n|con|public.FBCommentAutomationEvent.FBCommentAutomationEvent_LOfdyJGW0vJy_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.FBCommentAutomationEvent",
+        "n|sch|public",
+        "n|tbl|public.FBCommentAutomation",
+        "n|sch|public",
+        "n|col|public.FBCommentAutomationEvent.automationId",
+        "n|col|public.FBCommentAutomation.id",
+        "e|uniqueness|public.FBCommentAutomation.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "FBCommentAutomationEvent"
+      ],
+      "writes": [
+        "s|fk|public.FBCommentAutomationEvent.FBCommentAutomationEvent_contactId_Contact_id_fkey",
+        "n|fk|public.FBCommentAutomationEvent.FBCommentAutomationEvent_contactId_Contact_id_fkey",
+        "e|fk|public.FBCommentAutomationEvent.FBCommentAutomationEvent_contactId_Contact_id_fkey",
+        "n|con|public.FBCommentAutomationEvent.FBCommentAutomationEvent_contactId_Contact_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.FBCommentAutomationEvent",
+        "n|sch|public",
+        "n|tbl|public.Contact",
+        "n|sch|public",
+        "n|col|public.FBCommentAutomationEvent.contactId",
+        "n|col|public.Contact.id",
+        "e|uniqueness|public.Contact.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "FBCommentAutomationEvent"
+      ],
+      "writes": [
+        "s|fk|public.FBCommentAutomationEvent.FBCommentAutomationEvent_contactInboxId_ContactInbox_id_fkey",
+        "n|fk|public.FBCommentAutomationEvent.FBCommentAutomationEvent_contactInboxId_ContactInbox_id_fkey",
+        "e|fk|public.FBCommentAutomationEvent.FBCommentAutomationEvent_contactInboxId_ContactInbox_id_fkey",
+        "n|con|public.FBCommentAutomationEvent.FBCommentAutomationEvent_contactInboxId_ContactInbox_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.FBCommentAutomationEvent",
+        "n|sch|public",
+        "n|tbl|public.ContactInbox",
+        "n|sch|public",
+        "n|col|public.FBCommentAutomationEvent.contactInboxId",
+        "n|col|public.ContactInbox.id",
+        "e|uniqueness|public.ContactInbox.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "FBCommentAutomationMiss"
+      ],
+      "writes": [
+        "s|fk|public.FBCommentAutomationMiss.FBCommentAutomationMiss_workspaceId_Workspace_id_fkey",
+        "n|fk|public.FBCommentAutomationMiss.FBCommentAutomationMiss_workspaceId_Workspace_id_fkey",
+        "e|fk|public.FBCommentAutomationMiss.FBCommentAutomationMiss_workspaceId_Workspace_id_fkey",
+        "n|con|public.FBCommentAutomationMiss.FBCommentAutomationMiss_workspaceId_Workspace_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.FBCommentAutomationMiss",
+        "n|sch|public",
+        "n|tbl|public.Workspace",
+        "n|sch|public",
+        "n|col|public.FBCommentAutomationMiss.workspaceId",
+        "n|col|public.Workspace.id",
+        "e|uniqueness|public.Workspace.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "FBCommentAutomationMiss"
+      ],
+      "writes": [
+        "s|fk|public.FBCommentAutomationMiss.FBCommentAutomationMiss_4mfgnR9RsQNo_fkey",
+        "n|fk|public.FBCommentAutomationMiss.FBCommentAutomationMiss_4mfgnR9RsQNo_fkey",
+        "e|fk|public.FBCommentAutomationMiss.FBCommentAutomationMiss_4mfgnR9RsQNo_fkey",
+        "n|con|public.FBCommentAutomationMiss.FBCommentAutomationMiss_4mfgnR9RsQNo_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.FBCommentAutomationMiss",
+        "n|sch|public",
+        "n|tbl|public.FBCommentAutomation",
+        "n|sch|public",
+        "n|col|public.FBCommentAutomationMiss.automationId",
+        "n|col|public.FBCommentAutomation.id",
+        "e|uniqueness|public.FBCommentAutomation.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "FBCommentAutomationMiss"
+      ],
+      "writes": [
+        "s|fk|public.FBCommentAutomationMiss.FBCommentAutomationMiss_contactId_Contact_id_fkey",
+        "n|fk|public.FBCommentAutomationMiss.FBCommentAutomationMiss_contactId_Contact_id_fkey",
+        "e|fk|public.FBCommentAutomationMiss.FBCommentAutomationMiss_contactId_Contact_id_fkey",
+        "n|con|public.FBCommentAutomationMiss.FBCommentAutomationMiss_contactId_Contact_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.FBCommentAutomationMiss",
+        "n|sch|public",
+        "n|tbl|public.Contact",
+        "n|sch|public",
+        "n|col|public.FBCommentAutomationMiss.contactId",
+        "n|col|public.Contact.id",
+        "e|uniqueness|public.Contact.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "FBCommentAutomationMiss"
+      ],
+      "writes": [
+        "s|fk|public.FBCommentAutomationMiss.FBCommentAutomationMiss_contactInboxId_ContactInbox_id_fkey",
+        "n|fk|public.FBCommentAutomationMiss.FBCommentAutomationMiss_contactInboxId_ContactInbox_id_fkey",
+        "e|fk|public.FBCommentAutomationMiss.FBCommentAutomationMiss_contactInboxId_ContactInbox_id_fkey",
+        "n|con|public.FBCommentAutomationMiss.FBCommentAutomationMiss_contactInboxId_ContactInbox_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.FBCommentAutomationMiss",
+        "n|sch|public",
+        "n|tbl|public.ContactInbox",
+        "n|sch|public",
+        "n|col|public.FBCommentAutomationMiss.contactInboxId",
+        "n|col|public.ContactInbox.id",
+        "e|uniqueness|public.ContactInbox.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "FBCommentAutomationReply"
+      ],
+      "writes": [
+        "s|fk|public.FBCommentAutomationReply.FBCommentAutomationReply_Q6yXIfuQcsD0_fkey",
+        "n|fk|public.FBCommentAutomationReply.FBCommentAutomationReply_Q6yXIfuQcsD0_fkey",
+        "e|fk|public.FBCommentAutomationReply.FBCommentAutomationReply_Q6yXIfuQcsD0_fkey",
+        "n|con|public.FBCommentAutomationReply.FBCommentAutomationReply_Q6yXIfuQcsD0_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.FBCommentAutomationReply",
+        "n|sch|public",
+        "n|tbl|public.FBCommentAutomation",
+        "n|sch|public",
+        "n|col|public.FBCommentAutomationReply.automationId",
+        "n|col|public.FBCommentAutomation.id",
+        "e|uniqueness|public.FBCommentAutomation.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "FBCommentAutomationReply"
+      ],
+      "writes": [
+        "s|fk|public.FBCommentAutomationReply.FBCommentAutomationReply_contactId_Contact_id_fkey",
+        "n|fk|public.FBCommentAutomationReply.FBCommentAutomationReply_contactId_Contact_id_fkey",
+        "e|fk|public.FBCommentAutomationReply.FBCommentAutomationReply_contactId_Contact_id_fkey",
+        "n|con|public.FBCommentAutomationReply.FBCommentAutomationReply_contactId_Contact_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.FBCommentAutomationReply",
+        "n|sch|public",
+        "n|tbl|public.Contact",
+        "n|sch|public",
+        "n|col|public.FBCommentAutomationReply.contactId",
+        "n|col|public.Contact.id",
+        "e|uniqueness|public.Contact.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "FBCommentAutomationReply"
+      ],
+      "writes": [
+        "s|fk|public.FBCommentAutomationReply.FBCommentAutomationReply_workspaceId_Workspace_id_fkey",
+        "n|fk|public.FBCommentAutomationReply.FBCommentAutomationReply_workspaceId_Workspace_id_fkey",
+        "e|fk|public.FBCommentAutomationReply.FBCommentAutomationReply_workspaceId_Workspace_id_fkey",
+        "n|con|public.FBCommentAutomationReply.FBCommentAutomationReply_workspaceId_Workspace_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.FBCommentAutomationReply",
+        "n|sch|public",
+        "n|tbl|public.Workspace",
+        "n|sch|public",
+        "n|col|public.FBCommentAutomationReply.workspaceId",
+        "n|col|public.Workspace.id",
+        "e|uniqueness|public.Workspace.id"
+      ]
+    },
+    {
+      "statementType": "drop_enum",
+      "statementTarget": [
+        "enum",
+        "public",
+        "commentAutomationType"
+      ],
+      "writes": [
+        "s|enum|public.commentAutomationType",
+        "n|enum|public.commentAutomationType",
+        "e|enum|public.commentAutomationType",
+        "n|type|public.commentAutomationType"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "name": "FBCommentAutomation",
+        "isRlsEnabled": false,
+        "entityType": "tables"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "name": "FBCommentAutomationEvent",
+        "isRlsEnabled": false,
+        "entityType": "tables"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "name": "FBCommentAutomationMiss",
+        "isRlsEnabled": false,
+        "entityType": "tables"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "name": "FBCommentAutomationReply",
+        "isRlsEnabled": false,
+        "entityType": "tables"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "name": "fbCommentAutomationType",
+        "values": [
+          "messenger",
+          "instagram",
+          "instagramFacebook",
+          "threads"
+        ],
+        "entityType": "enums"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "Broadcast",
+        "name": "audienceRangeStart",
+        "type": "integer",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "Broadcast",
+        "name": "audienceRangeEnd",
+        "type": "integer",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "Broadcast",
+        "name": "sendRatePerMinute",
+        "type": "integer",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "FBCommentAutomation",
+        "name": "id",
+        "type": "bigint",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "FBCommentAutomation",
+        "name": "createdAt",
+        "type": "timestamp(6) with time zone",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "now()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "FBCommentAutomation",
+        "name": "updatedAt",
+        "type": "timestamp(6) with time zone",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "now()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "FBCommentAutomation",
+        "name": "name",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "FBCommentAutomation",
+        "name": "workspaceId",
+        "type": "bigint",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "FBCommentAutomation",
+        "name": "folderId",
+        "type": "bigint",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "FBCommentAutomation",
+        "name": "type",
+        "type": "fbCommentAutomationType",
+        "typeSchema": "public",
+        "notNull": true,
+        "dimensions": 0,
+        "default": "'messenger'",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "FBCommentAutomation",
+        "name": "isActive",
+        "type": "boolean",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "true",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "FBCommentAutomation",
+        "name": "startTime",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "FBCommentAutomation",
+        "name": "endTime",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "FBCommentAutomation",
+        "name": "repliesCount",
+        "type": "integer",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "0",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "FBCommentAutomation",
+        "name": "sentCount",
+        "type": "integer",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "0",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "FBCommentAutomation",
+        "name": "deliveredCount",
+        "type": "integer",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "0",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "FBCommentAutomation",
+        "name": "seenCount",
+        "type": "integer",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "0",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "FBCommentAutomation",
+        "name": "clickedCount",
+        "type": "integer",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "0",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "FBCommentAutomation",
+        "name": "failedCount",
+        "type": "integer",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "0",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "FBCommentAutomation",
+        "name": "missedCount",
+        "type": "integer",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "0",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "FBCommentAutomation",
+        "name": "post",
+        "type": "jsonb",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "'{\"type\":\"all\",\"value\":[]}'",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "FBCommentAutomation",
+        "name": "privateReply",
+        "type": "jsonb",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "'{\"type\":\"text\",\"value\":\"\"}'",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "FBCommentAutomation",
+        "name": "publicReply",
+        "type": "jsonb",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "'{\"type\":\"none\",\"value\":null}'",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "FBCommentAutomation",
+        "name": "includeKeywords",
+        "type": "jsonb",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "'{\"type\":\"all\",\"value\":[]}'",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "FBCommentAutomation",
+        "name": "excludeKeywords",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 1,
+        "default": "ARRAY[]",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "FBCommentAutomation",
+        "name": "options",
+        "type": "jsonb",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "'{\"replyToNewContactsOnly\":false,\"replyOncePerUserPerPost\":false,\"likeUserComment\":false,\"replyToUsersWhoCommentedOnOtherPosts\":true,\"ignoreCommentReplies\":true,\"trackUserTags\":false}'",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "FBCommentAutomation",
+        "name": "hideComments",
+        "type": "jsonb",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "'{\"all\":false,\"hasPhoneNumber\":false,\"hasImage\":false,\"hasVideo\":false,\"hasLink\":false,\"hasKeywords\":false,\"keywords\":[],\"showCommentsAfter\":\"none\"}'",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "FBCommentAutomation",
+        "name": "replyAfter",
+        "type": "jsonb",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "'{\"type\":\"immediately\",\"value\":0}'",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "FBCommentAutomationEvent",
+        "name": "id",
+        "type": "bigint",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "FBCommentAutomationEvent",
+        "name": "createdAt",
+        "type": "timestamp(6) with time zone",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "now()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "FBCommentAutomationEvent",
+        "name": "updatedAt",
+        "type": "timestamp(6) with time zone",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "now()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "FBCommentAutomationEvent",
+        "name": "workspaceId",
+        "type": "bigint",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "FBCommentAutomationEvent",
+        "name": "automationId",
+        "type": "bigint",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "FBCommentAutomationEvent",
+        "name": "contactId",
+        "type": "bigint",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "FBCommentAutomationEvent",
+        "name": "contactInboxId",
+        "type": "bigint",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "FBCommentAutomationEvent",
+        "name": "postId",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "FBCommentAutomationEvent",
+        "name": "commentId",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "FBCommentAutomationEvent",
+        "name": "commentText",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "FBCommentAutomationEvent",
+        "name": "replyChannel",
+        "type": "commentAutomationReplyChannel",
+        "typeSchema": "public",
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "FBCommentAutomationEvent",
+        "name": "replyType",
+        "type": "commentAutomationReplyType",
+        "typeSchema": "public",
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "FBCommentAutomationEvent",
+        "name": "replyText",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "FBCommentAutomationEvent",
+        "name": "status",
+        "type": "commentAutomationEventStatus",
+        "typeSchema": "public",
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "FBCommentAutomationEvent",
+        "name": "deliveredAt",
+        "type": "timestamp(6) with time zone",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "FBCommentAutomationEvent",
+        "name": "seenAt",
+        "type": "timestamp(6) with time zone",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "FBCommentAutomationEvent",
+        "name": "clickedAt",
+        "type": "timestamp(6) with time zone",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "FBCommentAutomationEvent",
+        "name": "failedAt",
+        "type": "timestamp(6) with time zone",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "FBCommentAutomationEvent",
+        "name": "errorDetail",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "FBCommentAutomationEvent",
+        "name": "httpCode",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "FBCommentAutomationEvent",
+        "name": "occurredAt",
+        "type": "timestamp(6) with time zone",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "FBCommentAutomationMiss",
+        "name": "id",
+        "type": "bigint",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "FBCommentAutomationMiss",
+        "name": "createdAt",
+        "type": "timestamp(6) with time zone",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "now()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "FBCommentAutomationMiss",
+        "name": "updatedAt",
+        "type": "timestamp(6) with time zone",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "now()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "FBCommentAutomationMiss",
+        "name": "workspaceId",
+        "type": "bigint",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "FBCommentAutomationMiss",
+        "name": "automationId",
+        "type": "bigint",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "FBCommentAutomationMiss",
+        "name": "contactId",
+        "type": "bigint",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "FBCommentAutomationMiss",
+        "name": "contactInboxId",
+        "type": "bigint",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "FBCommentAutomationMiss",
+        "name": "postId",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "FBCommentAutomationMiss",
+        "name": "commentId",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "FBCommentAutomationMiss",
+        "name": "commentText",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "FBCommentAutomationMiss",
+        "name": "reason",
+        "type": "commentAutomationMissReason",
+        "typeSchema": "public",
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "FBCommentAutomationMiss",
+        "name": "occurredAt",
+        "type": "timestamp(6) with time zone",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "FBCommentAutomationReply",
+        "name": "id",
+        "type": "bigint",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "FBCommentAutomationReply",
+        "name": "createdAt",
+        "type": "timestamp(6) with time zone",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "now()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "FBCommentAutomationReply",
+        "name": "updatedAt",
+        "type": "timestamp(6) with time zone",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "now()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "FBCommentAutomationReply",
+        "name": "automationId",
+        "type": "bigint",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "FBCommentAutomationReply",
+        "name": "contactId",
+        "type": "bigint",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "FBCommentAutomationReply",
+        "name": "postId",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "FBCommentAutomationReply",
+        "name": "workspaceId",
+        "type": "bigint",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "FBCommentAutomation",
+        "name": "FBCommentAutomation_workspaceId_idx",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "workspaceId",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "FBCommentAutomation",
+        "name": "FBCommentAutomation_folderId_idx",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "folderId",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "FBCommentAutomationEvent",
+        "name": "FBCommentAutomationEvent_dedup_idx",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "automationId",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "commentId",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "replyChannel",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": true,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "FBCommentAutomationEvent",
+        "name": "FBCommentAutomationEvent_automation_occurredAt_idx",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "workspaceId",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "automationId",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "occurredAt",
+            "isExpression": false,
+            "asc": false,
+            "nullsFirst": true,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "FBCommentAutomationEvent",
+        "name": "FBCommentAutomationEvent_contactId_idx",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "contactId",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "FBCommentAutomationEvent",
+        "name": "FBCommentAutomationEvent_contactInboxId_idx",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "contactInboxId",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "FBCommentAutomationEvent",
+        "name": "FBCommentAutomationEvent_private_unseen_idx",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "contactInboxId",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": "\"replyChannel\" = 'private' AND \"deliveredAt\" IS NOT NULL AND \"seenAt\" IS NULL",
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "FBCommentAutomationEvent",
+        "name": "FBCommentAutomationEvent_failed_createdAt_idx",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "createdAt",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": "\"status\" = 'failed'",
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "FBCommentAutomationMiss",
+        "name": "FBCommentAutomationMiss_dedup_idx",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "automationId",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "commentId",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": true,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "FBCommentAutomationMiss",
+        "name": "FBCommentAutomationMiss_automation_occurredAt_idx",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "workspaceId",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "automationId",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "occurredAt",
+            "isExpression": false,
+            "asc": false,
+            "nullsFirst": true,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "FBCommentAutomationMiss",
+        "name": "FBCommentAutomationMiss_contactId_idx",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "contactId",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "FBCommentAutomationMiss",
+        "name": "FBCommentAutomationMiss_contactInboxId_idx",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "contactInboxId",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "FBCommentAutomationReply",
+        "name": "FBCommentAutomationReply_dedup_idx",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "automationId",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "contactId",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "postId",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": true,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "FBCommentAutomationReply",
+        "name": "FBCommentAutomationReply_contactId_idx",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "contactId",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "FBCommentAutomation",
+        "name": "FBCommentAutomation_workspaceId_Workspace_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "workspaceId"
+        ],
+        "schemaTo": "public",
+        "tableTo": "Workspace",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "CASCADE",
+        "onDelete": "CASCADE",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "FBCommentAutomation",
+        "name": "FBCommentAutomation_folderId_Folder_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "folderId"
+        ],
+        "schemaTo": "public",
+        "tableTo": "Folder",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "CASCADE",
+        "onDelete": "SET NULL",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "FBCommentAutomationEvent",
+        "name": "FBCommentAutomationEvent_workspaceId_Workspace_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "workspaceId"
+        ],
+        "schemaTo": "public",
+        "tableTo": "Workspace",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "CASCADE",
+        "onDelete": "CASCADE",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "FBCommentAutomationEvent",
+        "name": "FBCommentAutomationEvent_LOfdyJGW0vJy_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "automationId"
+        ],
+        "schemaTo": "public",
+        "tableTo": "FBCommentAutomation",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "CASCADE",
+        "onDelete": "CASCADE",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "FBCommentAutomationEvent",
+        "name": "FBCommentAutomationEvent_contactId_Contact_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "contactId"
+        ],
+        "schemaTo": "public",
+        "tableTo": "Contact",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "CASCADE",
+        "onDelete": "SET NULL",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "FBCommentAutomationEvent",
+        "name": "FBCommentAutomationEvent_contactInboxId_ContactInbox_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "contactInboxId"
+        ],
+        "schemaTo": "public",
+        "tableTo": "ContactInbox",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "CASCADE",
+        "onDelete": "SET NULL",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "FBCommentAutomationMiss",
+        "name": "FBCommentAutomationMiss_workspaceId_Workspace_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "workspaceId"
+        ],
+        "schemaTo": "public",
+        "tableTo": "Workspace",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "CASCADE",
+        "onDelete": "CASCADE",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "FBCommentAutomationMiss",
+        "name": "FBCommentAutomationMiss_4mfgnR9RsQNo_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "automationId"
+        ],
+        "schemaTo": "public",
+        "tableTo": "FBCommentAutomation",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "CASCADE",
+        "onDelete": "CASCADE",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "FBCommentAutomationMiss",
+        "name": "FBCommentAutomationMiss_contactId_Contact_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "contactId"
+        ],
+        "schemaTo": "public",
+        "tableTo": "Contact",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "CASCADE",
+        "onDelete": "SET NULL",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "FBCommentAutomationMiss",
+        "name": "FBCommentAutomationMiss_contactInboxId_ContactInbox_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "contactInboxId"
+        ],
+        "schemaTo": "public",
+        "tableTo": "ContactInbox",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "CASCADE",
+        "onDelete": "SET NULL",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "FBCommentAutomationReply",
+        "name": "FBCommentAutomationReply_Q6yXIfuQcsD0_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "automationId"
+        ],
+        "schemaTo": "public",
+        "tableTo": "FBCommentAutomation",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "CASCADE",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "FBCommentAutomationReply",
+        "name": "FBCommentAutomationReply_contactId_Contact_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "contactId"
+        ],
+        "schemaTo": "public",
+        "tableTo": "Contact",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "CASCADE",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "FBCommentAutomationReply",
+        "name": "FBCommentAutomationReply_workspaceId_Workspace_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "workspaceId"
+        ],
+        "schemaTo": "public",
+        "tableTo": "Workspace",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "CASCADE",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "FBCommentAutomation",
+        "name": "FBCommentAutomation_pkey",
+        "columns": [
+          "id"
+        ],
+        "nameExplicit": false,
+        "entityType": "pks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "FBCommentAutomationEvent",
+        "name": "FBCommentAutomationEvent_pkey",
+        "columns": [
+          "id"
+        ],
+        "nameExplicit": false,
+        "entityType": "pks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "FBCommentAutomationMiss",
+        "name": "FBCommentAutomationMiss_pkey",
+        "columns": [
+          "id"
+        ],
+        "nameExplicit": false,
+        "entityType": "pks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "FBCommentAutomationReply",
+        "name": "FBCommentAutomationReply_pkey",
+        "columns": [
+          "id"
+        ],
+        "nameExplicit": false,
+        "entityType": "pks"
+      }
+    },
+    {
+      "op": "drop",
+      "key": "tables\u0000[\"public\",\"CommentAutomation\"]"
+    },
+    {
+      "op": "drop",
+      "key": "tables\u0000[\"public\",\"CommentAutomationEvent\"]"
+    },
+    {
+      "op": "drop",
+      "key": "tables\u0000[\"public\",\"CommentAutomationMiss\"]"
+    },
+    {
+      "op": "drop",
+      "key": "tables\u0000[\"public\",\"CommentAutomationReply\"]"
+    },
+    {
+      "op": "drop",
+      "key": "enums\u0000[\"public\",\"commentAutomationType\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"CommentAutomation\",\"id\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"CommentAutomation\",\"createdAt\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"CommentAutomation\",\"updatedAt\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"CommentAutomation\",\"name\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"CommentAutomation\",\"workspaceId\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"CommentAutomation\",\"folderId\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"CommentAutomation\",\"type\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"CommentAutomation\",\"isActive\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"CommentAutomation\",\"startTime\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"CommentAutomation\",\"endTime\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"CommentAutomation\",\"repliesCount\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"CommentAutomation\",\"sentCount\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"CommentAutomation\",\"deliveredCount\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"CommentAutomation\",\"seenCount\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"CommentAutomation\",\"clickedCount\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"CommentAutomation\",\"failedCount\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"CommentAutomation\",\"missedCount\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"CommentAutomation\",\"post\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"CommentAutomation\",\"privateReply\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"CommentAutomation\",\"publicReply\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"CommentAutomation\",\"includeKeywords\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"CommentAutomation\",\"excludeKeywords\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"CommentAutomation\",\"options\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"CommentAutomation\",\"hideComments\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"CommentAutomation\",\"replyAfter\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"CommentAutomationEvent\",\"id\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"CommentAutomationEvent\",\"createdAt\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"CommentAutomationEvent\",\"updatedAt\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"CommentAutomationEvent\",\"workspaceId\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"CommentAutomationEvent\",\"automationId\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"CommentAutomationEvent\",\"contactId\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"CommentAutomationEvent\",\"contactInboxId\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"CommentAutomationEvent\",\"postId\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"CommentAutomationEvent\",\"commentId\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"CommentAutomationEvent\",\"commentText\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"CommentAutomationEvent\",\"replyChannel\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"CommentAutomationEvent\",\"replyType\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"CommentAutomationEvent\",\"replyText\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"CommentAutomationEvent\",\"status\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"CommentAutomationEvent\",\"deliveredAt\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"CommentAutomationEvent\",\"seenAt\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"CommentAutomationEvent\",\"clickedAt\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"CommentAutomationEvent\",\"failedAt\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"CommentAutomationEvent\",\"errorDetail\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"CommentAutomationEvent\",\"httpCode\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"CommentAutomationEvent\",\"occurredAt\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"CommentAutomationMiss\",\"id\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"CommentAutomationMiss\",\"createdAt\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"CommentAutomationMiss\",\"updatedAt\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"CommentAutomationMiss\",\"workspaceId\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"CommentAutomationMiss\",\"automationId\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"CommentAutomationMiss\",\"contactId\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"CommentAutomationMiss\",\"contactInboxId\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"CommentAutomationMiss\",\"postId\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"CommentAutomationMiss\",\"commentId\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"CommentAutomationMiss\",\"commentText\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"CommentAutomationMiss\",\"reason\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"CommentAutomationMiss\",\"occurredAt\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"CommentAutomationReply\",\"id\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"CommentAutomationReply\",\"createdAt\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"CommentAutomationReply\",\"updatedAt\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"CommentAutomationReply\",\"automationId\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"CommentAutomationReply\",\"contactId\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"CommentAutomationReply\",\"postId\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"CommentAutomationReply\",\"workspaceId\"]"
+    },
+    {
+      "op": "drop",
+      "key": "indexes\u0000[\"public\",\"CommentAutomation_workspaceId_idx\"]"
+    },
+    {
+      "op": "drop",
+      "key": "indexes\u0000[\"public\",\"CommentAutomation_folderId_idx\"]"
+    },
+    {
+      "op": "drop",
+      "key": "indexes\u0000[\"public\",\"CommentAutomationEvent_dedup_idx\"]"
+    },
+    {
+      "op": "drop",
+      "key": "indexes\u0000[\"public\",\"CommentAutomationEvent_automation_occurredAt_idx\"]"
+    },
+    {
+      "op": "drop",
+      "key": "indexes\u0000[\"public\",\"CommentAutomationEvent_contactId_idx\"]"
+    },
+    {
+      "op": "drop",
+      "key": "indexes\u0000[\"public\",\"CommentAutomationEvent_contactInboxId_idx\"]"
+    },
+    {
+      "op": "drop",
+      "key": "indexes\u0000[\"public\",\"CommentAutomationEvent_private_unseen_idx\"]"
+    },
+    {
+      "op": "drop",
+      "key": "indexes\u0000[\"public\",\"CommentAutomationEvent_failed_createdAt_idx\"]"
+    },
+    {
+      "op": "drop",
+      "key": "indexes\u0000[\"public\",\"CommentAutomationMiss_dedup_idx\"]"
+    },
+    {
+      "op": "drop",
+      "key": "indexes\u0000[\"public\",\"CommentAutomationMiss_automation_occurredAt_idx\"]"
+    },
+    {
+      "op": "drop",
+      "key": "indexes\u0000[\"public\",\"CommentAutomationMiss_contactId_idx\"]"
+    },
+    {
+      "op": "drop",
+      "key": "indexes\u0000[\"public\",\"CommentAutomationMiss_contactInboxId_idx\"]"
+    },
+    {
+      "op": "drop",
+      "key": "indexes\u0000[\"public\",\"CommentAutomationReply_dedup_idx\"]"
+    },
+    {
+      "op": "drop",
+      "key": "indexes\u0000[\"public\",\"CommentAutomationReply_contactId_idx\"]"
+    },
+    {
+      "op": "drop",
+      "key": "fks\u0000[\"public\",\"CommentAutomation\",\"CommentAutomation_workspaceId_Workspace_id_fkey\"]"
+    },
+    {
+      "op": "drop",
+      "key": "fks\u0000[\"public\",\"CommentAutomation\",\"CommentAutomation_folderId_Folder_id_fkey\"]"
+    },
+    {
+      "op": "drop",
+      "key": "fks\u0000[\"public\",\"CommentAutomationEvent\",\"CommentAutomationEvent_workspaceId_Workspace_id_fkey\"]"
+    },
+    {
+      "op": "drop",
+      "key": "fks\u0000[\"public\",\"CommentAutomationEvent\",\"CommentAutomationEvent_automationId_CommentAutomation_id_fkey\"]"
+    },
+    {
+      "op": "drop",
+      "key": "fks\u0000[\"public\",\"CommentAutomationEvent\",\"CommentAutomationEvent_contactId_Contact_id_fkey\"]"
+    },
+    {
+      "op": "drop",
+      "key": "fks\u0000[\"public\",\"CommentAutomationEvent\",\"CommentAutomationEvent_contactInboxId_ContactInbox_id_fkey\"]"
+    },
+    {
+      "op": "drop",
+      "key": "fks\u0000[\"public\",\"CommentAutomationMiss\",\"CommentAutomationMiss_workspaceId_Workspace_id_fkey\"]"
+    },
+    {
+      "op": "drop",
+      "key": "fks\u0000[\"public\",\"CommentAutomationMiss\",\"CommentAutomationMiss_automationId_CommentAutomation_id_fkey\"]"
+    },
+    {
+      "op": "drop",
+      "key": "fks\u0000[\"public\",\"CommentAutomationMiss\",\"CommentAutomationMiss_contactId_Contact_id_fkey\"]"
+    },
+    {
+      "op": "drop",
+      "key": "fks\u0000[\"public\",\"CommentAutomationMiss\",\"CommentAutomationMiss_contactInboxId_ContactInbox_id_fkey\"]"
+    },
+    {
+      "op": "drop",
+      "key": "fks\u0000[\"public\",\"CommentAutomationReply\",\"CommentAutomationReply_automationId_CommentAutomation_id_fkey\"]"
+    },
+    {
+      "op": "drop",
+      "key": "fks\u0000[\"public\",\"CommentAutomationReply\",\"CommentAutomationReply_contactId_Contact_id_fkey\"]"
+    },
+    {
+      "op": "drop",
+      "key": "fks\u0000[\"public\",\"CommentAutomationReply\",\"CommentAutomationReply_workspaceId_Workspace_id_fkey\"]"
+    },
+    {
+      "op": "drop",
+      "key": "pks\u0000[\"public\",\"CommentAutomation\",\"CommentAutomation_pkey\"]"
+    },
+    {
+      "op": "drop",
+      "key": "pks\u0000[\"public\",\"CommentAutomationEvent\",\"CommentAutomationEvent_pkey\"]"
+    },
+    {
+      "op": "drop",
+      "key": "pks\u0000[\"public\",\"CommentAutomationMiss\",\"CommentAutomationMiss_pkey\"]"
+    },
+    {
+      "op": "drop",
+      "key": "pks\u0000[\"public\",\"CommentAutomationReply\",\"CommentAutomationReply_pkey\"]"
+    }
+  ]
+}

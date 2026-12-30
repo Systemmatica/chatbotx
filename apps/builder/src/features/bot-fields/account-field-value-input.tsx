@@ -9,17 +9,28 @@ import { InputField } from "@chatbotx.io/ui/components/form/input-field"
 import { SelectField } from "@chatbotx.io/ui/components/form/select-field"
 import { TextareaField } from "@chatbotx.io/ui/components/form/textarea-field"
 import { useTranslations } from "next-intl"
+import type { DatePickerProps } from "../workspaces/provider/workspace-display-settings-provider"
 
 type BotFieldValueInputProps = {
   name?: string
   type: CustomFieldType
   saveFormat?: "formatted" | "iso"
+  /**
+   * Workspace clock preference for the datetime picker (from
+   * `useTimeDisplayFormat`). Omitted = 24-hour. Only the display changes; the
+   * saved value keeps `saveFormat`.
+   */
+  datePickerProps?: DatePickerProps
+  /** Longest text a short-text value accepts. */
+  maxLength?: number
 }
 
 export const BotFieldValueInput = ({
   name = "value",
   saveFormat = "formatted",
   type,
+  datePickerProps,
+  maxLength,
 }: BotFieldValueInputProps) => {
   const t = useTranslations()
 
@@ -53,6 +64,7 @@ export const BotFieldValueInput = ({
           dateTimeFormat={dateTimeFormat}
           name={name}
           saveFormat={saveFormat}
+          {...datePickerProps}
         />
       )
     }
@@ -66,6 +78,7 @@ export const BotFieldValueInput = ({
     default:
       return (
         <InputField
+          maxLength={maxLength}
           name={name}
           placeholder={t("fields.shortText.placeholder")}
         />

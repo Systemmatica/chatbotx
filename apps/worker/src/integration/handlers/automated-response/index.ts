@@ -7,6 +7,7 @@ import { aiContextService } from "@chatbotx.io/ai/server"
 import { automatedResponseService } from "@chatbotx.io/automated-response"
 import {
   aiAgentService,
+  getContactInputAttachments,
   staffNotificationService,
   workspaceService,
 } from "@chatbotx.io/business"
@@ -21,23 +22,34 @@ import {
   findConversationAIContextState,
   getSafeSinceTime,
 } from "@chatbotx.io/database/repositories"
+import type {
+  ContactInboxModel,
+  ConversationModel,
+} from "@chatbotx.io/database/types"
 import { emit } from "@chatbotx.io/event-bus"
 import {
   DOCX_MIME_TYPES,
   IMAGE_MIME_TYPES,
   PDF_MIME_TYPES,
 } from "@chatbotx.io/sdk"
-import type { IntegrationJobProcessAutomatedResponse } from "@chatbotx.io/worker-config"
+import type { AIJobProcessAutomatedResponse } from "@chatbotx.io/worker-config"
 import type { ModelMessage } from "ai"
 import { normalizeError } from "universal-error-normalizer"
 import { sendTypingToChannel } from "../../../chat/handlers/send-message"
+import { orderAutoReplyModels } from "../../../lib/ai/auto-reply-models"
 import { detectConversationAndContactInbox } from "../../../lib/db"
 import { logger } from "../../../lib/logger"
 import { describeIncomingForStaff } from "../../staff-notify"
+import { TRIGGER_MESSAGE_LOOKBACK_MS } from "../shared/trigger-message"
 import { triggerDefaultReplyFlow } from "./default-reply"
-import { replyByAI } from "./replies"
-
-const TRIGGER_MESSAGE_LOOKBACK_MS = 7 * 24 * 60 * 60 * 1000
+import {
+  runGlobalRouter,
+  shouldStopAfterAutomatedResponse,
+  shouldStopAutomatedResponseAfterGlobalRouter,
+} from "./global-router"
+import { replyWithMatchingProducts } from "./product-search"
+import { RetryableReplyReadError, rethrowReplyReadError } from "./reply-read"
+import { runAgentReply } from "./run-agent-reply"
 
 const SUPPORTED_DOCUMENT_MIME_TYPES = new Set<string>([
   ...PDF_MIME_TYPES,
@@ -58,7 +70,7 @@ function isSupportedImageMimeType(mimeType: string): boolean {
 }
 
 export async function processAutomatedResponse(
-  props: IntegrationJobProcessAutomatedResponse["data"],
+  props: AIJobProcessAutomatedResponse["data"],
 ) {
   const { conversationId, contactInboxId, messageId } = props
   const { conversation, contactInbox } =
@@ -68,9 +80,16 @@ export async function processAutomatedResponse(
     })
 
   const workspace = await workspaceService.findById({
+    fresh: true,
     id: conversation.workspaceId,
   })
   if (!workspaceService.isActiveNow(workspace)) {
+    return
+  }
+  // Smart Delay can leave this job waiting while an agent takes over or an
+  // admin disables the bot. Re-check the freshly loaded conversation before
+  // any automation can create a reply, Flow job, or handoff side effect.
+  if (!conversation.botEnabled) {
     return
   }
   // Robustness against a stale/unmigrated row: fall back to `allTime`
@@ -89,7 +108,6 @@ export async function processAutomatedResponse(
         contactInbox.lastMessageAt ?? contactInbox.createdAt,
         TRIGGER_MESSAGE_LOOKBACK_MS,
       ) ?? new Date(0),
-    requireCompleteResults: true,
   })
   if (!triggerMessage) {
     logger.warn(
@@ -102,7 +120,9 @@ export async function processAutomatedResponse(
       "Automated response trigger message was not found",
     )
   }
-  const triggerAttachments = triggerMessage?.attachments ?? []
+  const triggerAttachments = triggerMessage
+    ? getContactInputAttachments(triggerMessage)
+    : []
   const isFileOnlyTrigger =
     triggerMessage?.senderType === "contact" &&
     !triggerMessage.text &&
@@ -117,11 +137,12 @@ export async function processAutomatedResponse(
     isSupportedDocumentMimeType(attachment.mimeType),
   )
 
-  const repliedByAutomatedResponse = await automatedResponseService.process({
+  const automatedResponseResult = await automatedResponseService.process({
     conversation,
     contactInbox,
+    triggerMessageId: messageId,
   })
-  if (repliedByAutomatedResponse) {
+  if (shouldStopAfterAutomatedResponse(automatedResponseResult)) {
     return
   }
 
@@ -135,16 +156,76 @@ export async function processAutomatedResponse(
       text: triggerMessage ? describeIncomingForStaff(triggerMessage) : "",
     })
 
+  // "Search Products": a message naming products is answered with them,
+  // after Keywords and before the global router / AI agent / default reply.
+  // Only once Keywords actually read this message and matched nothing — an
+  // empty debounce queue means another job took the message, possibly to a
+  // Keyword, and a product reply would then be a second answer.
+  if (
+    automatedResponseResult.status === "noMatch" &&
+    triggerMessage?.senderType === "contact" &&
+    triggerMessage.text &&
+    messageId &&
+    (await replyWithMatchingProducts({
+      conversation,
+      contactInbox,
+      messageId,
+      text: triggerMessage.text,
+    }))
+  ) {
+    return
+  }
+
+  // Keywords did not answer (the early return above). An empty debounce queue
+  // is not proof that the worker's trigger is invalid.
+  if (triggerMessage) {
+    const globalRouterResult = await runGlobalRouter({
+      contactId: contactInbox.contactId,
+      contactInboxId: contactInbox.id,
+      conversationId: conversation.id,
+      messageCreatedAt: triggerMessage.createdAt,
+      messageId,
+      senderType: triggerMessage.senderType,
+      text: triggerMessage.text,
+      workspaceId: conversation.workspaceId,
+      contactInbox,
+      conversation,
+      defaultReplyFrequency,
+      workspace,
+    })
+    if (shouldStopAutomatedResponseAfterGlobalRouter(globalRouterResult)) {
+      return
+    }
+    if (globalRouterResult === "retryableFailure") {
+      const error = new Error("Global Router dispatch failed before completion")
+      logger.error(
+        {
+          err: normalizeError(error),
+          conversationId: conversation.id,
+          messageId,
+          workspaceId: conversation.workspaceId,
+        },
+        "Global Router dispatch is retryable",
+      )
+      throw error
+    }
+  }
+
   try {
-    const aiAgent = await aiAgentService.findDefault(conversation.workspaceId)
+    const aiAgent = await aiAgentService
+      .findDefault(conversation.workspaceId)
+      .catch(rethrowReplyReadError)
 
     if (!aiAgent) {
       const defaultReplyResult = await triggerDefaultReplyFlow({
+        retryLookup: true,
         workspaceId: conversation.workspaceId,
         defaultReplyFlowId: workspace.defaultReply,
         defaultReplyFrequency,
         conversation,
         contactInbox,
+        triggerMessageId: messageId,
+        triggerMessageCreatedAt: triggerMessage?.createdAt,
         trackingContext: messageId
           ? {
               aiProvider: "none",
@@ -165,6 +246,8 @@ export async function processAutomatedResponse(
           eventType: "message:bot_received",
           workspaceId: conversation.workspaceId,
           conversationId: conversation.id,
+          channel: contactInbox.channel,
+          inboxId: contactInbox.inboxId,
           messageId,
           occurredAt: new Date(),
           hasResponse: false,
@@ -186,11 +269,21 @@ export async function processAutomatedResponse(
       return
     }
 
-    const aiAgentModels = aiAgentProviderModels.parse(aiAgent.models)
+    const aiAgentModels = orderAutoReplyModels(
+      aiAgentProviderModels.parse(aiAgent.models),
+      workspace,
+    )
+    const isAnsweredByAnotherJob = await claimMessagesForReply({
+      conversation,
+      contactInbox,
+      triggerMessageId: messageId,
+      triggerCreatedAt: triggerMessage?.createdAt,
+    })
     const aiContext = await aiContextService.getOrInitContext({
       workspaceId: conversation.workspaceId,
       conversationId: conversation.id,
       preferredModels: aiAgentModels,
+      excludeMessage: isAnsweredByAnotherJob,
     })
     const markerMessageId =
       aiContext?.markerMessageId ??
@@ -220,7 +313,7 @@ export async function processAutomatedResponse(
       })
 
       const newMessages = newDbMessages.flatMap((msg) => {
-        if (!msg.text) {
+        if (!msg.text || isAnsweredByAnotherJob(msg)) {
           return []
         }
         let role: "user" | "assistant" | null = null
@@ -244,6 +337,7 @@ export async function processAutomatedResponse(
       const refreshedContext =
         newMessages.length > 0
           ? await aiContextService.appendHistory({
+              agentId: aiAgent.id,
               conversationId: conversation.id,
               newMessages,
             })
@@ -269,7 +363,9 @@ export async function processAutomatedResponse(
           ) ?? new Date(0),
         workspaceId: conversation.workspaceId,
       })
-      const aiHistory = aiContextService.mapDbMessagesToContext(dbMessages)
+      const aiHistory = aiContextService.mapDbMessagesToContext(
+        dbMessages.filter((message) => !isAnsweredByAnotherJob(message)),
+      )
       messages = aiContextService.mapContextToModelMessages(aiHistory)
     }
 
@@ -300,15 +396,16 @@ export async function processAutomatedResponse(
     const typingIntervalId = setInterval(sendTyping, 4000)
 
     const startTime = Date.now()
-    let aiResult: Awaited<ReturnType<typeof replyByAI>>
+    let aiResult: Awaited<ReturnType<typeof runAgentReply>>
     try {
-      aiResult = await replyByAI({
+      aiResult = await runAgentReply({
         conversation,
         contactInbox,
         channel: contactInbox.channel,
         messages,
         aiAgent,
         triggerMessageId: messageId,
+        triggerMessageCreatedAt: triggerMessage?.createdAt,
         fileOnlyTrigger: isFileOnlyTrigger,
         allowedSystemFunctionIds: isFileOnlyTrigger
           ? getFileOnlySystemFunctionIds({
@@ -319,6 +416,7 @@ export async function processAutomatedResponse(
         summary,
         defaultReplyFlowId: workspace.defaultReply,
         defaultReplyFrequency,
+        workspaceTimezone: workspace.timezone ?? undefined,
       })
     } finally {
       clearInterval(typingIntervalId)
@@ -339,6 +437,8 @@ export async function processAutomatedResponse(
           eventType: "message:bot_received",
           workspaceId: conversation.workspaceId,
           conversationId: conversation.id,
+          channel: contactInbox.channel,
+          inboxId: contactInbox.inboxId,
           messageId,
           occurredAt: new Date(),
           hasResponse: true,
@@ -368,6 +468,8 @@ export async function processAutomatedResponse(
       defaultReplyFrequency,
       conversation,
       contactInbox,
+      triggerMessageId: messageId,
+      triggerMessageCreatedAt: triggerMessage?.createdAt,
       trackingContext: messageId
         ? {
             aiProvider: "none",
@@ -388,6 +490,8 @@ export async function processAutomatedResponse(
         eventType: "message:bot_received",
         workspaceId: conversation.workspaceId,
         conversationId: conversation.id,
+        channel: contactInbox.channel,
+        inboxId: contactInbox.inboxId,
         messageId,
         occurredAt: new Date(),
         hasResponse: false,
@@ -416,10 +520,50 @@ export async function processAutomatedResponse(
       },
       "[automated-response] triggerAutomatedResponse failed",
     )
-    if (isMessageStorageError(error)) {
+    if (
+      isMessageStorageError(error) ||
+      error instanceof ReplyClaimError ||
+      error instanceof RetryableReplyReadError
+    ) {
       throw error
     }
   }
+}
+
+type HistoryMessage = { id: string; senderType: string; createdAt: Date }
+
+/**
+ * The claim may have taken messages before failing: their jobs stop. The job
+ * retries, and the retry's claim finds them on record and answers them.
+ */
+class ReplyClaimError extends Error {}
+
+/**
+ * Takes the messages queued since the batch was read into this reply, then
+ * tells which customer messages another job answers: one still queued, or one
+ * stored after the trigger that this job does not own. Covering it here too
+ * would answer it twice. Replies always stay, so the model sees what was
+ * already answered.
+ */
+async function claimMessagesForReply(props: {
+  conversation: ConversationModel
+  contactInbox: ContactInboxModel
+  triggerMessageId: string
+  triggerCreatedAt: Date | undefined
+}): Promise<(message: HistoryMessage) => boolean> {
+  const cutoff = props.triggerCreatedAt ?? new Date()
+  const reply = await automatedResponseService
+    .claimQueuedMessagesForReply(props)
+    .catch((error: unknown) => {
+      throw new ReplyClaimError("Claiming queued messages failed", {
+        cause: error,
+      })
+    })
+
+  return (message) =>
+    message.senderType === "contact" &&
+    !reply.ownedIds.has(message.id) &&
+    (reply.queuedIds.has(message.id) || message.createdAt > cutoff)
 }
 
 function getFileOnlySystemFunctionIds(input: {

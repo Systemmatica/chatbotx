@@ -1,4 +1,5 @@
 import { SdkException } from "@chatbotx.io/sdk"
+import { formatGraphError } from "@chatbotx.io/utils/graph-error"
 import { isHTTPError } from "ky"
 import { logger } from "./lib/logger"
 
@@ -13,6 +14,8 @@ type ErrorBody = {
     code?: number
     type?: string
     message?: string
+    error_user_title?: string
+    error_user_msg?: string
     error_subcode?: number | string
     subcode?: number | string
   }
@@ -28,6 +31,24 @@ export type ChannelErrorSource = {
   message?: string
 }
 
+const UNSUPPORTED_FIELD_CODE = 100
+const UNSUPPORTED_FIELD_MESSAGE = /nonexisting field|unsupported/i
+
+/**
+ * A Graph "this field is not available" answer: code 100 with no subcode (a
+ * subcode such as 33 means a missing object, which is not a field problem), or
+ * a message that names a nonexisting or unsupported field.
+ */
+export function isUnsupportedFieldError(
+  source: Pick<ChannelErrorSource, "code" | "message" | "subCode">,
+): boolean {
+  if (Number(source.code) !== UNSUPPORTED_FIELD_CODE) {
+    return false
+  }
+  const hasSubCode = source.subCode !== undefined && source.subCode !== null
+  return !hasSubCode || UNSUPPORTED_FIELD_MESSAGE.test(source.message ?? "")
+}
+
 export function parseOriginError(originError: unknown): ChannelErrorSource {
   if (isHTTPError(originError)) {
     const body = asObject<ErrorBody>(originError.data)
@@ -37,7 +58,7 @@ export function parseOriginError(originError: unknown): ChannelErrorSource {
       code: err?.code,
       subCode: err?.error_subcode ?? err?.subcode,
       type: err?.type,
-      message: err?.message,
+      message: formatGraphError(err),
     }
   }
 
@@ -49,7 +70,7 @@ export function parseOriginError(originError: unknown): ChannelErrorSource {
       code: err?.code,
       subCode: err?.error_subcode ?? err?.subcode,
       type: err?.type,
-      message: err?.message,
+      message: formatGraphError(err),
     }
   }
 
@@ -61,7 +82,7 @@ export function parseOriginError(originError: unknown): ChannelErrorSource {
       code: err.code,
       subCode: err.error_subcode ?? err.subcode,
       type: err.type,
-      message: err.message,
+      message: formatGraphError(err),
     }
   }
 

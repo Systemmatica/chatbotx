@@ -50,7 +50,10 @@ import {
 import { useTranslations } from "next-intl"
 import { useEffect, useMemo, useState } from "react"
 import { toast } from "sonner"
-import { useCustomFieldStore } from "@/features/custom-fields/provider/custom-field-store-context"
+import {
+  useCustomFields,
+  useInvalidateCustomFields,
+} from "@/features/custom-fields/provider/custom-field-hook"
 import { client } from "@/lib/orpc/orpc"
 import { createStageId } from "../lib/columns"
 import {
@@ -92,10 +95,8 @@ export function KanbanBoardDialog({
   defaultTemplate = "simple",
 }: KanbanBoardDialogProps) {
   const t = useTranslations()
-  const customFields = useCustomFieldStore((state) => state.customFields)
-  const refreshCustomFields = useCustomFieldStore(
-    (state) => state.getAllCustomFields,
-  )
+  const { data: customFields = [] } = useCustomFields(workspaceId)
+  const refreshCustomFields = useInvalidateCustomFields()
   const shortTextFields = useMemo(
     () => customFields.filter((field) => field.type === "shortText"),
     [customFields],

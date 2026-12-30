@@ -1,22 +1,13 @@
-import {
-  type Context,
-  guessFileTypeFromMimeType,
-  type IncomingAttachment,
-} from "@chatbotx.io/sdk"
-import { createId } from "@chatbotx.io/utils"
-import fetch from "cross-fetch"
-import imageSize from "image-size"
+import type { Context } from "@chatbotx.io/sdk"
 import { DEFAULT_API_VERSION } from "../constants"
 import { InstagramAPIException, rescue } from "../exception"
-import { instagramBusinessClient } from "../lib/http-client"
-import { logger } from "../lib/logger"
-import type {
-  InstagramAttachment,
-  InstagramAuthValue,
-  InstagramProfileRequest,
-  InstagramSendMessageRequest,
-  InstagramSendMessageResponse,
-} from "../schemas"
+import {
+  getInstagramAccountNode,
+  getInstagramGraphClient,
+  getInstagramGraphClientForLoginType,
+  instagramBusinessClient,
+} from "../lib/http-client"
+import type { InstagramAuthValue, InstagramProfileRequest } from "../schema"
 
 export const INSTAGRAM_SUBSCRIBE_FIELDS = [
   "messages",
@@ -25,6 +16,9 @@ export const INSTAGRAM_SUBSCRIBE_FIELDS = [
   "messaging_seen",
   "messaging_referral",
   "comments",
+  // Comments on a live broadcast arrive on their own field, never on
+  // `comments` — without it Instagram Live automations receive nothing.
+  "live_comments",
 ]
 
 export type InstagramRefreshTokenResponse = {
@@ -47,18 +41,18 @@ export const refreshLongLivedToken = (
   )
 }
 
-export const getInstagramProfilePictureUrl = async (props: {
+export const getAccountPictureUrl = async (props: {
   ctx: Context<InstagramAuthValue>
 }): Promise<string | undefined> => {
   const { ctx } = props
   const version = ctx.auth.metadata.version ?? DEFAULT_API_VERSION
   const accessToken = ctx.auth.tokens.accessToken
-  const endpoint = `${version}/me`
+  const endpoint = `${version}/${getInstagramAccountNode(ctx.auth)}`
 
   try {
     return await rescue(endpoint, async () => {
       const res: { profile_picture_url?: string } =
-        await instagramBusinessClient.get(endpoint, {
+        await getInstagramGraphClient(ctx.auth).get(endpoint, {
           searchParams: {
             fields: "profile_picture_url",
             access_token: accessToken,
@@ -75,23 +69,27 @@ export const subscribePageToInstagramWebhook = (props: {
   igId: string
   accessToken: string
   version?: string
+  loginType?: "direct" | "unified"
 }): Promise<void> => {
   const { version = DEFAULT_API_VERSION } = props
   const endpoint = `${version}/${props.igId}/subscribed_apps`
-  const subscribedFields = INSTAGRAM_SUBSCRIBE_FIELDS.join(",")
+  const subscribedFields = [
+    ...INSTAGRAM_SUBSCRIBE_FIELDS.filter(
+      (field) => props.loginType !== "unified" || field !== "messaging_optins",
+    ),
+    ...(props.loginType === "unified" ? ["message_reactions"] : []),
+  ].join(",")
 
   return rescue(endpoint, async () => {
-    const response = await instagramBusinessClient.post<{ success?: boolean }>(
-      endpoint,
-      {
-        headers: {
-          Authorization: `Bearer ${props.accessToken}`,
-        },
-        json: {
-          subscribed_fields: subscribedFields,
-        },
+    const client = getInstagramGraphClientForLoginType(props.loginType)
+    const response = await client.post<{ success?: boolean }>(endpoint, {
+      headers: {
+        Authorization: `Bearer ${props.accessToken}`,
       },
-    )
+      ...(props.loginType === "unified"
+        ? { searchParams: { subscribed_fields: subscribedFields } }
+        : { json: { subscribed_fields: subscribedFields } }),
+    })
     if (response.success !== true) {
       throw new InstagramAPIException(
         `Subscribe failed for Instagram page ${props.igId}`,
@@ -104,12 +102,14 @@ export const unsubscribePageFromInstagramWebhook = (props: {
   igId: string
   accessToken: string
   version?: string
+  loginType?: "direct" | "unified"
 }): Promise<void> => {
   const { version = DEFAULT_API_VERSION } = props
   const endpoint = `${version}/${props.igId}/subscribed_apps`
 
   return rescue(endpoint, async () => {
-    const response = await instagramBusinessClient.delete<{
+    const client = getInstagramGraphClientForLoginType(props.loginType)
+    const response = await client.delete<{
       success?: boolean
     }>(endpoint, {
       headers: {
@@ -124,92 +124,31 @@ export const unsubscribePageFromInstagramWebhook = (props: {
   })
 }
 
-export const sendInstagramMessage = (
-  auth: InstagramAuthValue,
-  payload: InstagramSendMessageRequest,
-): Promise<InstagramSendMessageResponse> => {
-  const version = auth.metadata.version ?? DEFAULT_API_VERSION
-  const endpoint = `${version}/me/messages`
+/**
+ * The field names a `messenger_profile` DELETE sends. graph.instagram.com
+ * (Instagram Login) accepts the callers' upper-case names; graph.facebook.com
+ * (Unified Login) rejects them with (#100) subcode 2534086 and only takes
+ * `ice_breakers` / `persistent_menu`.
+ */
+export const toProfileFieldNames = (
+  auth: Pick<InstagramAuthValue, "metadata">,
+  fields: string[],
+): string[] =>
+  auth.metadata.loginType === "unified"
+    ? fields.map((field) => field.toLowerCase())
+    : fields
 
-  return rescue(endpoint, () =>
-    instagramBusinessClient.post<InstagramSendMessageResponse>(endpoint, {
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${auth.tokens.accessToken}`,
-      },
-      json: payload,
-      retry: 0,
-    }),
-  )
-}
-
-export const getMessageAttachmentEntity = async ({
-  ctx,
-  attachment,
-}: {
-  ctx: Context<InstagramAuthValue>
-  attachment: InstagramAttachment
-}): Promise<IncomingAttachment | undefined> => {
-  if (!attachment.payload.url) {
-    throw new Error("No attachment URL found")
-  }
-  const response = await fetch(attachment.payload.url as string, {
-    headers: {
-      Authorization: `Bearer ${ctx.auth.tokens.accessToken}`,
-      "User-Agent": "node",
-    },
-  })
-  if (!(response.ok && response.body)) {
-    throw new Error(
-      `Failed to download attachment (status ${response.status} ${response.statusText}): ${attachment.payload.url}`,
-    )
-  }
-
-  const originPath = `${ctx.storagePrefix}/${createId()}`
-  const bytes = await response.arrayBuffer()
-  const mimeType = response.headers.get("content-type") ?? "image/png"
-  const fileType = guessFileTypeFromMimeType(mimeType)
-
-  await ctx.uploader?.putObject(originPath, Buffer.from(bytes), {
-    ACL: "public-read",
-    ContentType: mimeType,
-  })
-
-  const imageProperties: {
-    width?: number
-    height?: number
-  } = {}
-  if (mimeType.startsWith("image/")) {
-    try {
-      const arrayBytes = new Uint8Array(bytes)
-      const dimensions = imageSize(arrayBytes)
-      imageProperties.width = dimensions.width
-      imageProperties.height = dimensions.height
-    } catch (error) {
-      logger.warn(error, "Failed to read attachment image dimensions")
-    }
-  }
-
-  return {
-    sourceId: createId(),
-    originPath,
-    fileType,
-    mimeType,
-    size: Number.parseInt(response.headers.get("content-length") ?? "0", 10),
-    ...imageProperties,
-  }
-}
-
-export const deleteInstagramProfileFields = (props: {
+export const deleteProfileFields = (props: {
   ctx: Context<InstagramAuthValue>
   fields: string[]
 }): Promise<void> => {
-  const { ctx, fields } = props
+  const { ctx } = props
+  const fields = toProfileFieldNames(ctx.auth, props.fields)
   const version = ctx.auth.metadata.version ?? DEFAULT_API_VERSION
-  const endpoint = `${version}/me/messenger_profile`
+  const endpoint = `${version}/${getInstagramAccountNode(ctx.auth)}/messenger_profile`
 
   return rescue(endpoint, () =>
-    instagramBusinessClient.delete(endpoint, {
+    getInstagramGraphClient(ctx.auth).delete(endpoint, {
       headers: {
         "Content-Type": "application/json",
         Authorization: `Bearer ${ctx.auth.tokens.accessToken}`,
@@ -222,13 +161,13 @@ export const deleteInstagramProfileFields = (props: {
   )
 }
 
-export const updateInstagramProfile = (props: {
+export const updateProfile = (props: {
   ctx: Context<InstagramAuthValue>
   params: InstagramProfileRequest
 }): Promise<void> => {
   const { ctx, params } = props
   const version = ctx.auth.metadata.version ?? DEFAULT_API_VERSION
-  const endpoint = `${version}/me/messenger_profile`
+  const endpoint = `${version}/${getInstagramAccountNode(ctx.auth)}/messenger_profile`
 
   return rescue(endpoint, () => {
     const queries = new URLSearchParams({
@@ -236,7 +175,7 @@ export const updateInstagramProfile = (props: {
       access_token: ctx.auth.tokens.accessToken,
     }).toString()
 
-    return instagramBusinessClient.post(`${endpoint}?${queries}`, {
+    return getInstagramGraphClient(ctx.auth).post(`${endpoint}?${queries}`, {
       headers: {
         "Content-Type": "application/json",
         Authorization: `Bearer ${ctx.auth.tokens.accessToken}`,
@@ -249,14 +188,14 @@ export const updateInstagramProfile = (props: {
   })
 }
 
-export const getInstagramPersistentMenu = (props: {
+export const getPersistentMenu = (props: {
   ctx: Context<InstagramAuthValue>
 }): Promise<{
   persistentMenu?: InstagramProfileRequest["persistent_menu"]
 }> => {
   const { ctx } = props
   const version = ctx.auth.metadata.version ?? DEFAULT_API_VERSION
-  const endpoint = `${version}/me/messenger_profile`
+  const endpoint = `${version}/${getInstagramAccountNode(ctx.auth)}/messenger_profile`
 
   return rescue(endpoint, async () => {
     const queries = new URLSearchParams({
@@ -267,7 +206,7 @@ export const getInstagramPersistentMenu = (props: {
 
     const response: {
       persistent_menu?: InstagramProfileRequest["persistent_menu"]
-    } = await instagramBusinessClient.get(`${endpoint}?${queries}`, {
+    } = await getInstagramGraphClient(ctx.auth).get(`${endpoint}?${queries}`, {
       headers: {
         Authorization: `Bearer ${ctx.auth.tokens.accessToken}`,
       },
@@ -285,7 +224,7 @@ export const addBranding = async (props: {
   const { ctx } = props
   const version = ctx.auth.metadata.version ?? DEFAULT_API_VERSION
 
-  const { persistentMenu } = await getInstagramPersistentMenu({ ctx })
+  const { persistentMenu } = await getPersistentMenu({ ctx })
 
   const queries = new URLSearchParams({
     platform: "instagram",
@@ -298,11 +237,11 @@ export const addBranding = async (props: {
     url: props.url,
   }
 
-  const endpoint = `${version}/me/messenger_profile`
+  const endpoint = `${version}/${getInstagramAccountNode(ctx.auth)}/messenger_profile`
 
   if (!persistentMenu || persistentMenu.length === 0) {
     await rescue(endpoint, () =>
-      instagramBusinessClient.post(`${endpoint}?${queries}`, {
+      getInstagramGraphClient(ctx.auth).post(`${endpoint}?${queries}`, {
         headers: { "Content-Type": "application/json" },
         json: {
           platform: "instagram",
@@ -342,7 +281,7 @@ export const addBranding = async (props: {
   })
 
   await rescue(endpoint, () =>
-    instagramBusinessClient.post(`${endpoint}?${queries}`, {
+    getInstagramGraphClient(ctx.auth).post(`${endpoint}?${queries}`, {
       headers: { "Content-Type": "application/json" },
       json: {
         platform: "instagram",

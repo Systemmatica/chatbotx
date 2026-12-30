@@ -1,0 +1,646 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "33aa6972-b637-43ef-b7fe-758fbb0c6004",
+  "prevIds": [
+    "98af0348-8a2e-4edd-9a89-5af9ab84fc10"
+  ],
+  "footprints": [
+    {
+      "statementType": "create_enum",
+      "statementTarget": [
+        "enum",
+        "public",
+        "WorkspaceApiTokenPermission"
+      ],
+      "writes": [
+        "s|enum|public.WorkspaceApiTokenPermission",
+        "n|enum|public.WorkspaceApiTokenPermission",
+        "e|enum|public.WorkspaceApiTokenPermission",
+        "n|type|public.WorkspaceApiTokenPermission"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "public",
+        "WorkspaceApiToken"
+      ],
+      "writes": [
+        "s|tbl|public.WorkspaceApiToken",
+        "n|tbl|public.WorkspaceApiToken",
+        "e|tbl|public.WorkspaceApiToken",
+        "n|rel|public.WorkspaceApiToken",
+        "n|type|public.WorkspaceApiToken",
+        "n|rel|public.WorkspaceApiToken_pkey",
+        "n|rel|public.WorkspaceApiToken_tokenHash_key"
+      ],
+      "reads": [
+        "n|sch|public",
+        "n|enum|public.WorkspaceApiTokenPermission"
+      ]
+    },
+    {
+      "statementType": "drop_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "PlatformCredential"
+      ],
+      "writes": [
+        "s|fk|public.PlatformCredential.PlatformCredential_userId_User_id_fkey",
+        "n|fk|public.PlatformCredential.PlatformCredential_userId_User_id_fkey",
+        "e|fk|public.PlatformCredential.PlatformCredential_userId_User_id_fkey",
+        "n|con|public.PlatformCredential.PlatformCredential_userId_User_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.PlatformCredential",
+        "n|sch|public",
+        "e|col|public.PlatformCredential.userId"
+      ]
+    },
+    {
+      "statementType": "drop_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "Workspace"
+      ],
+      "writes": [
+        "s|fk|public.Workspace.Workspace_ownerId_User_id_fkey",
+        "n|fk|public.Workspace.Workspace_ownerId_User_id_fkey",
+        "e|fk|public.Workspace.Workspace_ownerId_User_id_fkey",
+        "n|con|public.Workspace.Workspace_ownerId_User_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.Workspace",
+        "n|sch|public",
+        "e|col|public.Workspace.ownerId"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "Minigame",
+        "playsCount"
+      ],
+      "writes": [
+        "s|col|public.Minigame.playsCount",
+        "n|col|public.Minigame.playsCount",
+        "e|col|public.Minigame.playsCount"
+      ],
+      "reads": [
+        "n|tbl|public.Minigame",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "Minigame",
+        "participantsCount"
+      ],
+      "writes": [
+        "s|col|public.Minigame.participantsCount",
+        "n|col|public.Minigame.participantsCount",
+        "e|col|public.Minigame.participantsCount"
+      ],
+      "reads": [
+        "n|tbl|public.Minigame",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "Minigame",
+        "winnersCount"
+      ],
+      "writes": [
+        "s|col|public.Minigame.winnersCount",
+        "n|col|public.Minigame.winnersCount",
+        "e|col|public.Minigame.winnersCount"
+      ],
+      "reads": [
+        "n|tbl|public.Minigame",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "MinigameContact",
+        "contactInboxId"
+      ],
+      "writes": [
+        "s|col|public.MinigameContact.contactInboxId",
+        "n|col|public.MinigameContact.contactInboxId",
+        "e|col|public.MinigameContact.contactInboxId"
+      ],
+      "reads": [
+        "n|tbl|public.MinigameContact",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "drop_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "Workspace",
+        "token"
+      ],
+      "writes": [
+        "s|col|public.Workspace.token",
+        "n|col|public.Workspace.token",
+        "e|col|public.Workspace.token"
+      ],
+      "reads": [
+        "n|tbl|public.Workspace",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "WorkspaceApiToken",
+        "WorkspaceApiToken_workspaceId_idx"
+      ],
+      "writes": [
+        "s|idx|public.WorkspaceApiToken_workspaceId_idx",
+        "n|idx|public.WorkspaceApiToken_workspaceId_idx",
+        "e|idx|public.WorkspaceApiToken_workspaceId_idx",
+        "n|rel|public.WorkspaceApiToken_workspaceId_idx"
+      ],
+      "reads": [
+        "n|tbl|public.WorkspaceApiToken",
+        "n|sch|public",
+        "n|col|public.WorkspaceApiToken.workspaceId"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "MinigameContact"
+      ],
+      "writes": [
+        "s|fk|public.MinigameContact.MinigameContact_contactInboxId_ContactInbox_id_fkey",
+        "n|fk|public.MinigameContact.MinigameContact_contactInboxId_ContactInbox_id_fkey",
+        "e|fk|public.MinigameContact.MinigameContact_contactInboxId_ContactInbox_id_fkey",
+        "n|con|public.MinigameContact.MinigameContact_contactInboxId_ContactInbox_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.MinigameContact",
+        "n|sch|public",
+        "n|tbl|public.ContactInbox",
+        "n|sch|public",
+        "n|col|public.MinigameContact.contactInboxId",
+        "n|col|public.ContactInbox.id",
+        "e|uniqueness|public.ContactInbox.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "WorkspaceApiToken"
+      ],
+      "writes": [
+        "s|fk|public.WorkspaceApiToken.WorkspaceApiToken_workspaceId_Workspace_id_fkey",
+        "n|fk|public.WorkspaceApiToken.WorkspaceApiToken_workspaceId_Workspace_id_fkey",
+        "e|fk|public.WorkspaceApiToken.WorkspaceApiToken_workspaceId_Workspace_id_fkey",
+        "n|con|public.WorkspaceApiToken.WorkspaceApiToken_workspaceId_Workspace_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.WorkspaceApiToken",
+        "n|sch|public",
+        "n|tbl|public.Workspace",
+        "n|sch|public",
+        "n|col|public.WorkspaceApiToken.workspaceId",
+        "n|col|public.Workspace.id",
+        "e|uniqueness|public.Workspace.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "PlatformCredential"
+      ],
+      "writes": [
+        "s|fk|public.PlatformCredential.Credential_userId_User_id_fkey",
+        "n|fk|public.PlatformCredential.Credential_userId_User_id_fkey",
+        "e|fk|public.PlatformCredential.Credential_userId_User_id_fkey",
+        "n|con|public.PlatformCredential.Credential_userId_User_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.PlatformCredential",
+        "n|sch|public",
+        "n|tbl|public.User",
+        "n|sch|public",
+        "n|col|public.PlatformCredential.userId",
+        "n|col|public.User.id",
+        "e|uniqueness|public.User.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "Workspace"
+      ],
+      "writes": [
+        "s|fk|public.Workspace.Workspace_userId_User_id_fkey",
+        "n|fk|public.Workspace.Workspace_userId_User_id_fkey",
+        "e|fk|public.Workspace.Workspace_userId_User_id_fkey",
+        "n|con|public.Workspace.Workspace_userId_User_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.Workspace",
+        "n|sch|public",
+        "n|tbl|public.User",
+        "n|sch|public",
+        "n|col|public.Workspace.ownerId",
+        "n|col|public.User.id",
+        "e|uniqueness|public.User.id"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "name": "WorkspaceApiToken",
+        "isRlsEnabled": false,
+        "entityType": "tables"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "name": "WorkspaceApiTokenPermission",
+        "values": [
+          "full",
+          "read_only"
+        ],
+        "entityType": "enums"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "Minigame",
+        "name": "playsCount",
+        "type": "integer",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "0",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "Minigame",
+        "name": "participantsCount",
+        "type": "integer",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "0",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "Minigame",
+        "name": "winnersCount",
+        "type": "integer",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "0",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "MinigameContact",
+        "name": "contactInboxId",
+        "type": "bigint",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "WorkspaceApiToken",
+        "name": "id",
+        "type": "bigint",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "WorkspaceApiToken",
+        "name": "createdAt",
+        "type": "timestamp(6) with time zone",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "now()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "WorkspaceApiToken",
+        "name": "updatedAt",
+        "type": "timestamp(6) with time zone",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "now()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "WorkspaceApiToken",
+        "name": "workspaceId",
+        "type": "bigint",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "WorkspaceApiToken",
+        "name": "name",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "WorkspaceApiToken",
+        "name": "permission",
+        "type": "WorkspaceApiTokenPermission",
+        "typeSchema": "public",
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "WorkspaceApiToken",
+        "name": "tokenHash",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "WorkspaceApiToken",
+        "name": "tokenPrefix",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "WorkspaceApiToken",
+        "name": "WorkspaceApiToken_workspaceId_idx",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "workspaceId",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "MinigameContact",
+        "name": "MinigameContact_contactInboxId_ContactInbox_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "contactInboxId"
+        ],
+        "schemaTo": "public",
+        "tableTo": "ContactInbox",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "CASCADE",
+        "onDelete": "SET NULL",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "WorkspaceApiToken",
+        "name": "WorkspaceApiToken_workspaceId_Workspace_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "workspaceId"
+        ],
+        "schemaTo": "public",
+        "tableTo": "Workspace",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "CASCADE",
+        "onDelete": "CASCADE",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "WorkspaceApiToken",
+        "name": "WorkspaceApiToken_pkey",
+        "columns": [
+          "id"
+        ],
+        "nameExplicit": false,
+        "entityType": "pks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "WorkspaceApiToken",
+        "name": "WorkspaceApiToken_tokenHash_key",
+        "nameExplicit": true,
+        "columns": [
+          "tokenHash"
+        ],
+        "nullsNotDistinct": false,
+        "entityType": "uniques"
+      }
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"Workspace\",\"token\"]"
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "PlatformCredential",
+        "name": "Credential_userId_User_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "userId"
+        ],
+        "schemaTo": "public",
+        "tableTo": "User",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "CASCADE",
+        "onDelete": "CASCADE",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "Workspace",
+        "name": "Workspace_userId_User_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "ownerId"
+        ],
+        "schemaTo": "public",
+        "tableTo": "User",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "CASCADE",
+        "onDelete": "RESTRICT",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "drop",
+      "key": "fks\u0000[\"public\",\"PlatformCredential\",\"PlatformCredential_userId_User_id_fkey\"]"
+    },
+    {
+      "op": "drop",
+      "key": "fks\u0000[\"public\",\"Workspace\",\"Workspace_ownerId_User_id_fkey\"]"
+    }
+  ]
+}

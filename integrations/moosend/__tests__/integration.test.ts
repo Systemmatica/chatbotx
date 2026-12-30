@@ -8,9 +8,9 @@ const createContext = (auth: MoosendAuthValue): Context<MoosendAuthValue> => ({
   storagePrefix: "",
   platform: {
     appUrl: "",
-    wsUrl: "",
+    publicRealtimeUrl: "",
     storageUrl: "",
-    getRealtimeAuthHeaders: async () => ({}),
+    publishGuestRealtimeEvent: async () => undefined,
   },
 })
 

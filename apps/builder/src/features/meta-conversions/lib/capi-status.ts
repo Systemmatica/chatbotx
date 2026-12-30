@@ -1,4 +1,6 @@
-export type CapiStatus = "ready" | "notConnected" | "unverified" | "unsupported"
+import type { CapiConnection } from "@chatbotx.io/business/meta-conversions/connection-state"
+
+export type CapiStatus = "ready" | "reconnect" | "notConnected" | "unsupported"
 
 export const capiStatusConfig = {
   ready: {
@@ -6,13 +8,13 @@ export const capiStatusConfig = {
     className: "border-emerald-200 bg-emerald-50 text-emerald-700",
     dotClassName: "bg-emerald-500",
   },
+  reconnect: {
+    labelKey: "metaConversions.status.reconnect",
+    className: "border-amber-200 bg-amber-50 text-amber-700",
+    dotClassName: "bg-amber-500",
+  },
   notConnected: {
     labelKey: "metaConversions.status.notConnected",
-    className: "border-border bg-muted text-muted-foreground",
-    dotClassName: "bg-muted-foreground/60",
-  },
-  unverified: {
-    labelKey: "metaConversions.status.unverified",
     className: "border-border bg-muted text-muted-foreground",
     dotClassName: "bg-muted-foreground/60",
   },
@@ -26,29 +28,22 @@ export const capiStatusConfig = {
   { labelKey: string; className: string; dotClassName: string }
 >
 
+const statusByConnection = {
+  connected: "ready",
+  reconnect: "reconnect",
+  notConnected: "notConnected",
+} as const satisfies Record<CapiConnection, CapiStatus>
+
 /**
- * In the pick-a-method connect flow, "not connected" covers every
- * non-ready state (never connected, permission declined, or user
- * disconnect) — the chooser below is the call to action either way.
+ * The status shown for a stored connection. `unsupported` (an Instagram account
+ * that cannot use the Conversions API) wins over whatever the row stores.
  */
 export function getCapiStatus(input: {
-  hasCapiScope: boolean
-  hasManualCapiAccessToken?: boolean
-  hasDatasetId?: boolean
-  credentialAvailable: boolean
+  connection: CapiConnection
   supported?: boolean
 }): CapiStatus {
   if (input.supported === false) {
     return "unsupported"
   }
-  if (input.hasManualCapiAccessToken && input.hasDatasetId) {
-    return "ready"
-  }
-  if (input.hasCapiScope && input.hasDatasetId) {
-    return "ready"
-  }
-  if (input.credentialAvailable) {
-    return "notConnected"
-  }
-  return "unverified"
+  return statusByConnection[input.connection]
 }

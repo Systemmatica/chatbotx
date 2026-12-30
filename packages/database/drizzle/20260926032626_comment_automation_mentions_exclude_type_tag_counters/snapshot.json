@@ -1,0 +1,234 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "97b4758c-c673-4ed4-ba9a-2579fdf7161b",
+  "prevIds": [
+    "f26e15fc-ab70-49f0-a293-6578709fae1e"
+  ],
+  "footprints": [
+    {
+      "statementType": "create_enum",
+      "statementTarget": [
+        "enum",
+        "public",
+        "commentExcludeKeywordsType"
+      ],
+      "writes": [
+        "s|enum|public.commentExcludeKeywordsType",
+        "n|enum|public.commentExcludeKeywordsType",
+        "e|enum|public.commentExcludeKeywordsType",
+        "n|type|public.commentExcludeKeywordsType"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "alter_enum",
+      "statementTarget": [
+        "enum",
+        "public",
+        "commentAutomationMissReason"
+      ],
+      "writes": [
+        "s|enum|public.commentAutomationMissReason"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "CommentAutomation",
+        "excludeKeywordsType"
+      ],
+      "writes": [
+        "s|col|public.CommentAutomation.excludeKeywordsType",
+        "n|col|public.CommentAutomation.excludeKeywordsType",
+        "e|col|public.CommentAutomation.excludeKeywordsType"
+      ],
+      "reads": [
+        "n|tbl|public.CommentAutomation",
+        "n|sch|public",
+        "n|enum|public.commentExcludeKeywordsType"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "Contact",
+        "totalTagged"
+      ],
+      "writes": [
+        "s|col|public.Contact.totalTagged",
+        "n|col|public.Contact.totalTagged",
+        "e|col|public.Contact.totalTagged"
+      ],
+      "reads": [
+        "n|tbl|public.Contact",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "Contact",
+        "totalNewTagged"
+      ],
+      "writes": [
+        "s|col|public.Contact.totalNewTagged",
+        "n|col|public.Contact.totalNewTagged",
+        "e|col|public.Contact.totalNewTagged"
+      ],
+      "reads": [
+        "n|tbl|public.Contact",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "Inbox",
+        "markReadOnOutbound"
+      ],
+      "writes": [
+        "s|col|public.Inbox.markReadOnOutbound",
+        "n|col|public.Inbox.markReadOnOutbound",
+        "e|col|public.Inbox.markReadOnOutbound"
+      ],
+      "reads": [
+        "n|tbl|public.Inbox",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "alter_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "CommentAutomation",
+        "hideComments"
+      ],
+      "writes": [
+        "s|colprop|public.CommentAutomation.hideComments.default"
+      ],
+      "reads": [
+        "n|tbl|public.CommentAutomation",
+        "n|sch|public",
+        "n|col|public.CommentAutomation.hideComments"
+      ],
+      "sqlHash": "867ba1bda599b428"
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "name": "commentExcludeKeywordsType",
+        "values": [
+          "equal",
+          "contain"
+        ],
+        "entityType": "enums"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "CommentAutomation",
+        "name": "excludeKeywordsType",
+        "type": "commentExcludeKeywordsType",
+        "typeSchema": "public",
+        "notNull": true,
+        "dimensions": 0,
+        "default": "'contain'",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "Contact",
+        "name": "totalTagged",
+        "type": "integer",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "0",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "Contact",
+        "name": "totalNewTagged",
+        "type": "integer",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "0",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "Inbox",
+        "name": "markReadOnOutbound",
+        "type": "boolean",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "false",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "alter",
+      "key": "enums\u0000[\"public\",\"commentAutomationMissReason\"]",
+      "set": {
+        "values": [
+          "outsideSchedule",
+          "postNotMatched",
+          "commentIsReply",
+          "keywordsNotMatched",
+          "mentionCountNotMatched",
+          "contactNotNew",
+          "alreadyRepliedOnPost",
+          "engagedOnOtherPost"
+        ]
+      }
+    },
+    {
+      "op": "alter",
+      "key": "columns\u0000[\"public\",\"CommentAutomation\",\"hideComments\"]",
+      "set": {
+        "default": "'{\"all\":false,\"hasPhoneNumber\":false,\"hasImage\":false,\"hasVideo\":false,\"hasLink\":false,\"hasKeywords\":false,\"hasGif\":false,\"hasEmoji\":false,\"keywords\":[],\"showCommentsAfter\":\"none\"}'"
+      }
+    }
+  ]
+}

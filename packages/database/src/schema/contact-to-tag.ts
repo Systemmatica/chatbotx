@@ -1,4 +1,4 @@
-import { pgTable, primaryKey, timestamp } from "drizzle-orm/pg-core"
+import { index, pgTable, primaryKey, timestamp } from "drizzle-orm/pg-core"
 import { bigintAsString, timestampConfig } from "../partials/shared"
 import { contactModel } from "./contact"
 import { tagModel } from "./tag"
@@ -31,5 +31,6 @@ export const contactsToTagsModel = pgTable(
     primaryKey({
       columns: [table.contactId, table.tagId],
     }),
+    index("ContactToTag_tagId_idx").on(table.tagId),
   ],
 )

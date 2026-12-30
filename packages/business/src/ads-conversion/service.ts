@@ -1,53 +1,69 @@
-import type { DatabaseClient } from "@chatbotx.io/database/client"
+import { type DatabaseClient, db } from "@chatbotx.io/database/client"
 import {
-  type AdsConversionRuleUpdateValues,
+  type AdsLeaseRef,
   adsConversionEventRepository,
   adsConversionRuleRepository,
   contactInboxRepository,
-  integrationFacebookAdsRepository,
-  integrationWhatsappRepository,
-  type WhatsappCtwaInboxRow,
+  type FindWorkspaceEventInput,
+  triggerRepository,
 } from "@chatbotx.io/database/repositories"
-import type {
-  AdsConversionCapiStatus,
-  AdsConversionChannel,
-  AdsConversionEventType,
-  adsConversionEventModel,
-  adsConversionRuleModel,
-} from "@chatbotx.io/database/schema"
+import type { AdsConversionChannel } from "@chatbotx.io/database/schema"
 import type {
   AdsConversionEventModel,
   AdsConversionRuleModel,
 } from "@chatbotx.io/database/types"
-import { invalidateCacheByTags, withCache } from "@chatbotx.io/redis"
-import {
-  enqueueIntegrationJob,
-  IntegrationJobAction,
-} from "@chatbotx.io/worker-config"
 import { BaseService } from "../base.service"
 import { ChatbotXException } from "../errors"
 import { formatUtcDay } from "../lib/date"
 import { logger } from "../logger"
+import { mapWhatsappAutomaticEventPayload } from "./automatic-event"
 import {
-  type AdsConversionRuleTriggerType,
-  adsConversionRuleTriggerSchema,
+  ADS_INTEGRATION_FK_BY_CHANNEL,
+  isAdsEligibleChannel,
+  perChannelIntegrationIds,
+} from "./channel-fields"
+import { recordContactInfoOccurrences } from "./contact-info-evaluator"
+import { AdsConversionRuleError } from "./errors"
+import { findWorkspaceEventOrFail } from "./event-reads"
+import { adsConversionEventTypeConfig } from "./event-type-config"
+import {
+  hasEnabledTriggerRule,
+  invalidateHasTriggerRuleCache,
+} from "./has-trigger-rule-cache"
+import { recordOrderOccurrences } from "./order-status-evaluator"
+import { resolveRuleColumns } from "./rule-destination"
+import { ruleTriggerKey } from "./rule-equivalence"
+import {
+  matchingRules,
+  type OccurrenceSubject,
+  recordRuleOccurrences,
+} from "./rule-occurrences"
+import {
+  type DuplicateWarning,
+  duplicateTriggerEvents,
+} from "./rule-suggestions"
+import {
+  assertIntegrationConsistency,
+  assertIntegrationOwnership,
+  assertTemplatesBelongToDestination,
+  parseTrigger,
+} from "./rule-validation"
+import {
+  editorColumns,
+  type RuleEditor,
+  toInsertValues,
+  toUpdateValues,
+} from "./rule-values"
+import {
+  adsConversionRuleAnyTriggerSchema,
   type CreateAdsConversionRuleInput,
   createAdsConversionRuleInput,
   type EvaluateConversionTriggerInput,
-  type EvaluateConversionTriggerOccurrence,
-  type EvaluateTemplateSentInput,
   evaluateConversionTriggerInput,
-  evaluateTemplateSentInput,
-  type GetCtwaFunnelInput,
-  getCtwaFunnelInput,
   type IngestAutomaticAdsConversionEventInput,
   ingestAutomaticAdsConversionEventInput,
-  type ListAdsConversionExportRowsInput,
   type ListAdsConversionRulesInput,
-  type ListRetargetContactsInput,
-  listAdsConversionExportRowsInput,
   listAdsConversionRulesInput,
-  listRetargetContactsInput,
   type RemoveAdsConversionRuleInput,
   removeAdsConversionRuleInput,
   type ToggleAdsConversionRuleInput,
@@ -55,419 +71,38 @@ import {
   type UpdateAdsConversionRuleInput,
   updateAdsConversionRuleInput,
 } from "./schema"
+import {
+  enqueuePendingConversionEvents,
+  withMetaAttributedTouch,
+} from "./shared"
 
-// TTL for the hasEnabledTriggerRule boolean cache (HIGH-2): short enough that
-// a newly created/enabled rule is picked up quickly even if the invalidation
-// below is ever missed, long enough to absorb the "every inbound WhatsApp
-// message" call volume from the contactReplied listener gate.
-const HAS_TRIGGER_RULE_CACHE_TTL_SECONDS = 60
-
-// One cache tag per workspace covers every integration/triggerType
-// combination for that workspace — simpler and safer than trying to
-// enumerate exactly which key(s) a rule mutation could affect (a rule's
-// integrationWhatsappId can itself change on update).
-const hasTriggerRuleCacheTag = (workspaceId: string): string =>
-  `ads-conversion:has-trigger-rule:${workspaceId}`
-
-// Channels CTWA (click-to-WhatsApp ad) attribution currently exists for.
-// Single source of truth for the "is this message/contact-inbox eligible for
-// ads-conversion trigger evaluation" pre-filter used by several call sites
-// across worker/automated-response packages — see isEligibleChannel below.
-const CTWA_ELIGIBLE_CHANNELS: ReadonlySet<string> = new Set(["whatsapp"])
-
-type RuleIntegrationInput = {
-  channel: AdsConversionChannel
-  integrationWhatsappId?: string | null
-  integrationFacebookAdsId?: string | null
-}
-
-type RuleOwnershipInput = RuleIntegrationInput & {
-  workspaceId: string
-}
-
-type RuleTrigger = ReturnType<typeof parseTrigger>
-// Every trigger type in the discriminated union is currently backed by an
-// evaluation path (templateSent has its own pipeline; the rest share
-// evaluateConversionTrigger). This allowlist stays explicit — rather than
-// just trusting the zod union — so a future trigger type added to the schema
-// without its evaluation wired up yet fails loudly here instead of silently
-// matching nothing.
-type SupportedRuleTriggerType = RuleTrigger["type"]
-const supportedRuleTriggerTypes = new Set<SupportedRuleTriggerType>([
-  "templateSent",
-  "tagApplied",
-  "keywordMatched",
-  "contactReplied",
-])
-
-type TriggerHandlerInput = {
-  rule: AdsConversionRuleModel
-  trigger: RuleTrigger
-  templateId?: string
-  occurrence?: EvaluateConversionTriggerOccurrence
-}
-
-type TriggerHandler = (input: TriggerHandlerInput) => boolean
-type TemplateSentAttribution = NonNullable<
-  Awaited<
-    ReturnType<
-      typeof adsConversionEventRepository.findAttributionByContactInbox
-    >
-  >
->
-
-const channelConsistencyValidators = {
-  whatsapp: (input: RuleIntegrationInput) =>
-    Boolean(input.integrationWhatsappId) && !input.integrationFacebookAdsId,
-  facebook: (input: RuleIntegrationInput) =>
-    Boolean(input.integrationFacebookAdsId) && !input.integrationWhatsappId,
-} satisfies Record<
-  AdsConversionChannel,
-  (input: RuleIntegrationInput) => boolean
->
-
-function assertIntegrationConsistency(input: RuleIntegrationInput) {
-  if (channelConsistencyValidators[input.channel](input)) {
-    return
-  }
-
-  throw new ChatbotXException(
-    "Ads conversion rule integration must match the selected channel",
-  )
-}
-
-const channelOwnershipValidators = {
-  whatsapp: async (input: RuleOwnershipInput, tx?: DatabaseClient) => {
-    if (!input.integrationWhatsappId) {
-      return false
-    }
-
-    const integration =
-      await integrationWhatsappRepository.findByIdForWorkspace(
-        {
-          id: input.integrationWhatsappId,
-          workspaceId: input.workspaceId,
-        },
-        tx,
-      )
-
-    return Boolean(integration)
-  },
-  facebook: async (input: RuleOwnershipInput, tx?: DatabaseClient) => {
-    if (!input.integrationFacebookAdsId) {
-      return false
-    }
-
-    const integration =
-      await integrationFacebookAdsRepository.findWorkspaceIntegration(
-        {
-          id: input.integrationFacebookAdsId,
-          workspaceId: input.workspaceId,
-        },
-        tx,
-      )
-
-    return Boolean(integration)
-  },
-} satisfies Record<
-  AdsConversionChannel,
-  (input: RuleOwnershipInput, tx?: DatabaseClient) => Promise<boolean>
->
-
-async function assertIntegrationOwnership(
-  input: RuleOwnershipInput,
-  tx?: DatabaseClient,
-) {
-  if (await channelOwnershipValidators[input.channel](input, tx)) {
-    return
-  }
-
-  throw new ChatbotXException(
-    "Ads conversion rule integration was not found in this workspace",
-  )
-}
-
-function parseTrigger(trigger: unknown) {
-  return adsConversionRuleTriggerSchema.parse(trigger)
-}
-
-function assertSupportedTrigger(
-  trigger: RuleTrigger,
-): asserts trigger is Extract<RuleTrigger, { type: SupportedRuleTriggerType }> {
-  if (!supportedRuleTriggerTypes.has(trigger.type)) {
-    throw new ChatbotXException(
-      `Ads conversion trigger type "${trigger.type}" is not supported yet`,
-    )
-  }
-}
-
-const triggerHandlers = {
-  templateSent: ({ trigger, templateId }) =>
-    trigger.type === "templateSent" &&
-    templateId !== undefined &&
-    trigger.templateIds.includes(templateId),
-  tagApplied: ({ trigger, occurrence }) =>
-    trigger.type === "tagApplied" &&
-    occurrence?.type === "tagApplied" &&
-    trigger.tagIds.includes(occurrence.tagId),
-  keywordMatched: ({ trigger, occurrence }) =>
-    trigger.type === "keywordMatched" &&
-    occurrence?.type === "keywordMatched" &&
-    trigger.automatedResponseIds.includes(occurrence.automatedResponseId),
-  contactReplied: ({ trigger, occurrence }) =>
-    trigger.type === "contactReplied" &&
-    occurrence?.type === "contactReplied" &&
-    (trigger.firstReplyOnly ? occurrence.isFirstReply : true),
-} satisfies Record<RuleTrigger["type"], TriggerHandler>
-
-const whatsappAutomaticEventTypeByName = {
-  LeadSubmitted: "lead",
-  Purchase: "purchase",
-} satisfies Record<
-  IngestAutomaticAdsConversionEventInput["payload"]["event_name"],
-  AdsConversionEventType
->
-
-function parseUnixTimestamp(timestamp: number | string): Date {
-  const seconds =
-    typeof timestamp === "number" ? timestamp : Number.parseFloat(timestamp)
-  if (!Number.isFinite(seconds)) {
-    throw new ChatbotXException("Invalid automatic conversion event timestamp")
-  }
-
-  return new Date(seconds * 1000)
-}
-
-function mapWhatsappAutomaticEventPayload(
-  input: IngestAutomaticAdsConversionEventInput,
-): Omit<
-  typeof adsConversionEventModel.$inferInsert,
-  "id" | "contactInboxId" | "adId"
-> {
-  return {
-    workspaceId: input.workspaceId,
-    integrationWhatsappId: input.integrationWhatsappId,
-    wabaId: input.wabaId,
-    source: "automatic",
-    eventType: whatsappAutomaticEventTypeByName[input.payload.event_name],
-    ctwaClid: input.payload.ctwa_clid,
-    currency: input.payload.custom_data?.currency ?? null,
-    value:
-      input.payload.custom_data?.value === undefined
-        ? null
-        : String(input.payload.custom_data.value),
-    occurredAt: parseUnixTimestamp(input.payload.timestamp),
-    sourceEventId: input.payload.id,
-    capiStatus: "pending",
-    capiSentAt: null,
-  }
-}
-
-// TODO(follow-up): this pipeline is left untouched by the generic trigger
-// evaluator below on purpose (see evaluateConversionTriggerRule) to keep this
-// PR's diff minimal. It has the same "enqueue failed after insert succeeded"
-// gap that evaluateConversionTriggerRule closes with find-or-create +
-// re-enqueue — port the same fix here in a follow-up.
-async function evaluateTemplateSentRule(input: {
-  attribution: TemplateSentAttribution
-  ctwaClid: string
-  now: Date
-  parsed: EvaluateTemplateSentInput
-  rule: AdsConversionRuleModel
-  tx?: DatabaseClient
-}): Promise<AdsConversionEventModel | null> {
-  const trigger = parseTrigger(input.rule.trigger)
-  if (
-    !triggerHandlers[trigger.type]({
-      rule: input.rule,
-      trigger,
-      templateId: input.parsed.templateId,
-    })
-  ) {
-    return null
-  }
-
-  // Dedupe semantic: one rule-created conversion per contact inbox per UTC
-  // day. The database unique key on sourceEventId makes repeated sends or
-  // job retries collapse to this deterministic occurrence id.
-  const event = await adsConversionEventRepository.insertIgnoreDuplicate(
-    {
-      workspaceId: input.parsed.workspaceId,
-      integrationWhatsappId: input.parsed.integrationWhatsappId,
-      wabaId: input.attribution.wabaId,
-      source: "rule",
-      eventType: input.rule.eventType,
-      ctwaClid: input.ctwaClid,
-      adId: input.attribution.referral?.adId ?? null,
-      contactInboxId: input.attribution.id,
-      currency: null,
-      value: null,
-      occurredAt: input.now,
-      sourceEventId: `rule-${input.rule.id}-inbox-${input.attribution.id}-${formatUtcDay(input.now)}`,
-      capiStatus: "pending",
-      capiSentAt: null,
-    },
-    input.tx,
-  )
-  if (!event) {
-    return null
-  }
-
-  await enqueueIntegrationJob(
-    {
-      type: IntegrationJobAction.sendConversionEvent,
-      data: {
-        adsConversionEventId: event.id,
-        workspaceId: event.workspaceId,
-      },
-    },
-    {
-      jobId: `ads-conversion-send-${event.id}`,
-    },
-  )
-
-  return event
-}
-
-async function enqueueSendConversionEvent(
-  event: Pick<AdsConversionEventModel, "id" | "workspaceId">,
-): Promise<void> {
-  await enqueueIntegrationJob(
-    {
-      type: IntegrationJobAction.sendConversionEvent,
-      data: {
-        adsConversionEventId: event.id,
-        workspaceId: event.workspaceId,
-      },
-    },
-    {
-      jobId: `ads-conversion-send-${event.id}`,
-    },
-  )
-}
-
-/**
- * Shared by every conversion-trigger rule evaluation beyond `templateSent`.
- * Unlike evaluateTemplateSentRule, this recovers from an insert that was
- * deduped by the unique `sourceEventId` constraint (find-or-create): if the
- * event already exists and is still `pending`, its send job is re-enqueued
- * (idempotent via the deterministic `ads-conversion-send-${event.id}` jobId)
- * so a prior enqueue failure after a successful insert can never silently
- * drop the CAPI send.
- */
-async function evaluateConversionTriggerRule(input: {
-  attribution: TemplateSentAttribution
-  ctwaClid: string
-  now: Date
-  parsed: EvaluateConversionTriggerInput
-  rule: AdsConversionRuleModel
-  tx?: DatabaseClient
-}): Promise<AdsConversionEventModel | null> {
-  const trigger = parseTrigger(input.rule.trigger)
-  if (
-    !triggerHandlers[trigger.type]({
-      rule: input.rule,
-      trigger,
-      occurrence: input.parsed.occurrence,
-    })
-  ) {
-    return null
-  }
-
-  const sourceEventId = `rule-${input.rule.id}-inbox-${input.attribution.id}-${formatUtcDay(input.now)}`
-  const inserted = await adsConversionEventRepository.insertIgnoreDuplicate(
-    {
-      workspaceId: input.parsed.workspaceId,
-      integrationWhatsappId: input.parsed.integrationWhatsappId,
-      wabaId: input.attribution.wabaId,
-      source: "rule",
-      eventType: input.rule.eventType,
-      ctwaClid: input.ctwaClid,
-      adId: input.attribution.referral?.adId ?? null,
-      contactInboxId: input.attribution.id,
-      currency: null,
-      value: null,
-      occurredAt: input.now,
-      sourceEventId,
-      capiStatus: "pending",
-      capiSentAt: null,
-    },
-    input.tx,
-  )
-
-  if (inserted) {
-    await enqueueSendConversionEvent(inserted)
-    return inserted
-  }
-
-  // Deduped: the event was already created by a previous evaluation of this
-  // same rule/inbox/day. Recover it and, if its CAPI send never went out
-  // (still pending), re-enqueue — see the doc comment above.
-  const existing = await adsConversionEventRepository.findBySourceEventId(
-    {
-      workspaceId: input.parsed.workspaceId,
-      integrationWhatsappId: input.parsed.integrationWhatsappId,
-      source: "rule",
-      sourceEventId,
-    },
-    input.tx,
-  )
-  if (existing?.capiStatus === "pending") {
-    await enqueueSendConversionEvent(existing)
-  }
-
-  return null
-}
-
-export type CtwaFunnelAdRow = {
-  adId: string | null
-  adName?: string | null
-  conversations: number
-  leads: number
-  purchases: number
-  revenue: number
-}
-
-export type CtwaFunnel = {
-  totals: {
-    conversations: number
-    leads: number
-    purchases: number
-    revenue: number
-  }
-  perAd: CtwaFunnelAdRow[]
-}
-
-/**
- * Daily funnel rows keep `adId` (not aggregated away) so callers — the
- * builder query layer — can apply the same ad-account survivor filtering as
- * `mergeAdsAnalytics` before summing per day.
- */
-export type CtwaFunnelTimeseriesRow = {
-  date: string
-  adId: string | null
-  conversations: number
-  leads: number
-  purchases: number
-}
-
-export type CapiDeliverySummary = {
-  sent: number
-  pending: number
-  failed: number
-  skippedNoScope: number
-  skippedRegion: number
-}
-
-const capiDeliverySummaryKeyByStatus = {
-  pending: "pending",
-  sent: "sent",
-  failed: "failed",
-  skipped_no_scope: "skippedNoScope",
-  skipped_region: "skippedRegion",
-} satisfies Record<AdsConversionCapiStatus, keyof CapiDeliverySummary>
+const ruleNotFound = () =>
+  new ChatbotXException("Ads conversion rule not found", "notFound", 404)
 
 class AdsConversionService extends BaseService {
+  /** Auto send for the `orderStatus` trigger, inside the transaction of the order event. */
+  async recordOrderOccurrences(
+    ...args: Parameters<typeof recordOrderOccurrences>
+  ): ReturnType<typeof recordOrderOccurrences> {
+    try {
+      return await args[0].transaction((tx) =>
+        recordOrderOccurrences(tx, args[1]),
+      )
+    } catch (error) {
+      logger.warn(
+        { err: error, orderId: args[1].order.id },
+        "order conversion evaluation failed; preserving the order write",
+      )
+      return []
+    }
+  }
+
+  /** Queues the sends of rows an order transaction stored, once it committed (the pending redrive covers a failure). */
+  enqueuePendingConversionEvents = enqueuePendingConversionEvents
+
+  /** Auto send for the `contactInfoProvided` trigger, inside the contact write's transaction. */
+  recordContactInfoOccurrences = recordContactInfoOccurrences
+
   list(
     input: ListAdsConversionRulesInput,
     tx?: DatabaseClient,
@@ -480,23 +115,50 @@ class AdsConversionService extends BaseService {
     )
   }
 
+  /**
+   * Single-rule read, workspace-scoped. `removeAdsConversionRuleInput`'s
+   * `{ id, workspaceId }` shape is reused rather than adding a near-duplicate
+   * schema — every field it validates (both bigint-string ids) is exactly
+   * what this lookup needs. Not a repository call from the handler layer: a
+   * `GET` by id owns the not-found contract (same message as
+   * `update`/`toggleEnabled`/`remove`), which makes it business logic, not a
+   * pure read (`.agents/rules/data-access.md`).
+   */
+  async findOrFail(
+    input: RemoveAdsConversionRuleInput,
+    tx?: DatabaseClient,
+  ): Promise<AdsConversionRuleModel> {
+    const parsed = removeAdsConversionRuleInput.parse(input)
+    const rule = await adsConversionRuleRepository.findWorkspaceRule(parsed, tx)
+    if (!rule) {
+      throw ruleNotFound()
+    }
+    return rule
+  }
+
   async create(
     input: CreateAdsConversionRuleInput,
     tx?: DatabaseClient,
+    editor?: RuleEditor,
   ): Promise<AdsConversionRuleModel> {
     const parsed = createAdsConversionRuleInput.parse(input)
-    const values = this.toInsertValues(parsed)
+    const values = toInsertValues(parsed, editor)
     assertIntegrationConsistency(values)
     await assertIntegrationOwnership(values, tx)
+    await assertTemplatesBelongToDestination(
+      { ...values, trigger: parsed.trigger },
+      tx,
+    )
 
     const created = await adsConversionRuleRepository.create(values, tx)
-    await this.invalidateHasTriggerRuleCache(parsed.workspaceId)
+    await invalidateHasTriggerRuleCache(parsed.workspaceId)
     return created
   }
 
   async update(
     input: UpdateAdsConversionRuleInput,
     tx?: DatabaseClient,
+    editor?: RuleEditor,
   ): Promise<AdsConversionRuleModel> {
     const parsed = updateAdsConversionRuleInput.parse(input)
     const existing = await adsConversionRuleRepository.findWorkspaceRule(
@@ -504,7 +166,7 @@ class AdsConversionService extends BaseService {
       tx,
     )
     if (!existing) {
-      throw new ChatbotXException("Ads conversion rule not found")
+      throw ruleNotFound()
     }
 
     const merged = {
@@ -517,48 +179,108 @@ class AdsConversionService extends BaseService {
         parsed.integrationFacebookAdsId === undefined
           ? existing.integrationFacebookAdsId
           : parsed.integrationFacebookAdsId,
+      // The messenger and instagram validators check these two, so `merged` carries them.
+      integrationMessengerId:
+        parsed.integrationMessengerId === undefined
+          ? existing.integrationMessengerId
+          : parsed.integrationMessengerId,
+      integrationInstagramId:
+        parsed.integrationInstagramId === undefined
+          ? existing.integrationInstagramId
+          : parsed.integrationInstagramId,
     }
     assertIntegrationConsistency(merged)
     await assertIntegrationOwnership(
       { ...merged, workspaceId: parsed.workspaceId },
       tx,
     )
+    // Before the template check: it refuses a trigger the channel does not support.
+    const values = {
+      ...toUpdateValues(parsed, existing, merged.channel),
+      ...(editor && editorColumns(editor)),
+    }
+    // Only an edit that changes the trigger or the destination is checked: a rule
+    // whose template was deleted later stays editable (rename, value, toggle).
+    if (
+      parsed.trigger !== undefined ||
+      merged.channel !== existing.channel ||
+      Object.values(ADS_INTEGRATION_FK_BY_CHANNEL).some(
+        (column) => merged[column] !== existing[column],
+      )
+    ) {
+      await assertTemplatesBelongToDestination(
+        {
+          ...merged,
+          trigger: parseTrigger(parsed.trigger ?? existing.trigger),
+        },
+        tx,
+      )
+    }
 
     const updated = await adsConversionRuleRepository.update(
       {
         id: parsed.id,
         workspaceId: parsed.workspaceId,
-        values: this.toUpdateValues(parsed),
+        // `updatedById` rides in the same statement as the compare-and-swap, so
+        // it is only written when the update succeeds.
+        values,
+        expectedUpdatedAt: parsed.expectedUpdatedAt,
       },
       tx,
     )
     if (!updated) {
-      throw new ChatbotXException("Ads conversion rule not found")
+      throw await this.explainRefusedEdit(parsed, tx)
     }
 
-    await this.invalidateHasTriggerRuleCache(parsed.workspaceId)
+    await invalidateHasTriggerRuleCache(parsed.workspaceId)
     return updated
   }
 
   async toggleEnabled(
     input: ToggleAdsConversionRuleInput,
     tx?: DatabaseClient,
+    editor?: RuleEditor,
   ): Promise<AdsConversionRuleModel> {
     const parsed = toggleAdsConversionRuleInput.parse(input)
     const updated = await adsConversionRuleRepository.update(
       {
         id: parsed.id,
         workspaceId: parsed.workspaceId,
-        values: { enabled: parsed.enabled },
+        values: {
+          enabled: parsed.enabled,
+          ...(editor && editorColumns(editor)),
+        },
+        expectedUpdatedAt: parsed.expectedUpdatedAt,
       },
       tx,
     )
     if (!updated) {
-      throw new ChatbotXException("Ads conversion rule not found")
+      throw await this.explainRefusedEdit(parsed, tx)
     }
 
-    await this.invalidateHasTriggerRuleCache(parsed.workspaceId)
+    await invalidateHasTriggerRuleCache(parsed.workspaceId)
     return updated
+  }
+
+  /**
+   * Why a compare-and-swap edit changed nothing: the rule is gone (404) or it
+   * changed since the caller read it (409). A scoped existence check tells them
+   * apart; without `expectedUpdatedAt` the only cause is a vanished rule.
+   */
+  private async explainRefusedEdit(
+    input: { id: string; workspaceId: string; expectedUpdatedAt?: Date },
+    tx?: DatabaseClient,
+  ): Promise<ChatbotXException> {
+    if (!input.expectedUpdatedAt) {
+      return ruleNotFound()
+    }
+    const stillThere = await adsConversionRuleRepository.findWorkspaceRule(
+      { id: input.id, workspaceId: input.workspaceId },
+      tx,
+    )
+    return stillThere
+      ? new AdsConversionRuleError("ruleVersionConflict")
+      : ruleNotFound()
   }
 
   async remove(
@@ -568,107 +290,142 @@ class AdsConversionService extends BaseService {
     const parsed = removeAdsConversionRuleInput.parse(input)
     const deleted = await adsConversionRuleRepository.delete(parsed, tx)
     if (!deleted) {
-      throw new ChatbotXException("Ads conversion rule not found")
+      throw ruleNotFound()
     }
+    await invalidateHasTriggerRuleCache(parsed.workspaceId)
+  }
 
-    await this.invalidateHasTriggerRuleCache(parsed.workspaceId)
+  /** A rule with what it duplicates right now. */
+  async withDuplicateWarnings(rule: AdsConversionRuleModel) {
+    return {
+      ...rule,
+      duplicateWarnings: await this.findDuplicateWarnings(rule),
+    }
   }
 
   /**
-   * Cheap cached gate (HIGH-2) for high-volume hook points — the
-   * `contactReplied` listener in particular runs on EVERY inbound WhatsApp
-   * message platform-wide — so they can skip enqueueing a conversion-trigger
-   * evaluation job entirely when the workspace/integration has no enabled
-   * rule of that trigger type. Invalidated on rule create/update/toggle/
-   * delete (see invalidateHasTriggerRuleCache) so a newly created rule takes
-   * effect immediately rather than waiting out the TTL.
+   * Creates a rule from the request the public route and the Conversions page
+   * share: `destinationKey` (or `channel` with the integration ids) names where it
+   * reports, and the saved rule comes back with what it duplicates.
    */
-  hasEnabledTriggerRule(input: {
+  async createFromRequest(input: {
     workspaceId: string
-    integrationWhatsappId: string
-    triggerType: AdsConversionRuleTriggerType
-  }): Promise<boolean> {
-    const key = `ads-conversion:has-trigger-rule:${input.workspaceId}:${input.integrationWhatsappId}:${input.triggerType}`
-
-    return withCache(
-      key,
-      async () => {
-        const rules = await adsConversionRuleRepository.listByWorkspace(
-          input.workspaceId,
-          {
-            channel: "whatsapp",
-            enabled: true,
-            integrationWhatsappId: input.integrationWhatsappId,
-          },
-        )
-
-        return rules.some(
-          (rule) => parseTrigger(rule.trigger).type === input.triggerType,
-        )
-      },
+    editor: RuleEditor
+    request: Omit<CreateAdsConversionRuleInput, "workspaceId" | "channel"> & {
+      channel?: AdsConversionChannel
+      destinationKey?: string
+    }
+  }) {
+    const { destinationKey, channel, ...rule } = input.request
+    const created = await this.create(
       {
-        ttl: HAS_TRIGGER_RULE_CACHE_TTL_SECONDS,
-        tags: [hasTriggerRuleCacheTag(input.workspaceId)],
+        ...rule,
+        ...(await resolveRuleColumns({
+          workspaceId: input.workspaceId,
+          destinationKey,
+          channel,
+        })),
+        workspaceId: input.workspaceId,
       },
+      undefined,
+      input.editor,
     )
+    return await this.withDuplicateWarnings(created)
   }
 
-  /**
-   * A rule's `integrationWhatsappId` can itself change on update, so rather
-   * than trying to invalidate the exact `${workspaceId}:${integrationId}:
-   * ${triggerType}` key(s) affected, this drops every hasEnabledTriggerRule
-   * entry cached for the workspace — simple and always correct, at the cost
-   * of a few extra cache misses right after a rule mutation.
-   */
-  private async invalidateHasTriggerRuleCache(
-    workspaceId: string,
-  ): Promise<void> {
-    // Best-effort: a Redis failure here must not fail the rule mutation that
-    // already committed to the DB. The short TTL bounds any resulting
-    // staleness even if this invalidation is dropped.
-    try {
-      await invalidateCacheByTags([hasTriggerRuleCacheTag(workspaceId)])
-    } catch (err) {
-      logger.warn(
-        { err, workspaceId },
-        "Failed to invalidate hasEnabledTriggerRule cache; rule mutation still applied",
-      )
+  /** `ads.updateRule`, its deprecated PUT twin and the browser's update: one behavior. */
+  async updateFromRequest(input: {
+    workspaceId: string
+    editor: RuleEditor
+    request: Omit<UpdateAdsConversionRuleInput, "workspaceId"> & {
+      destinationKey?: string
+    }
+  }) {
+    const { destinationKey, ...rule } = input.request
+    const updated = await this.update(
+      {
+        ...rule,
+        ...(destinationKey
+          ? await resolveRuleColumns({
+              workspaceId: input.workspaceId,
+              destinationKey,
+            })
+          : {}),
+        workspaceId: input.workspaceId,
+      },
+      undefined,
+      input.editor,
+    )
+    return await this.withDuplicateWarnings(updated)
+  }
+
+  /** One event of the workspace as the public routes return it: a send in progress (`sending`, the worker's lease) is still `pending` to callers. */
+  async findWorkspaceEventForPublic(
+    input: Parameters<typeof findWorkspaceEventOrFail>[0],
+  ) {
+    const event = await findWorkspaceEventOrFail(input)
+    return {
+      ...event,
+      capiStatus: event.capiStatus === "sending" ? "pending" : event.capiStatus,
     }
   }
 
   /**
-   * Runs a conversion-trigger enqueue side-effect so that NEITHER the queue
-   * add NOR the repository lookups it depends on can ever throw into the
-   * caller's primary operation (attaching a tag, replying to a keyword). Every
-   * public `enqueue*` helper routes through this so a transient DB/Redis blip
-   * degrades the (best-effort) conversion attribution instead of breaking the
-   * user-facing action.
+   * What a saved rule duplicates, so the editor can warn before the seller sends
+   * every conversion twice: another rule of the same destination that fires on
+   * the same thing for the same event, and active triggers that already send the
+   * event through a `sendMetaCapiEvent` action. A warning never blocks anything.
    */
-  private async safeEnqueue(
-    operation: string,
-    run: () => Promise<void>,
-  ): Promise<void> {
-    try {
-      await run()
-    } catch (err) {
-      logger.warn(
-        { err, operation },
-        "Ads conversion trigger enqueue failed; primary operation unaffected",
-      )
+  async findDuplicateWarnings(
+    rule: AdsConversionRuleModel,
+    tx?: DatabaseClient,
+  ): Promise<DuplicateWarning[]> {
+    const { channel } = rule
+    if (!isAdsEligibleChannel(channel)) {
+      return []
     }
+    const integrationId = rule[ADS_INTEGRATION_FK_BY_CHANNEL[channel]]
+    if (!integrationId) {
+      return []
+    }
+    const [siblings, triggers] = await Promise.all([
+      adsConversionRuleRepository.listByWorkspace(
+        rule.workspaceId,
+        { channel, ...perChannelIntegrationIds(channel, integrationId) },
+        tx,
+      ),
+      triggerRepository.listActiveSendingMetaCapiEvent(
+        {
+          workspaceId: rule.workspaceId,
+          metaEventName:
+            adsConversionEventTypeConfig[rule.eventType].metaEventName,
+          events: duplicateTriggerEvents(parseTrigger(rule.trigger)),
+        },
+        tx,
+      ),
+    ])
+    const key = ruleTriggerKey(rule)
+    return [
+      ...siblings
+        .filter(
+          (other) => other.id !== rule.id && ruleTriggerKey(other) === key,
+        )
+        .map((other) => ({ kind: "sameRule" as const, ruleId: other.id })),
+      ...triggers.map((trigger) => ({
+        kind: "triggerAction" as const,
+        triggerId: trigger.id,
+        triggerName: trigger.name,
+      })),
+    ]
   }
 
   /**
-   * Cheap pre-filter (MEDIUM-b): single source of truth for "does this
-   * channel currently have CTWA attribution", so call sites across worker/
-   * automated-response packages don't each hardcode `channel === "whatsapp"`.
-   * Kept as an in-memory check (no DB lookup) — the whole point is to let
-   * high-volume, mostly-non-whatsapp call sites skip further work cheaply.
+   * WhatsApp-only, deliberately: the "automatic" Conversions-API-forwarded event pipeline
+   * (`LeadSubmitted`/`Purchase` webhooks WhatsApp sends us) has no
+   * Messenger/Instagram equivalent — Meta does not emit an automatic-event
+   * webhook for CTM/CTID, so those channels only ever produce `source:
+   * "rule"` events via `evaluateConversionTrigger`/`evaluateTemplateSent`.
    */
-  isEligibleChannel(channel: string | null | undefined): boolean {
-    return channel != null && CTWA_ELIGIBLE_CHANNELS.has(channel)
-  }
-
   async ingestAutomaticEvent(
     input: IngestAutomaticAdsConversionEventInput,
     tx?: DatabaseClient,
@@ -686,548 +443,188 @@ class AdsConversionService extends BaseService {
       )
 
     return adsConversionEventRepository.insertIgnoreDuplicate(
-      {
-        ...mapped,
-        contactInboxId: attribution?.id ?? null,
-        adId: attribution?.referral?.adId ?? null,
-      },
-      tx,
-    )
-  }
-
-  async evaluateTemplateSent(
-    input: EvaluateTemplateSentInput,
-    tx?: DatabaseClient,
-  ): Promise<AdsConversionEventModel[]> {
-    const parsed = evaluateTemplateSentInput.parse(input)
-
-    // Hot path ordering: first do the single contact-inbox attribution lookup,
-    // then skip rule loading unless CTWA is present. Most template sends are
-    // not ad-attributed, so this keeps the chat send pipeline's follow-up job
-    // cheap in the common case.
-    const attribution =
-      await adsConversionEventRepository.findAttributionByContactInbox(
+      await withMetaAttributedTouch(
         {
-          workspaceId: parsed.workspaceId,
-          integrationWhatsappId: parsed.integrationWhatsappId,
-          contactInboxId: parsed.contactInboxId,
+          ...mapped,
+          contactInboxId: attribution?.id ?? null,
+          adId: attribution?.referral?.adId ?? null,
         },
         tx,
-      )
-    const ctwaClid = attribution?.referral?.ctwaClid
-    if (!(attribution && ctwaClid)) {
-      return []
-    }
-
-    const rules = await adsConversionRuleRepository.listByWorkspace(
-      parsed.workspaceId,
-      {
-        channel: "whatsapp",
-        enabled: true,
-        integrationWhatsappId: parsed.integrationWhatsappId,
-      },
+      ),
       tx,
     )
-    if (rules.length === 0) {
-      return []
-    }
-
-    const now = new Date()
-    const inserted: AdsConversionEventModel[] = []
-    for (const rule of rules) {
-      const event = await evaluateTemplateSentRule({
-        attribution,
-        ctwaClid,
-        now,
-        parsed,
-        rule,
-        tx,
-      })
-      if (!event) {
-        continue
-      }
-
-      inserted.push(event)
-    }
-
-    return inserted
   }
 
   /**
-   * Generic evaluator for every conversion trigger type beyond
-   * `templateSent` (tagApplied, keywordMatched, contactReplied). Mirrors
-   * `evaluateTemplateSent`'s shape (attribution lookup → skip if no CTWA →
-   * load enabled whatsapp rules for the integration → match via
-   * triggerHandlers → find-or-create the event) but delegates the
-   * insert/dedupe/re-enqueue logic to evaluateConversionTriggerRule.
+   * Auto send for the tag, keyword, reply and template triggers, inside the
+   * transaction of the write that made the occurrence happen. See
+   * `recordRuleOccurrences`.
+   */
+  recordRuleOccurrences = recordRuleOccurrences
+
+  /**
+   * Stores the occurrences of a source that has no transaction of its own to
+   * join (a keyword match, a delivered template), in one transaction, then
+   * queues the sends once it committed. A workspace with no enabled rule
+   * listening costs one cached gate read and no transaction.
+   */
+  async recordRuleOccurrencesNow(input: {
+    workspaceId: string
+    subjects: OccurrenceSubject[]
+  }): Promise<void> {
+    const triggerTypes = new Set(
+      input.subjects.map((subject) => subject.occurrence.type),
+    )
+    let isListening = false
+    for (const triggerType of triggerTypes) {
+      isListening ||= await hasEnabledTriggerRule({
+        workspaceId: input.workspaceId,
+        triggerType,
+      })
+    }
+    if (isListening) {
+      await this.storeOccurrencesNow(input)
+    }
+  }
+
+  private async storeOccurrencesNow(
+    input: Parameters<typeof recordRuleOccurrences>[1],
+  ): Promise<void> {
+    const stored = await db.transaction((tx) =>
+      recordRuleOccurrences(tx, input),
+    )
+    await enqueuePendingConversionEvents(stored)
+  }
+
+  /**
+   * Stores the `contactReplied` occurrence of an inbound message once the job
+   * has finished everything else it does for it, so a failure here retries only
+   * this idempotent store (the message id keys it). "First reply" is read off
+   * the message itself through `hasEarlierReply` (never off the contact's
+   * running timestamps, which the first attempt already advanced), and only
+   * when an enabled rule listens to the first reply alone.
+   */
+  async recordReplyOccurrence(input: {
+    workspaceId: string
+    contactId: string
+    contactInboxId: string
+    message: { id: string; createdAt: Date }
+    /** A comment is never a first reply (see below). */
+    isComment: boolean
+    hasEarlierReply: () => Promise<boolean>
+  }): Promise<void> {
+    const { workspaceId, message } = input
+    if (
+      !(await hasEnabledTriggerRule({
+        workspaceId,
+        triggerType: "contactReplied",
+      }))
+    ) {
+      return
+    }
+    const rules = await adsConversionRuleRepository.listEnabledByTriggerType({
+      workspaceId,
+      triggerType: "contactReplied",
+    })
+    const isFirstReplyNeeded = rules.some((rule) => {
+      const trigger = adsConversionRuleAnyTriggerSchema.safeParse(rule.trigger)
+      return (
+        trigger.success &&
+        trigger.data.type === "contactReplied" &&
+        trigger.data.firstReplyOnly
+      )
+    })
+    // A comment is never a first reply: a contact who only comments never has
+    // an incoming direct message, so judging comments against earlier direct
+    // messages would call every comment first, and the once-per-chat key that
+    // would absorb them is pruned with the working table. A direct message is
+    // judged only against earlier direct messages, so a contact's first DM
+    // after commenting is still their first reply.
+    const isFirstReply =
+      isFirstReplyNeeded && !input.isComment
+        ? !(await input.hasEarlierReply())
+        : false
+    const subject: OccurrenceSubject = {
+      contactId: input.contactId,
+      contactInboxId: input.contactInboxId,
+      occurredAt: message.createdAt,
+      occurrenceId: message.id,
+      occurrence: { type: "contactReplied", isFirstReply },
+    }
+    // Most messages are not a first reply: when only first-reply rules listen, no
+    // transaction is opened for them.
+    if (matchingRules(rules, subject.occurrence).length === 0) {
+      return
+    }
+    await this.storeOccurrencesNow({
+      workspaceId,
+      subjects: [subject],
+      knownRulesByType: new Map([["contactReplied", rules]]),
+    })
+  }
+
+  /**
+   * The consumer of `evaluateConversionTrigger` jobs enqueued by releases that
+   * detected these occurrences after the fact. Nothing enqueues them any more;
+   * this only drains jobs still queued at deploy. A job carries no occurrence
+   * id, so it keeps the original once-per-chat-per-day identity whatever the
+   * rule's frequency.
    */
   async evaluateConversionTrigger(
     input: EvaluateConversionTriggerInput,
-    tx?: DatabaseClient,
   ): Promise<AdsConversionEventModel[]> {
     const parsed = evaluateConversionTriggerInput.parse(input)
-
-    const attribution =
-      await adsConversionEventRepository.findAttributionByContactInbox(
-        {
-          workspaceId: parsed.workspaceId,
-          integrationWhatsappId: parsed.integrationWhatsappId,
-          contactInboxId: parsed.contactInboxId,
-        },
-        tx,
-      )
-    const ctwaClid = attribution?.referral?.ctwaClid
-    if (!(attribution && ctwaClid)) {
+    const contactInbox = await contactInboxRepository.findFullByIdForWorkspace({
+      id: parsed.contactInboxId,
+      workspaceId: parsed.workspaceId,
+    })
+    if (!contactInbox) {
       return []
     }
-
-    const rules = await adsConversionRuleRepository.listByWorkspace(
-      parsed.workspaceId,
-      {
-        channel: "whatsapp",
-        enabled: true,
-        integrationWhatsappId: parsed.integrationWhatsappId,
-      },
-      tx,
-    )
-    if (rules.length === 0) {
-      return []
-    }
-
-    const now = new Date()
-    const events: AdsConversionEventModel[] = []
-    for (const rule of rules) {
-      const event = await evaluateConversionTriggerRule({
-        attribution,
-        ctwaClid,
-        now,
-        parsed,
-        rule,
-        tx,
-      })
-      if (!event) {
-        continue
-      }
-
-      events.push(event)
-    }
-
-    return events
-  }
-
-  /**
-   * `tagApplied` hook points only have a contact (not a specific
-   * conversation) in scope, so this fans out to every WhatsApp-CTWA
-   * contact-inbox the contact has and enqueues one evaluation job per inbox.
-   * Shared by all four call sites (flow step, the two builder actions that
-   * insert `ContactsToTags` directly, tagService, and trigger automation) so
-   * none of them duplicate the resolve+enqueue logic.
-   *
-   * Delegates to `enqueueTagAppliedEvaluationsBulk` with a single-pair input
-   * — single-pair callers keep this name, bulk callers use the plural
-   * directly, neither duplicates the resolve+enqueue logic (HIGH-1).
-   */
-  async enqueueTagAppliedEvaluations(input: {
-    workspaceId: string
-    contactId: string
-    tagId: string
-  }): Promise<void> {
-    await this.enqueueTagAppliedEvaluationsBulk({
-      workspaceId: input.workspaceId,
-      pairs: [{ contactId: input.contactId, tagId: input.tagId }],
-    })
-  }
-
-  /**
-   * Batch sibling of `enqueueTagAppliedEvaluations` (HIGH-1): resolves every
-   * (contactId, tagId) pair's WhatsApp-CTWA inboxes in ONE repository query
-   * (grouped by contactId), instead of one query per pair — the fix for the
-   * N+1 that `bulkAttachToContacts`/`attachToContact`/the builder bulk
-   * contact-tag actions used to produce when looping `await
-   * enqueueTagAppliedEvaluations(...)` per pair.
-   */
-  async enqueueTagAppliedEvaluationsBulk(input: {
-    workspaceId: string
-    pairs: Array<{ contactId: string; tagId: string }>
-  }): Promise<void> {
-    if (input.pairs.length === 0) {
-      return
-    }
-
-    await this.safeEnqueue("tagApplied.bulk", async () => {
-      const contactIds = [...new Set(input.pairs.map((pair) => pair.contactId))]
-      const inboxes =
-        await contactInboxRepository.listWhatsappCtwaInboxesByContacts({
-          workspaceId: input.workspaceId,
-          contactIds,
-        })
-
-      const inboxesByContactId = new Map<string, WhatsappCtwaInboxRow[]>()
-      for (const inbox of inboxes) {
-        const existing = inboxesByContactId.get(inbox.contactId)
-        if (existing) {
-          existing.push(inbox)
-        } else {
-          inboxesByContactId.set(inbox.contactId, [inbox])
-        }
-      }
-
-      const now = new Date()
-      await Promise.all(
-        input.pairs.flatMap((pair) =>
-          (inboxesByContactId.get(pair.contactId) ?? []).map((inbox) =>
-            this.enqueueConversionTriggerJob({
-              workspaceId: input.workspaceId,
-              integrationWhatsappId: inbox.integrationWhatsappId,
-              contactInboxId: inbox.contactInboxId,
-              occurrence: { type: "tagApplied", tagId: pair.tagId },
-              jobId: `ads-conversion-evaluate-tag-${inbox.contactInboxId}-${pair.tagId}-${formatUtcDay(now)}`,
-            }),
-          ),
-        ),
-      )
-    })
-  }
-
-  /**
-   * Precise counterpart to `enqueueTagAppliedEvaluations` for the flow-step
-   * `addContactTag` hook point: it already runs inside a specific active
-   * WhatsApp conversation (`contactInbox` from `ExecuteStepProps`), so this
-   * resolves and enqueues for that one contactInbox instead of fanning out to
-   * every other WhatsApp-CTWA inbox the contact happens to have. Accepts many
-   * tag ids so a step attaching several tags resolves the integration ONCE
-   * rather than once per tag.
-   */
-  async enqueueTagAppliedEvaluationsForInbox(input: {
-    workspaceId: string
-    inboxId: string
-    contactInboxId: string
-    tagIds: string[]
-  }): Promise<void> {
-    if (input.tagIds.length === 0) {
-      return
-    }
-
-    await this.safeEnqueue("tagApplied.forInbox", async () => {
-      const integration =
-        await integrationWhatsappRepository.findWorkspaceIntegrationByInboxId({
-          workspaceId: input.workspaceId,
-          inboxId: input.inboxId,
-        })
-      if (!integration) {
-        return
-      }
-
-      const now = new Date()
-      await Promise.all(
-        input.tagIds.map((tagId) =>
-          this.enqueueConversionTriggerJob({
-            workspaceId: input.workspaceId,
-            integrationWhatsappId: integration.id,
-            contactInboxId: input.contactInboxId,
-            occurrence: { type: "tagApplied", tagId },
-            jobId: `ads-conversion-evaluate-tag-${input.contactInboxId}-${tagId}-${formatUtcDay(now)}`,
-          }),
-        ),
-      )
-    })
-  }
-
-  /** Single-tag convenience wrapper over `enqueueTagAppliedEvaluationsForInbox`. */
-  async enqueueTagAppliedEvaluationForInbox(input: {
-    workspaceId: string
-    inboxId: string
-    contactInboxId: string
-    tagId: string
-  }): Promise<void> {
-    await this.enqueueTagAppliedEvaluationsForInbox({
-      workspaceId: input.workspaceId,
-      inboxId: input.inboxId,
-      contactInboxId: input.contactInboxId,
-      tagIds: [input.tagId],
-    })
-  }
-
-  /**
-   * `keywordMatched` hook point (dispatch-reply.ts) already has the specific
-   * contactInbox/inboxId in scope from the conversation it matched on, so
-   * this only has to resolve the WhatsApp integration id before enqueueing —
-   * no contact-wide fan-out needed.
-   */
-  async enqueueKeywordMatchedEvaluation(input: {
-    workspaceId: string
-    inboxId: string
-    contactInboxId: string
-    automatedResponseId: string
-    messageId: string
-  }): Promise<void> {
-    await this.safeEnqueue("keywordMatched", async () => {
-      const integration =
-        await integrationWhatsappRepository.findWorkspaceIntegrationByInboxId({
-          workspaceId: input.workspaceId,
-          inboxId: input.inboxId,
-        })
-      if (!integration) {
-        return
-      }
-
-      await this.enqueueConversionTriggerJob({
-        workspaceId: input.workspaceId,
-        integrationWhatsappId: integration.id,
-        contactInboxId: input.contactInboxId,
-        occurrence: {
-          type: "keywordMatched",
-          automatedResponseId: input.automatedResponseId,
-        },
-        jobId: `ads-conversion-evaluate-keyword-${input.messageId}`,
-      })
-    })
-  }
-
-  /**
-   * `contactReplied` hook point is the batch `message:received` listener,
-   * which already resolves+caches `integrationWhatsappId` per inbox across
-   * the whole batch (see apps/worker/src/events/message/listener.ts) to
-   * avoid one repository round trip per payload — so unlike the keyword
-   * helper above, this takes it as a given rather than re-resolving it.
-   */
-  async enqueueContactRepliedEvaluation(input: {
-    workspaceId: string
-    integrationWhatsappId: string
-    contactInboxId: string
-    isFirstReply: boolean
-    messageId: string
-  }): Promise<void> {
-    await this.enqueueConversionTriggerJob({
-      workspaceId: input.workspaceId,
-      integrationWhatsappId: input.integrationWhatsappId,
-      contactInboxId: input.contactInboxId,
-      occurrence: {
-        type: "contactReplied",
-        isFirstReply: input.isFirstReply,
-      },
-      jobId: `ads-conversion-evaluate-reply-${input.messageId}`,
-    })
-  }
-
-  /**
-   * Fire-and-forget: a Redis enqueue failure here must never fail the
-   * caller's primary operation (attaching a tag, replying to a keyword,
-   * saving an inbound message), so it's logged and swallowed — same pattern
-   * as `enqueueTemplateSentEvaluation` in the chat worker.
-   */
-  private async enqueueConversionTriggerJob(input: {
-    workspaceId: string
-    integrationWhatsappId: string
-    contactInboxId: string
-    occurrence: EvaluateConversionTriggerOccurrence
-    jobId: string
-  }): Promise<void> {
-    try {
-      await enqueueIntegrationJob(
-        {
-          type: IntegrationJobAction.evaluateConversionTrigger,
-          data: {
-            workspaceId: input.workspaceId,
-            integrationWhatsappId: input.integrationWhatsappId,
-            contactInboxId: input.contactInboxId,
-            occurrence: input.occurrence,
+    const occurredAt = new Date()
+    const stored = await db.transaction((tx) =>
+      recordRuleOccurrences(tx, {
+        workspaceId: parsed.workspaceId,
+        subjects: [
+          {
+            contactId: contactInbox.contactId,
+            contactInboxId: contactInbox.id,
+            occurredAt,
+            occurrenceId: `queued-${formatUtcDay(occurredAt)}`,
+            occurrence: parsed.occurrence,
           },
-        },
-        { jobId: input.jobId },
-      )
-    } catch (err) {
-      logger.warn(
-        {
-          err,
-          workspaceId: input.workspaceId,
-          integrationWhatsappId: input.integrationWhatsappId,
-          contactInboxId: input.contactInboxId,
-          occurrence: input.occurrence,
-        },
-        "Failed to enqueue ads conversion trigger evaluation",
-      )
-    }
-  }
-
-  async getCtwaFunnel(
-    input: GetCtwaFunnelInput,
-    tx?: DatabaseClient,
-  ): Promise<CtwaFunnel> {
-    const parsed = getCtwaFunnelInput.parse(input)
-
-    // Date semantics: conversations use ContactInbox.firstInteractionAt, while
-    // leads/purchases use AdsConversionEvent.occurredAt. Both are compared with
-    // the same closed [since, until] UTC range supplied by the caller.
-    const [conversationRows, eventRows] = await Promise.all([
-      adsConversionEventRepository.countCtwaConversationsByAd(parsed, tx),
-      adsConversionEventRepository.countConversionEventsByAd(parsed, tx),
-    ])
-
-    const perAd = new Map<string, CtwaFunnelAdRow>()
-    const getRow = (adId: string | null): CtwaFunnelAdRow => {
-      const key = adId ?? "__unattributed__"
-      const existing = perAd.get(key)
-      if (existing) {
-        return existing
-      }
-      const row: CtwaFunnelAdRow = {
-        adId,
-        adName: null,
-        conversations: 0,
-        leads: 0,
-        purchases: 0,
-        revenue: 0,
-      }
-      perAd.set(key, row)
-      return row
-    }
-
-    for (const row of conversationRows) {
-      getRow(row.adId).conversations = row.conversations
-    }
-
-    for (const row of eventRows) {
-      const funnelRow = getRow(row.adId)
-      if (row.eventType === "lead") {
-        funnelRow.leads = row.count
-      } else {
-        funnelRow.purchases = row.count
-        const revenue = Number(row.purchaseValue ?? 0)
-        funnelRow.revenue = Number.isFinite(revenue) ? revenue : 0
-      }
-    }
-
-    const rows = [...perAd.values()]
-    return {
-      totals: {
-        conversations: rows.reduce((sum, row) => sum + row.conversations, 0),
-        leads: rows.reduce((sum, row) => sum + row.leads, 0),
-        purchases: rows.reduce((sum, row) => sum + row.purchases, 0),
-        revenue: rows.reduce((sum, row) => sum + row.revenue, 0),
-      },
-      perAd: rows,
-    }
-  }
-
-  async getCtwaFunnelTimeseries(
-    input: GetCtwaFunnelInput,
-    tx?: DatabaseClient,
-  ): Promise<CtwaFunnelTimeseriesRow[]> {
-    const parsed = getCtwaFunnelInput.parse(input)
-
-    // Same date semantics as getCtwaFunnel, grouped additionally by day.
-    const [conversationRows, eventRows] = await Promise.all([
-      adsConversionEventRepository.countCtwaConversationsByDayAndAd(parsed, tx),
-      adsConversionEventRepository.countConversionEventsByDayAndAd(parsed, tx),
-    ])
-
-    const perDayAd = new Map<string, CtwaFunnelTimeseriesRow>()
-    const getRow = (date: string, adId: string | null) => {
-      const key = `${date}:${adId ?? "__unattributed__"}`
-      const existing = perDayAd.get(key)
-      if (existing) {
-        return existing
-      }
-      const row: CtwaFunnelTimeseriesRow = {
-        date,
-        adId,
-        conversations: 0,
-        leads: 0,
-        purchases: 0,
-      }
-      perDayAd.set(key, row)
-      return row
-    }
-
-    for (const row of conversationRows) {
-      getRow(row.date, row.adId).conversations = row.conversations
-    }
-
-    for (const row of eventRows) {
-      const funnelRow = getRow(row.date, row.adId)
-      if (row.eventType === "lead") {
-        funnelRow.leads = row.count
-      } else {
-        funnelRow.purchases = row.count
-      }
-    }
-
-    return [...perDayAd.values()]
-  }
-
-  async getCapiDeliverySummary(
-    input: GetCtwaFunnelInput,
-    tx?: DatabaseClient,
-  ): Promise<CapiDeliverySummary> {
-    const parsed = getCtwaFunnelInput.parse(input)
-    const rows = await adsConversionEventRepository.countByCapiStatus(
-      parsed,
-      tx,
+        ],
+      }),
     )
-    const summary: CapiDeliverySummary = {
-      sent: 0,
-      pending: 0,
-      failed: 0,
-      skippedNoScope: 0,
-      skippedRegion: 0,
-    }
-
-    for (const row of rows) {
-      summary[capiDeliverySummaryKeyByStatus[row.capiStatus]] = row.count
-    }
-
-    return summary
+    await enqueuePendingConversionEvents(stored)
+    return stored
   }
 
-  listExportRows(input: ListAdsConversionExportRowsInput, tx?: DatabaseClient) {
-    const parsed = listAdsConversionExportRowsInput.parse(input)
-    return adsConversionEventRepository.listExportSegmentRows(parsed, tx)
+  findWorkspaceEvent(input: FindWorkspaceEventInput, tx?: DatabaseClient) {
+    return adsConversionEventRepository.findWorkspaceEvent(input, tx)
   }
 
-  listRetargetContacts(input: ListRetargetContactsInput, tx?: DatabaseClient) {
-    const parsed = listRetargetContactsInput.parse(input)
-    return adsConversionEventRepository.listExportSegmentRows(parsed, tx)
+  /**
+   * The send lease (the same shape as `MetaCapiEvent`'s): `pending` to `sending`
+   * under `claimToken`, so exactly one job sends an event. Null when another job
+   * holds it or it already ended. Every later write of the send is fenced by the token.
+   */
+  claimForSending(input: AdsLeaseRef) {
+    return adsConversionEventRepository.claimForSending(input)
   }
 
-  private toInsertValues(
-    input: CreateAdsConversionRuleInput,
-  ): Omit<typeof adsConversionRuleModel.$inferInsert, "id"> {
-    const trigger = parseTrigger(input.trigger)
-    assertSupportedTrigger(trigger)
-
-    return {
-      workspaceId: input.workspaceId,
-      channel: input.channel,
-      integrationWhatsappId: input.integrationWhatsappId ?? null,
-      integrationFacebookAdsId: input.integrationFacebookAdsId ?? null,
-      adAccountId: input.adAccountId ?? null,
-      eventType: input.eventType,
-      trigger,
-      markAs: input.markAs ?? null,
-      enabled: input.enabled ?? true,
-    }
+  /** Stamps the instant before the request to Meta starts; false when the lease is lost (nothing is sent then). */
+  markSendStarted(input: AdsLeaseRef) {
+    return adsConversionEventRepository.markSendStarted(input)
   }
 
-  private toUpdateValues(
-    input: UpdateAdsConversionRuleInput,
-  ): AdsConversionRuleUpdateValues {
-    const trigger =
-      input.trigger === undefined ? undefined : parseTrigger(input.trigger)
-    if (trigger) {
-      assertSupportedTrigger(trigger)
-    }
-
-    return {
-      channel: input.channel,
-      integrationWhatsappId: input.integrationWhatsappId,
-      integrationFacebookAdsId: input.integrationFacebookAdsId,
-      adAccountId: input.adAccountId,
-      eventType: input.eventType,
-      trigger,
-      markAs: input.markAs,
-      enabled: input.enabled,
-    }
+  /**
+   * Gives the lease back for the job's retry; null when the lease was lost. With
+   * `onlyUnstarted` only a lease whose request never started moves (Meta cannot
+   * have the event).
+   */
+  releaseClaim(input: AdsLeaseRef & { onlyUnstarted?: boolean }) {
+    return adsConversionEventRepository.releaseClaim(input)
   }
 }
 

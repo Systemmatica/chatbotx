@@ -7,18 +7,20 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@chatbotx.io/ui/components/ui/dropdown-menu"
+import { conversationKindOfSource } from "@chatbotx.io/utils/conversation"
 import {
-  ArchiveIcon,
-  ArchiveXIcon,
+  CircleCheckBigIcon,
   EllipsisVerticalIcon,
-  MailIcon,
-  StarIcon,
-  StarOffIcon,
+  EyeOffIcon,
+  FlagOffIcon,
+  RotateCcwIcon,
+  ShoppingBagIcon,
   TrashIcon,
   UserLockIcon,
 } from "lucide-react"
 import { useTranslations } from "next-intl"
 import { useAction } from "next-safe-action/hooks"
+import { useState } from "react"
 import { toast } from "sonner"
 import { useWorkspaceId } from "@/hooks/routing"
 import { useChatStore } from "../chat/store/chat-store-provider"
@@ -27,9 +29,11 @@ import { unblockContactAction } from "../contacts/actions/unblock-contact.action
 import DeleteContactDialog from "../contacts/components/remove-contact-dialog"
 import { archiveConversationAction } from "./actions/archive-conversation.action"
 import { followConversationAction } from "./actions/follow-conversation.action"
+import { setOrderMarkAction } from "./actions/set-order-mark.action"
 import { unarchiveConversationAction } from "./actions/unarchive-conversation.action"
 import { unfollowConversationAction } from "./actions/unfollow-conversation.action"
-import { unreadConversationAction } from "./actions/unread-conversation.action"
+import { FollowUpFlagIcon } from "./follow-up-flag-icon"
+import { useMarkConversationUnread } from "./hooks/use-mark-conversation-unread"
 import type { ListConversationItemResource } from "./schema/resource"
 
 type ConversationActionProps = {
@@ -45,6 +49,7 @@ export function ConversationAction({ conversation }: ConversationActionProps) {
     updateConversation,
     resetState: resetConversationState,
     loadMoreConversations,
+    leaveActiveConversation,
   } = useChatStore((state) => state)
 
   const { execute: followUpFn, isExecuting: isFollowingUp } = useAction(
@@ -80,20 +85,46 @@ export function ConversationAction({ conversation }: ConversationActionProps) {
       },
     )
 
-  const { execute: unreadFn, isExecuting: isMarkingUnread } = useAction(
-    unreadConversationAction.bind(null, workspaceId, conversation.id),
-    {
-      onSuccess: (result) => {
-        updateConversation(conversation.id, {
-          agentLastReadAt: new Date(result.data?.agentLastReadAt ?? new Date()),
+  // Comment threads only: a direct or email conversation carries no order mark.
+  const isCommentThread =
+    conversationKindOfSource(conversation.sourceId) === "comment"
+  const isOrderMarked = Boolean(conversation.orderMarkedAt)
+  // The action lives here, not in the menu item: the menu unmounts its items
+  // when it closes, which would drop the result of a request still running.
+  // This component stays mounted when another thread opens, and useAction reads
+  // its callbacks from the latest render, so a callback would apply the answer
+  // to the thread now shown. The result is handled here instead, against the
+  // id captured at click time, and the pending state is kept per thread.
+  const { executeAsync: setOrderMarkAsync } = useAction(
+    setOrderMarkAction.bind(null, workspaceId, conversation.id),
+  )
+  const [orderMarkPendingId, setOrderMarkPendingId] = useState<string | null>(
+    null,
+  )
+  const isSettingOrderMark = orderMarkPendingId === conversation.id
+  const setOrderMark = async (marked: boolean) => {
+    const conversationId = conversation.id
+    setOrderMarkPendingId(conversationId)
+    try {
+      const result = await setOrderMarkAsync({ marked })
+      if (result?.data) {
+        updateConversation(conversationId, {
+          orderMarkedAt: result.data.orderMarkedAt,
         })
-      },
-      onError: ({ error }) => {
-        if (error.serverError) {
-          toast.error(error.serverError)
-        }
-      },
-    },
+      } else {
+        toast.error(result?.serverError ?? t("inboxFilters.orderMark.error"))
+      }
+    } catch {
+      toast.error(t("inboxFilters.orderMark.error"))
+    } finally {
+      setOrderMarkPendingId((current) =>
+        current === conversationId ? null : current,
+      )
+    }
+  }
+
+  const { markAsUnread, isMarkingUnread } = useMarkConversationUnread(
+    conversation.id,
   )
 
   const { execute: archiveFn, isExecuting: isArchiving } = useAction(
@@ -180,7 +211,7 @@ export function ConversationAction({ conversation }: ConversationActionProps) {
     <DropdownMenu>
       <DropdownMenuTrigger
         render={
-          <Button variant="ghost">
+          <Button aria-label={t("actions.moreOptions")} variant="ghost">
             <EllipsisVerticalIcon />
           </Button>
         }
@@ -191,7 +222,7 @@ export function ConversationAction({ conversation }: ConversationActionProps) {
             disabled={isRemovingFollowUp}
             onClick={() => removeFollowUpFn()}
           >
-            <StarOffIcon />
+            <FlagOffIcon />
             {t("actions.removeFromFollowUp")}
           </DropdownMenuItem>
         ) : (
@@ -199,40 +230,66 @@ export function ConversationAction({ conversation }: ConversationActionProps) {
             disabled={isFollowingUp}
             onClick={() => followUpFn()}
           >
-            <StarIcon className="fill-yellow-400 text-yellow-400" />
+            <FollowUpFlagIcon />
             {t("actions.markAsFollowUp")}
           </DropdownMenuItem>
         )}
-        <DropdownMenuItem disabled={isMarkingUnread} onClick={() => unreadFn()}>
-          <MailIcon />
+        <DropdownMenuItem
+          disabled={isMarkingUnread}
+          onClick={() => markAsUnread()}
+        >
+          <EyeOffIcon />
           {t("actions.markAsUnread")}
         </DropdownMenuItem>
         {conversation.archivedAt ? (
           <DropdownMenuItem
             disabled={isUnarchiving}
-            onClick={() => unarchiveFn({ ids: [conversation.id] })}
+            onClick={() =>
+              leaveActiveConversation(() =>
+                unarchiveFn({ ids: [conversation.id] }),
+              )
+            }
           >
-            <ArchiveXIcon />
-            {t("actions.unarchive")}
+            <RotateCcwIcon />
+            {t("inboxFilters.tasks.reopen")}
           </DropdownMenuItem>
         ) : (
           <DropdownMenuItem
             disabled={isArchiving}
-            onClick={() => archiveFn({ ids: [conversation.id] })}
+            onClick={() =>
+              leaveActiveConversation(() =>
+                archiveFn({ ids: [conversation.id] }),
+              )
+            }
           >
-            <ArchiveIcon />
-            {t("actions.archive")}
+            <CircleCheckBigIcon />
+            {t("inboxFilters.tasks.complete")}
+          </DropdownMenuItem>
+        )}
+        {isCommentThread && (
+          <DropdownMenuItem
+            disabled={isSettingOrderMark}
+            onClick={() => setOrderMark(!isOrderMarked)}
+          >
+            <ShoppingBagIcon />
+            {t(
+              isOrderMarked
+                ? "inboxFilters.orderMark.unmark"
+                : "inboxFilters.orderMark.mark",
+            )}
           </DropdownMenuItem>
         )}
         {conversation.contact?.blockedAt ? (
-          <DropdownMenuItem onClick={() => unblockContactFn()}>
+          <DropdownMenuItem
+            onClick={() => leaveActiveConversation(() => unblockContactFn())}
+          >
             <UserLockIcon />
             {t("actions.unblockContact")}
           </DropdownMenuItem>
         ) : (
           <DropdownMenuItem
             disabled={isBlockingContact}
-            onClick={() => blockContactFn()}
+            onClick={() => leaveActiveConversation(() => blockContactFn())}
           >
             <UserLockIcon />
             {t("actions.blockContact")}

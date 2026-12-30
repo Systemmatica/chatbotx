@@ -1,0 +1,260 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "84714791-3218-44f8-837e-e9dca69347c8",
+  "prevIds": [
+    "e52fd6fb-fdc9-4bd9-8415-c5aeb3d138b7"
+  ],
+  "footprints": [
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "Appointment",
+        "contactInboxId"
+      ],
+      "writes": [
+        "s|col|public.Appointment.contactInboxId",
+        "n|col|public.Appointment.contactInboxId",
+        "e|col|public.Appointment.contactInboxId"
+      ],
+      "reads": [
+        "n|tbl|public.Appointment",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "Appointment",
+        "externalEventIntegrationId"
+      ],
+      "writes": [
+        "s|col|public.Appointment.externalEventIntegrationId",
+        "n|col|public.Appointment.externalEventIntegrationId",
+        "e|col|public.Appointment.externalEventIntegrationId"
+      ],
+      "reads": [
+        "n|tbl|public.Appointment",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "Appointment",
+        "externalEventProviderCalendarId"
+      ],
+      "writes": [
+        "s|col|public.Appointment.externalEventProviderCalendarId",
+        "n|col|public.Appointment.externalEventProviderCalendarId",
+        "e|col|public.Appointment.externalEventProviderCalendarId"
+      ],
+      "reads": [
+        "n|tbl|public.Appointment",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "AppointmentCalendar",
+        "externalEventTitleTemplate"
+      ],
+      "writes": [
+        "s|col|public.AppointmentCalendar.externalEventTitleTemplate",
+        "n|col|public.AppointmentCalendar.externalEventTitleTemplate",
+        "e|col|public.AppointmentCalendar.externalEventTitleTemplate"
+      ],
+      "reads": [
+        "n|tbl|public.AppointmentCalendar",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "AppointmentCalendar",
+        "externalEventDescriptionTemplate"
+      ],
+      "writes": [
+        "s|col|public.AppointmentCalendar.externalEventDescriptionTemplate",
+        "n|col|public.AppointmentCalendar.externalEventDescriptionTemplate",
+        "e|col|public.AppointmentCalendar.externalEventDescriptionTemplate"
+      ],
+      "reads": [
+        "n|tbl|public.AppointmentCalendar",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "AppointmentCalendar",
+        "externalEventAttendeesTemplate"
+      ],
+      "writes": [
+        "s|col|public.AppointmentCalendar.externalEventAttendeesTemplate",
+        "n|col|public.AppointmentCalendar.externalEventAttendeesTemplate",
+        "e|col|public.AppointmentCalendar.externalEventAttendeesTemplate"
+      ],
+      "reads": [
+        "n|tbl|public.AppointmentCalendar",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "Appointment"
+      ],
+      "writes": [
+        "s|fk|public.Appointment.Appointment_contactInboxId_ContactInbox_id_fkey",
+        "n|fk|public.Appointment.Appointment_contactInboxId_ContactInbox_id_fkey",
+        "e|fk|public.Appointment.Appointment_contactInboxId_ContactInbox_id_fkey",
+        "n|con|public.Appointment.Appointment_contactInboxId_ContactInbox_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.Appointment",
+        "n|sch|public",
+        "n|tbl|public.ContactInbox",
+        "n|sch|public",
+        "n|col|public.Appointment.contactInboxId",
+        "n|col|public.ContactInbox.id",
+        "e|uniqueness|public.ContactInbox.id"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "Appointment",
+        "name": "contactInboxId",
+        "type": "bigint",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "Appointment",
+        "name": "externalEventIntegrationId",
+        "type": "bigint",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "Appointment",
+        "name": "externalEventProviderCalendarId",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "AppointmentCalendar",
+        "name": "externalEventTitleTemplate",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "AppointmentCalendar",
+        "name": "externalEventDescriptionTemplate",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "AppointmentCalendar",
+        "name": "externalEventAttendeesTemplate",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "Appointment",
+        "name": "Appointment_contactInboxId_ContactInbox_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "contactInboxId"
+        ],
+        "schemaTo": "public",
+        "tableTo": "ContactInbox",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "CASCADE",
+        "onDelete": "SET NULL",
+        "entityType": "fks"
+      }
+    }
+  ]
+}

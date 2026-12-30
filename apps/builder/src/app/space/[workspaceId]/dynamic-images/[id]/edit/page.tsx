@@ -2,9 +2,10 @@ import { getIdFromParams } from "@chatbotx.io/utils"
 import { notFound } from "next/navigation"
 import { getTranslations } from "next-intl/server"
 import { AppBreadcrumb } from "@/components/app-breadcrumb"
-import { CustomFieldStoreProvider } from "@/features/custom-fields/provider/custom-field-store-context"
+
 import { findDynamicImage } from "@/features/dynamic-images/queries"
 import { UpdateDynamicImageForm } from "@/features/dynamic-images/update-dynamic-image-form"
+import { LockedEditorGuard } from "@/features/templates/components/locked-editor-guard"
 import { getBrokerOrigin } from "@/lib/oauth-broker"
 
 export default async function EditDynamicImagePage({
@@ -44,13 +45,17 @@ export default async function EditDynamicImagePage({
           { label: t("actions.edit"), href: "" },
         ]}
       />
-      <CustomFieldStoreProvider workspaceId={workspaceId}>
+      <LockedEditorGuard
+        resourceId={id}
+        resourceKind="dynamicImage"
+        workspaceId={workspaceId}
+      >
         <UpdateDynamicImageForm
           dynamicImage={dynamicImage}
           publicUrl={publicUrl}
           workspaceId={workspaceId}
         />
-      </CustomFieldStoreProvider>
+      </LockedEditorGuard>
     </div>
   )
 }

@@ -1,14 +1,17 @@
-import { SOCIAL_PROVIDERS } from "@chatbotx.io/auth/server"
 import { SignInForm } from "@/features/auth/sign-in"
-import { resolveEnabledProvidersForDomain } from "@/lib/auth/auth-instances"
-import { getDomainFromHeader } from "@/lib/domain"
+import {
+  isOAuthResumeQuery,
+  resolveAuthPageOptions,
+} from "@/lib/auth/auth-page-options"
 
 export const dynamic = "force-dynamic"
 
-export default async function SignInPage() {
-  const enabledProviders = await resolveEnabledProvidersForDomain(
-    await getDomainFromHeader(),
-    SOCIAL_PROVIDERS,
-  )
-  return <SignInForm enabledProviders={enabledProviders} />
+export default async function SignInPage(props: {
+  searchParams: Promise<Record<string, string | string[] | undefined>>
+}) {
+  const options = await resolveAuthPageOptions({
+    oauthResume: isOAuthResumeQuery(await props.searchParams),
+  })
+
+  return <SignInForm {...options} />
 }

@@ -6,9 +6,11 @@ const findManyMock = vi.fn()
 const updateWhereMock = vi.fn()
 const removeFromScheduleMock = vi.fn()
 const useExistingMock = vi.fn()
+const executeMock = vi.fn()
 
 vi.mock("@chatbotx.io/database/client", () => ({
   db: {
+    execute: (...args: unknown[]) => executeMock(...args),
     insert: () => ({
       values: () => ({ returning: returningInsertMock }),
     }),
@@ -28,6 +30,10 @@ vi.mock("@chatbotx.io/database/client", () => ({
   and: (...a: unknown[]) => ({ __and: a }),
   eq: (c: unknown, v: unknown) => ({ __eq: [c, v] }),
   inArray: (c: unknown, v: unknown) => ({ __inArray: [c, v] }),
+  sql: (strings: TemplateStringsArray, ...values: unknown[]) => ({
+    strings,
+    values,
+  }),
 }))
 
 vi.mock("@chatbotx.io/database/schema", () => ({
@@ -87,6 +93,26 @@ describe("calculateBucket", () => {
     // Collision is possible (1/256 chance) but this pairing is chosen to differ
     // so this test can assert the non-collision behavior for known inputs.
     expect(bucketA).not.toBe(bucketB)
+  })
+
+  test("spreads sequential ids across all 256 buckets", async () => {
+    const { calculateBucket } = await import("../src/dispatch-manager")
+
+    // Sequential ids are the worst case for a weak hash (e.g. taking one byte
+    // of an FNV hash leaves half the buckets empty). Workers scan every bucket,
+    // so an uneven spread here means idle shards and hot shards. Guards the
+    // pure-JS bucketing against a distribution regression.
+    const buckets = new Set<number>()
+    const load = new Array<number>(256).fill(0)
+    for (let index = 0; index < 5000; index++) {
+      const bucket = calculateBucket(`workspace-${index}`, `contact-${index}`)
+      buckets.add(bucket)
+      load[bucket] += 1
+    }
+
+    expect(buckets.size).toBe(256)
+    // ~19.5 dispatches per bucket on average; assert nothing is wildly hot/cold.
+    expect(Math.max(...load)).toBeLessThan(50)
   })
 })
 
@@ -323,34 +349,5 @@ describe("cancelPendingDispatches", () => {
 
     expect(customFindManyMock).toHaveBeenCalledTimes(1)
     expect(findManyMock).not.toHaveBeenCalled()
-  })
-
-  test("cancels all pending dispatches for a workspace without enrollmentId", async () => {
-    const { cancelPendingDispatchesForWorkspace } = await import(
-      "../src/dispatch-cancel"
-    )
-    findManyMock.mockResolvedValue([
-      {
-        id: "d-1",
-        bucket: 9,
-        sequenceId: "seq-1",
-        contactId: "c-1",
-        stepId: "s-1",
-      },
-    ])
-
-    const result = await cancelPendingDispatchesForWorkspace({
-      workspaceId: "ws-2",
-    })
-
-    expect(result).toEqual([{ id: "d-1", bucket: 9 }])
-    expect(findManyMock).toHaveBeenCalledWith(
-      expect.objectContaining({
-        where: expect.objectContaining({
-          workspaceId: "ws-2",
-          status: "pending",
-        }),
-      }),
-    )
   })
 })

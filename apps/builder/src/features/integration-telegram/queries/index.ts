@@ -1,34 +1,26 @@
-import { db } from "@chatbotx.io/database/client"
+import { telegramIntegrationService } from "@chatbotx.io/business"
 import type { IntegrationTelegramModel } from "@chatbotx.io/database/types"
-import { assertCurrentUserCanAccessChatbot } from "@/lib/auth/utils"
+
+/** What the settings table renders. Rows carry `auth`, so never return them whole. */
+export type IntegrationTelegramListItem = Pick<
+  IntegrationTelegramModel,
+  "id" | "inboxId" | "name"
+>
 
 export const listIntegrationTelegrams = async ({
   where,
 }: {
   where: Partial<Pick<IntegrationTelegramModel, "workspaceId">>
-}): Promise<{ data: IntegrationTelegramModel[] }> => {
-  const data = await db.query.integrationTelegramModel.findMany({
-    where,
-    orderBy: {
-      createdAt: "asc",
-    },
-  })
+}): Promise<{ data: IntegrationTelegramListItem[] }> => {
+  const data = await telegramIntegrationService.listByWorkspace(where)
 
-  return { data }
-}
-
-export const findIntegrationTelegram = async ({
-  workspaceId,
-}: {
-  workspaceId: string
-}): Promise<IntegrationTelegramModel | null> => {
-  await assertCurrentUserCanAccessChatbot(workspaceId)
-
-  return (
-    (await db.query.integrationTelegramModel.findFirst({
-      where: { workspaceId },
-    })) ?? null
-  )
+  return {
+    data: data.map((row) => ({
+      id: row.id,
+      inboxId: row.inboxId,
+      name: row.name,
+    })),
+  }
 }
 
 /** Internal lookup by botId — no auth check, for use in webhook handler only */
@@ -37,6 +29,4 @@ export const findIntegrationTelegramByBotId = async ({
 }: {
   botId: string
 }): Promise<IntegrationTelegramModel | null> =>
-  (await db.query.integrationTelegramModel.findFirst({
-    where: { botId },
-  })) ?? null
+  await telegramIntegrationService.findByBotId(botId)

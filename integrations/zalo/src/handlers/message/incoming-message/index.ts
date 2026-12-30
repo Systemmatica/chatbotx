@@ -13,6 +13,30 @@ import { ZaloException } from "../../../lib/exception"
 import { logger } from "../../../lib/logger"
 import type { ZaloAuthValue, ZaloWebhookEvent } from "../../../schema"
 
+/**
+ * An attachment that fails to download is left out of the message, and a
+ * photo-only message is then dropped entirely, so each failure is logged:
+ * otherwise nothing shows that the contact sent anything.
+ */
+const logDroppedAttachments = ({
+  msgId,
+  attachmentTypes,
+  results,
+}: {
+  msgId: string | undefined
+  attachmentTypes: string[]
+  results: PromiseSettledResult<unknown>[]
+}) => {
+  results.forEach((result, index) => {
+    if (result.status === "rejected") {
+      logger.warn(
+        { err: result.reason, msgId, attachmentType: attachmentTypes[index] },
+        "Zalo attachment could not be downloaded; leaving it out",
+      )
+    }
+  })
+}
+
 const getMessageAttachments = async (
   ctx: Context<ZaloAuthValue>,
   message: ZaloWebhookEvent["message"],
@@ -22,16 +46,25 @@ const getMessageAttachments = async (
   }
 
   try {
-    const attachmentPromises = message.attachments
-      .filter((attachment) => attachment.payload.url)
-      .map((attachment) =>
+    const downloadableAttachments = message.attachments.filter(
+      (attachment) => attachment.payload.url,
+    )
+    const results = await Promise.allSettled(
+      downloadableAttachments.map((attachment) =>
         getMessageAttachmentEntity({
           ctx,
           attachment,
         }),
-      )
+      ),
+    )
 
-    const results = await Promise.allSettled(attachmentPromises)
+    logDroppedAttachments({
+      msgId: message.msg_id,
+      attachmentTypes: downloadableAttachments.map(
+        (attachment) => attachment.type,
+      ),
+      results,
+    })
 
     return results
       .filter(
@@ -60,7 +93,11 @@ export const receiveMessage: MessageHandlers<ZaloAuthValue>["receiveMessage"] =
       return null
     }
 
-    const { message, postbackAction } = await getMessageEntity(ctx, data)
+    const entity = await getMessageEntity(ctx, data)
+    if (!entity) {
+      return null
+    }
+    const { message, postbackAction } = entity
 
     // Calculate conversation
     const sourceId = data.event_name.includes("user_send")
@@ -83,7 +120,10 @@ export const receiveMessage: MessageHandlers<ZaloAuthValue>["receiveMessage"] =
 const getMessageEntity = async (
   ctx: Context<ZaloAuthValue>,
   event: ZaloWebhookEvent,
-): Promise<{ message: IncomingMessage; postbackAction: string | null }> => {
+): Promise<{
+  message: IncomingMessage
+  postbackAction: string | null
+} | null> => {
   if (!event.message?.msg_id) {
     throw new ZaloException("Missing msg_id in message event")
   }
@@ -109,6 +149,21 @@ const getMessageEntity = async (
     case "user_send_audio":
       message.attachments = await getMessageAttachments(ctx, event.message)
       break
+    // Undocumented by Zalo but confirmed in production: a GIF arrives as
+    // `attachments[{ type: "gif", payload: { url, thumbnail } }]` with no
+    // text, so it must be downloaded or the whole message is dropped below.
+    case "user_send_gif":
+    case "oa_send_gif":
+    case "user_send_video":
+    case "oa_send_video":
+      message.attachments = await getMessageAttachments(ctx, event.message)
+      if (message.attachments.length === 0) {
+        logger.warn(
+          { eventName: event.event_name, msgId: event.message.msg_id },
+          "Zalo media message produced no attachment",
+        )
+      }
+      break
     case "user_send_location": {
       const attachment = event.message?.attachments?.[0]
       message = {
@@ -130,7 +185,10 @@ const getMessageEntity = async (
   }
 
   if (!message.text && (message.attachments?.length ?? 0) === 0) {
-    throw new ZaloException(`No content found in message ${event.event_name}`)
+    // Zalo sends some events (e.g. oa_send_template) with no text or
+    // attachment — nothing to store, so drop it instead of failing the job.
+    logger.warn(`Zalo message has no content: ${event.event_name}`)
+    return null
   }
 
   // Detect postback action

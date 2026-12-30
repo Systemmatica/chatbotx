@@ -1,14 +1,12 @@
 "use client"
 
 import type { ChannelType } from "@chatbotx.io/database/partials"
+import { EMAIL_PHONE_FILTER_FIELDS } from "@chatbotx.io/database/queries/contact-filter/permission"
 import { DataTable } from "@chatbotx.io/ui/components/data-table/data-table"
 import { DataTableColumnHeader } from "@chatbotx.io/ui/components/data-table/data-table-column-header"
+import { DataTableSkeleton } from "@chatbotx.io/ui/components/data-table/data-table-skeleton"
 import { DataTableToolbar } from "@chatbotx.io/ui/components/data-table/data-table-toolbar"
-import {
-  Avatar,
-  AvatarFallback,
-  AvatarImage,
-} from "@chatbotx.io/ui/components/ui/avatar"
+import { Button } from "@chatbotx.io/ui/components/ui/button"
 import { Checkbox } from "@chatbotx.io/ui/components/ui/checkbox"
 import {
   Tooltip,
@@ -20,25 +18,22 @@ import {
   formatCustomFieldValueInTimeZone,
   isTemporalCustomFieldType,
 } from "@chatbotx.io/utils/datetime"
-import type { Column, ColumnDef } from "@tanstack/react-table"
+import { useQueryClient } from "@tanstack/react-query"
+import type { Column, ColumnDef, Row } from "@tanstack/react-table"
 import { format } from "date-fns"
 import { ChevronDownIcon, ChevronRightIcon } from "lucide-react"
-import Link from "next/link"
 import { useSearchParams } from "next/navigation"
 import { useFormatter, useTranslations } from "next-intl"
 import { parseAsString, useQueryState } from "nuqs"
-import { use, useCallback, useEffect, useMemo, useRef, useState } from "react"
+import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { LabelChip, LabelChipList } from "@/components/labels/label-chip"
 import { RelativeTime } from "@/components/relative-time"
 import {
   type ContactFilterCriteria,
   ContactListFilterButton,
   ContactListFilterPanel,
-  countContactFilterLeafConditions,
-  EMPTY_CONTACT_FILTER,
   useContactFilterQueryState,
 } from "@/features/contact-filter"
-import { EMAIL_PHONE_RESTRICTED_FILTER_FIELDS } from "@/features/contact-filter/lib/restricted-fields"
 import { getBrowserTimezone } from "@/features/contact-filter/lib/timezone"
 import { ContactGroupByMenu } from "@/features/contact-views/components/contact-group-by-menu"
 import { ContactViewTabs } from "@/features/contact-views/components/contact-view-tabs"
@@ -67,22 +62,23 @@ import {
 } from "@/features/contact-views/schemas/config"
 import type { ContactViewResource } from "@/features/contact-views/schemas/resource"
 import { useVisibleInterval } from "@/hooks/use-visible-interval"
-import { reconcileList } from "@/lib/merge-fresh"
-import { client } from "@/lib/orpc/orpc"
+import { orpc } from "@/lib/orpc/query"
 import { resolveCustomFieldIcon } from "../custom-fields/lib/custom-field-icons"
-import { useCustomFieldStore } from "../custom-fields/provider/custom-field-store-context"
-import type { CustomFieldResource } from "../custom-fields/schemas/resource"
-import { InboxIcon } from "../inboxes/components/inbox-icon"
-import { getUserName } from "../users/schemas/resource"
+import { useCustomFields } from "../custom-fields/provider/custom-field-hook"
+import type { CustomFieldResource } from "../custom-fields/schema/resource"
+import { getUserName } from "../users/schema/resource"
 import {
   type ColumnOption,
   ContactColumnsMenu,
 } from "./components/contact-columns-menu"
+import { ContactNameCell } from "./components/contact-name-cell"
 import { ContactPeek } from "./components/contact-peek"
 import { CustomFieldCell } from "./components/custom-field-cell"
 import { CONTACTS_DEFAULT_PER_PAGE } from "./constants"
 import { ContactListAction } from "./contacts-list-action"
 import { useContactPeek } from "./hooks/use-contact-peek"
+import { useContacts } from "./hooks/use-contacts"
+import { getContactsListInput } from "./lib/contact-list-input"
 import {
   BASE_HIDEABLE_COLUMNS,
   buildColumnVisibility,
@@ -98,33 +94,64 @@ import {
   getSingleTagFilterId,
   TAG_RECEIVED_AT_COLUMN_ID,
 } from "./lib/tag-received-at"
-import type { listContacts } from "./queries/list-contacts.queries"
-import type { ExportContactsFilter } from "./schemas/action"
-import type { ListContactsResponse } from "./schemas/query"
-import type { ContactResource } from "./schemas/resource"
-import { getLatestContactLastReadAt, useAvatarUrl } from "./utils"
+import type { ExportContactsFilter } from "./schema/action"
+import type { ContactTableRow } from "./schema/query"
+import { getLatestContactLastReadAt } from "./utils"
 
-const parseSortParam = (value: string | null) => {
-  if (!value) {
-    return []
-  }
+/**
+ * One contact rendered as a card, for the narrow-viewport view of the table.
+ *
+ * Only the fields worth a phone's width survive: identity, who owns the
+ * conversation, and when the contact arrived. Source and last-read stay in the
+ * table, which takes over from `md` up. Every label is a key the table columns
+ * already use, so the card adds no translation surface.
+ */
+function ContactCard({
+  row,
+  workspaceId,
+}: {
+  row: Row<ContactTableRow>
+  workspaceId: string
+}) {
+  const t = useTranslations()
+  const contact = row.original
 
-  try {
-    const parsed = JSON.parse(value)
-    if (!Array.isArray(parsed)) {
-      return []
-    }
-
-    return parsed.filter(
-      (sort): sort is { id: string; desc: boolean } =>
-        typeof sort?.id === "string" && typeof sort?.desc === "boolean",
-    )
-  } catch {
-    return []
-  }
+  return (
+    <div className="flex items-start gap-3 rounded-md border p-3">
+      <Checkbox
+        aria-label={t("actions.selectRow")}
+        checked={row.getIsSelected()}
+        className="mt-1 shrink-0"
+        onCheckedChange={(value) => row.toggleSelected(Boolean(value))}
+      />
+      <div className="flex min-w-0 flex-1 flex-col gap-2">
+        <ContactNameCell contact={contact} workspaceId={workspaceId} />
+        <dl className="flex flex-col gap-1 text-muted-foreground text-xs">
+          <div className="flex items-baseline justify-between gap-3">
+            <dt>{t("fields.assignee.label")}</dt>
+            <dd className="truncate text-foreground">
+              {getUserName(
+                contact.conversation?.assignedUser,
+                t("assignAdmin.unAssigned"),
+              )}
+            </dd>
+          </div>
+          <div className="flex items-baseline justify-between gap-3">
+            <dt>{t("fields.createdAt.label")}</dt>
+            <dd className="text-foreground">
+              {format(contact.createdAt, "yyyy/MM/dd")}
+            </dd>
+          </div>
+        </dl>
+      </div>
+    </div>
+  )
 }
 
 const MAX_VISIBLE_TAGS = 3
+const NO_CUSTOM_FIELDS: CustomFieldResource[] = []
+const NO_VIEWS: ContactViewResource[] = []
+const NO_ROWS: ContactTableRow[] = []
 
 function ContactTagsCell({
   tags,
@@ -155,73 +182,6 @@ function ContactTagsCell({
   )
 }
 
-function NameCell({
-  contact,
-  workspaceId,
-}: {
-  contact: ListContactsResponse["data"][number]
-  workspaceId: string
-}) {
-  const avatarUrl = useAvatarUrl(contact)
-  const conversationId = contact.conversation?.id
-  const inboxHref = conversationId
-    ? `/space/${workspaceId}/inbox?conversationId=${conversationId}`
-    : null
-  const channel = contact.contactInboxes?.[0]?.channel as
-    | ChannelType
-    | undefined
-
-  const avatarVisual = (
-    <div className="relative">
-      <Avatar className="size-9 shrink-0">
-        <AvatarImage
-          alt={contact.fullName ?? ""}
-          className="object-cover"
-          src={avatarUrl}
-        />
-        <AvatarFallback className="bg-gray-300 text-sm dark:bg-zinc-100 dark:text-zinc-800">
-          {contact.fullName?.slice(0, 2) ?? "?"}
-        </AvatarFallback>
-      </Avatar>
-      {channel && (
-        <div className="absolute end-0 bottom-0 ltr:translate-x-1 rtl:-translate-x-1">
-          <InboxIcon
-            channel={channel}
-            iconClassName="size-3"
-            showLabel={false}
-            size="small"
-          />
-        </div>
-      )}
-    </div>
-  )
-
-  const avatarNode = inboxHref ? (
-    <Link href={inboxHref} prefetch={false} target="_blank">
-      {avatarVisual}
-    </Link>
-  ) : (
-    avatarVisual
-  )
-
-  // The name opens the side peek (row click); the avatar still opens the chat.
-  const nameNode = (
-    <span className="truncate font-medium leading-5">{contact.fullName}</span>
-  )
-
-  return (
-    <div className="flex max-w-56 items-center gap-3">
-      {avatarNode}
-      <Tooltip>
-        <TooltipTrigger render={nameNode} />
-        <TooltipContent>
-          <p>{contact.fullName}</p>
-        </TooltipContent>
-      </Tooltip>
-    </div>
-  )
-}
-
 function CustomFieldHeader({ field }: { field: CustomFieldResource }) {
   const Icon = resolveCustomFieldIcon(field)
   return (
@@ -236,25 +196,24 @@ type ContactsTableProps = {
   canViewEmailAndPhone?: boolean
   /** Members limited to assigned contacts use views but cannot edit them. */
   canManageViews?: boolean
-  initialContactFilter?: ContactFilterCriteria
   initialViews?: ContactViewResource[]
+  /** Whether "Sync with AhaChat" is offered (the operator configured it). */
+  showContactSync?: boolean
   workspaceId: string
-  promises: Promise<[Awaited<ReturnType<typeof listContacts>>]>
 }
 
 export function ContactsTable({
   canViewEmailAndPhone = true,
   canManageViews = false,
-  initialContactFilter = EMPTY_CONTACT_FILTER,
-  initialViews = [],
+  initialViews = NO_VIEWS,
+  showContactSync = false,
   workspaceId,
-  promises,
 }: ContactsTableProps) {
   const t = useTranslations()
   const formatter = useFormatter()
   const searchParams = useSearchParams()
   // The peek and view params only switch UI state (the view's filter and
-  // sort are applied separately): they must not refetch the list.
+  // sort are applied separately): they must not rebuild the list request.
   const searchParamsKey = useMemo(() => {
     const params = new URLSearchParams(searchParams.toString())
     params.delete(CONTACT_PEEK_PARAM)
@@ -262,130 +221,108 @@ export function ContactsTable({
     return params.toString()
   }, [searchParams])
   const { contactId: peekContactId, openContact } = useContactPeek()
-  const [
-    {
-      data: initialData,
-      pageCount: initialPageCount,
-      totalCount: initialTotalCount,
-      totalCountCapped: initialTotalCountCapped,
-    },
-  ] = use(promises)
-  const [tableData, setTableData] =
-    useState<ListContactsResponse["data"]>(initialData)
-  const [tablePageCount, setTablePageCount] = useState(initialPageCount)
-  const [tableTotalCount, setTableTotalCount] = useState(initialTotalCount)
-  const [tableTotalCountCapped, setTableTotalCountCapped] = useState(
-    initialTotalCountCapped,
+  const [activeViewId, setActiveViewId] = useQueryState(
+    CONTACT_VIEW_PARAM,
+    parseAsString.withOptions({ history: "replace", scroll: false }),
   )
-  const didHydrateInitialDataRef = useRef(false)
+  // A link may carry only `?view=<id>`: nothing is asked until the view's
+  // filter is applied, so the unfiltered list never flashes.
+  const [awaitingLinkedView, setAwaitingLinkedView] = useState(() =>
+    initialViews.some((view) => view.id === activeViewId),
+  )
   const {
     filter: contactFilter,
     setFilter: setContactFilter,
+    invalidQueryFilter,
+    removeInvalidQueryFilter,
     isActive: isContactFilterActive,
-  } = useContactFilterQueryState({ initialFilter: initialContactFilter })
-  const [optimisticContactFilter, setOptimisticContactFilter] =
-    useState<ContactFilterCriteria>(contactFilter)
+  } = useContactFilterQueryState()
+  // The URL page the user was on when the filter last changed. Until the
+  // throttled `?page=` reset lands, that stale page is forced to 1 so the new
+  // filter never fetches (or renders) an out-of-range page.
+  const [filterChangedOnPage, setFilterChangedOnPage] = useState<number | null>(
+    null,
+  )
   const [showContactFilterPanel, setShowContactFilterPanel] = useState(
     isContactFilterActive,
   )
-  const isOptimisticContactFilterActive =
-    countContactFilterLeafConditions(optimisticContactFilter) > 0
   const excludedFilterFields = useMemo(
-    () =>
-      canViewEmailAndPhone ? [] : [...EMAIL_PHONE_RESTRICTED_FILTER_FIELDS],
+    () => (canViewEmailAndPhone ? [] : [...EMAIL_PHONE_FILTER_FIELDS]),
     [canViewEmailAndPhone],
   )
 
-  const keyword = useMemo(() => {
-    const params = new URLSearchParams(searchParamsKey)
-    return params.get("keyword") ?? undefined
-  }, [searchParamsKey])
+  const searchParamsRecord = useMemo(
+    () => Object.fromEntries(new URLSearchParams(searchParamsKey).entries()),
+    [searchParamsKey],
+  )
+  const urlListInput = useMemo(
+    () => getContactsListInput(workspaceId, searchParamsRecord, contactFilter),
+    [contactFilter, searchParamsRecord, workspaceId],
+  )
+  if (
+    filterChangedOnPage !== null &&
+    urlListInput.page !== filterChangedOnPage
+  ) {
+    setFilterChangedOnPage(null)
+  }
+  const listContactsInput =
+    urlListInput.page === filterChangedOnPage
+      ? { ...urlListInput, page: 1 }
+      : urlListInput
+  const keyword = listContactsInput.keyword
+  // A link filter that could not be read matches nobody: nothing is asked.
+  const isListEnabled = !(invalidQueryFilter || awaitingLinkedView)
+  const contactsQuery = useContacts(listContactsInput, isListEnabled)
+  const contactsResponse = invalidQueryFilter ? undefined : contactsQuery.data
+  const tableData = contactsResponse?.data ?? NO_ROWS
+  const tablePageCount = contactsResponse?.pageCount ?? 0
+  const tableTotalCount = contactsResponse?.totalCount ?? 0
+  const tableTotalCountCapped = contactsResponse?.totalCountCapped ?? false
 
-  // The page the table shows, as a request for the current URL and filter.
-  const fetchPage = useCallback(() => {
-    const params = new URLSearchParams(searchParamsKey)
-    return client.contactsAPIs.listContactsByPOSTAuthenticatedAPI({
-      workspaceId,
-      page: Number(params.get("page") ?? "1"),
-      perPage: Number(
-        params.get("perPage") ?? String(CONTACTS_DEFAULT_PER_PAGE),
-      ),
-      sort: parseSortParam(params.get("sort")),
-      keyword: params.get("keyword") ?? undefined,
-      contactFilter: isContactFilterActive ? contactFilter : undefined,
-    })
-  }, [contactFilter, isContactFilterActive, searchParamsKey, workspaceId])
-
-  // Bumped when the page is refetched for new params and by inline edits, so
-  // a background refresh started before either is dropped.
-  const pageSeqRef = useRef(0)
+  const customFields = useCustomFields(workspaceId).data ?? NO_CUSTOM_FIELDS
+  const queryClient = useQueryClient()
   const busyCellsRef = useRef(0)
-
-  useEffect(() => {
-    if (!didHydrateInitialDataRef.current) {
-      didHydrateInitialDataRef.current = true
-      return
-    }
-
-    let ignore = false
-    pageSeqRef.current += 1
-
-    fetchPage()
-      .then((response) => {
-        if (ignore) {
-          return
-        }
-
-        setTableData(response.data)
-        setTablePageCount(response.pageCount)
-        setTableTotalCount(response.totalCount)
-        setTableTotalCountCapped(response.totalCountCapped)
-      })
-      .catch(() => {
-        if (ignore) {
-          return
-        }
-
-        setTableData(initialData)
-        setTablePageCount(initialPageCount)
-        setTableTotalCount(initialTotalCount)
-        setTableTotalCountCapped(initialTotalCountCapped)
-      })
-
-    return () => {
-      ignore = true
-    }
-  }, [
-    fetchPage,
-    initialData,
-    initialPageCount,
-    initialTotalCount,
-    initialTotalCountCapped,
-  ])
-
+  // A refresh started before an edit must not overwrite it, and none starts
+  // while a cell is edited or saved.
+  const trackCellBusy = useCallback(
+    (busy: boolean) => {
+      busyCellsRef.current += busy ? 1 : -1
+      if (busy) {
+        queryClient.cancelQueries({
+          queryKey: orpc.contactsAPIs.listContactsByPOSTAuthenticatedAPI.key(),
+        })
+      }
+    },
+    [queryClient],
+  )
+  // Optimistic inline edits (and their rollback) patch the loaded pages.
+  const updateRowCustomField = useCallback(
+    (contactId: string, customFieldId: string, value: string | null) => {
+      queryClient.setQueriesData<{ data: ContactTableRow[] }>(
+        {
+          queryKey: orpc.contactsAPIs.listContactsByPOSTAuthenticatedAPI.key(),
+        },
+        (page) =>
+          page && {
+            ...page,
+            data: patchRowCustomField(
+              page.data,
+              contactId,
+              customFieldId,
+              value,
+            ),
+          },
+      )
+    },
+    [queryClient],
+  )
   // Background refresh of the shown page (new contacts, fields and tags set
-  // by flows). Rows keep their identity when unchanged, so selection, scroll
-  // and open cells are untouched; it waits while a cell is edited or saved.
-  const refreshPage = useCallback(async () => {
-    if (busyCellsRef.current > 0) {
-      return
-    }
-    const seq = pageSeqRef.current
-    const response = await fetchPage()
-    if (seq !== pageSeqRef.current || busyCellsRef.current > 0) {
-      return
-    }
-    setTableData((rows) => reconcileList(rows, response.data, (row) => row.id))
-    setTablePageCount(response.pageCount)
-    setTableTotalCount(response.totalCount)
-    setTableTotalCountCapped(response.totalCountCapped)
-  }, [fetchPage])
-  useVisibleInterval(refreshPage)
-
-  const trackCellBusy = useCallback((busy: boolean) => {
-    busyCellsRef.current += busy ? 1 : -1
-    pageSeqRef.current += 1
-  }, [])
+  // by flows). Query structural sharing keeps unchanged rows' identity.
+  useVisibleInterval(
+    () => (busyCellsRef.current > 0 ? undefined : contactsQuery.refetch()),
+    undefined,
+    { enabled: isListEnabled },
+  )
 
   useEffect(() => {
     if (isContactFilterActive) {
@@ -393,42 +330,21 @@ export function ContactsTable({
     }
   }, [isContactFilterActive])
 
-  useEffect(() => {
-    setOptimisticContactFilter(contactFilter)
-  }, [contactFilter])
-
   const exportFilter = useMemo<ExportContactsFilter>(
-    () => ({
-      keyword,
-      contactFilter: isOptimisticContactFilterActive
-        ? optimisticContactFilter
-        : undefined,
-    }),
-    [keyword, isOptimisticContactFilterActive, optimisticContactFilter],
+    () => ({ keyword, contactFilter: listContactsInput.contactFilter }),
+    [keyword, listContactsInput.contactFilter],
   )
-  // Filtered by exactly one tag (e.g. a lead magnet's "show contacts"): the
-  // server then returns when each contact got that tag.
-  const showTagReceivedAt =
-    isContactFilterActive && getSingleTagFilterId(contactFilter) !== null
-
   const totalCountDisplay = formatter.number(tableTotalCount)
   const totalCountLabel = tableTotalCountCapped
     ? t("contacts.countCapped", { count: totalCountDisplay })
     : t("contacts.countExact", { count: totalCountDisplay })
 
-  const customFields = useCustomFieldStore((state) => state.customFields)
-  // Optimistic inline edits (and their rollback) patch the loaded page.
-  const updateRowCustomField = useCallback(
-    (contactId: string, customFieldId: string, value: string | null) => {
-      pageSeqRef.current += 1
-      setTableData((rows) =>
-        patchRowCustomField(rows, contactId, customFieldId, value),
-      )
-    },
-    [],
-  )
+  // Filtered by exactly one tag (e.g. a lead magnet's "show contacts"): the
+  // server then returns when each contact got that tag.
+  const showTagReceivedAt =
+    isContactFilterActive && getSingleTagFilterId(contactFilter) !== null
 
-  const columns = useMemo<ColumnDef<ListContactsResponse["data"][number]>[]>(
+  const columns = useMemo<ColumnDef<ContactTableRow>[]>(
     () => [
       {
         id: "select",
@@ -463,7 +379,18 @@ export function ContactsTable({
           />
         ),
         cell: ({ row }) => (
-          <NameCell contact={row.original} workspaceId={workspaceId} />
+          <ContactNameCell
+            avatarClassName="size-9"
+            channel={
+              row.original.contactInboxes?.[0]?.channel as
+                | ChannelType
+                | undefined
+            }
+            contact={row.original}
+            conversationId={row.original.conversation?.id}
+            linkAvatarOnly
+            workspaceId={workspaceId}
+          />
         ),
         meta: {
           label: t("fields.name.label"),
@@ -480,7 +407,7 @@ export function ContactsTable({
       },
       {
         accessorKey: "source",
-        header: ({ column }: { column: Column<ContactResource, unknown> }) => (
+        header: ({ column }) => (
           <DataTableColumnHeader
             column={column}
             title={t("fields.source.label")}
@@ -511,7 +438,7 @@ export function ContactsTable({
       },
       {
         id: "tags",
-        header: ({ column }: { column: Column<ContactResource, unknown> }) => (
+        header: ({ column }: { column: Column<ContactTableRow, unknown> }) => (
           <DataTableColumnHeader
             column={column}
             title={t("fields.tags.label")}
@@ -598,7 +525,7 @@ export function ContactsTable({
               },
               enableSorting: true,
               enableHiding: false,
-            } satisfies ColumnDef<ListContactsResponse["data"][number]>,
+            } satisfies ColumnDef<ContactTableRow>,
           ]
         : []),
       {
@@ -636,7 +563,7 @@ export function ContactsTable({
             ),
             meta: { label: field.name },
             enableSorting: false,
-          }) satisfies ColumnDef<ListContactsResponse["data"][number]>,
+          }) satisfies ColumnDef<ContactTableRow>,
       ),
     ],
     [
@@ -662,16 +589,23 @@ export function ContactsTable({
       columnPinning: { right: ["actions"] },
     },
     getRowId: (originalRow) => originalRow.id,
-    shallow: false,
+    shallow: true,
     clearOnDefault: true,
   })
 
+  const handleContactFilterChange = useCallback(
+    (next: ContactFilterCriteria) => {
+      if (urlListInput.page !== 1) {
+        setFilterChangedOnPage(urlListInput.page)
+        table.setPageIndex(0)
+      }
+      setContactFilter(next)
+    },
+    [setContactFilter, table, urlListInput.page],
+  )
+
   // ── Saved views ─────────────────────────────────────────────────────
   const contactViews = useContactViews(workspaceId, initialViews)
-  const [activeViewId, setActiveViewId] = useQueryState(
-    CONTACT_VIEW_PARAM,
-    parseAsString.withOptions({ history: "replace", scroll: false }),
-  )
   const activeView =
     contactViews.views.find((view) => view.id === activeViewId) ?? null
   const expectedViewState = useMemo(
@@ -690,12 +624,12 @@ export function ContactsTable({
   const sorting = table.getState().sorting
   const currentViewState = useMemo<ContactTableViewState>(
     () => ({
-      filter: optimisticContactFilter,
+      filter: contactFilter,
       sort: sorting,
       visibleColumns,
       groupBy,
     }),
-    [optimisticContactFilter, sorting, visibleColumns, groupBy],
+    [contactFilter, sorting, visibleColumns, groupBy],
   )
   const viewDirty = isViewStateDirty(expectedViewState, currentViewState)
   const baseColumnOptions = useMemo<ColumnOption[]>(
@@ -727,17 +661,6 @@ export function ContactsTable({
     )
   }, [table, visibleColumns, customFieldColumnOptions])
 
-  const handleContactFilterChange = useCallback(
-    (next: ContactFilterCriteria) => {
-      table.setPageIndex(0)
-      setOptimisticContactFilter(next)
-      setContactFilter(next).catch(() => {
-        setOptimisticContactFilter(contactFilter)
-      })
-    },
-    [contactFilter, setContactFilter, table],
-  )
-
   const applyViewState = useCallback(
     (state: ContactTableViewState) => {
       handleContactFilterChange(state.filter)
@@ -759,9 +682,9 @@ export function ContactsTable({
     [applyViewState, contactViews.views, setActiveViewId],
   )
 
-  // Opened from a link: the server applied the view's filter (and first
-  // page sort); bring the sort into the table state once. A link to a view
-  // that no longer exists falls back to "All".
+  // Opened from a link: apply the view's filter and sort once (explicit URL
+  // params still win). A link to a view that no longer exists falls back to
+  // "All".
   const didApplyLinkedViewRef = useRef(false)
   useEffect(() => {
     if (didApplyLinkedViewRef.current) {
@@ -770,17 +693,23 @@ export function ContactsTable({
     didApplyLinkedViewRef.current = true
     if (activeViewId && !activeView) {
       setActiveViewId(null)
-      return
     }
-    if (activeView && !new URLSearchParams(searchParamsKey).has("sort")) {
-      table.setSorting(expectedViewState.sort)
+    if (activeView) {
+      if (!searchParams.has("contactFilter")) {
+        setContactFilter(expectedViewState.filter)
+      }
+      if (!searchParams.has("sort")) {
+        table.setSorting(expectedViewState.sort)
+      }
     }
+    setAwaitingLinkedView(false)
   }, [
     activeView,
     activeViewId,
-    expectedViewState.sort,
-    searchParamsKey,
+    expectedViewState,
+    searchParams,
     setActiveViewId,
+    setContactFilter,
     table,
   ])
 
@@ -797,7 +726,7 @@ export function ContactsTable({
   const groupCounts = useGroupCounts({
     workspaceId,
     groupBy,
-    contactFilter: isContactFilterActive ? contactFilter : undefined,
+    contactFilter: listContactsInput.contactFilter,
     keyword,
   })
   const { collapsed: collapsedGroups, toggle: toggleGroup } =
@@ -917,6 +846,21 @@ export function ContactsTable({
     [workspaceId],
   )
 
+  if (!(contactsResponse || invalidQueryFilter) && contactsQuery.isPending) {
+    return <DataTableSkeleton columnCount={6} filterCount={1} rowCount={10} />
+  }
+
+  if (!contactsResponse && contactsQuery.isError) {
+    return (
+      <div className="flex flex-col items-start gap-3" role="alert">
+        <p>{t("messages.unknownError")}</p>
+        <Button onClick={() => contactsQuery.refetch()} type="button">
+          {t("actions.retry")}
+        </Button>
+      </div>
+    )
+  }
+
   return (
     <>
       <ContactViewTabs
@@ -963,8 +907,12 @@ export function ContactsTable({
         views={contactViews.views}
       />
       <DataTable
+        aria-busy={contactsQuery.isFetching}
         className="[&_tbody_td]:py-3 [&_tbody_td]:text-[15px] [&_tbody_tr]:h-16"
         isRowActive={(row) => row.original.id === peekContactId}
+        mobileCard={(row) => (
+          <ContactCard row={row} workspaceId={workspaceId} />
+        )}
         onRowClick={(row, event) => {
           if (
             isInteractiveClickTarget(event.target, event.currentTarget) ||
@@ -980,17 +928,25 @@ export function ContactsTable({
         {showContactFilterPanel && (
           <ContactListFilterPanel
             excludeFields={excludedFilterFields}
-            filter={optimisticContactFilter}
+            filter={contactFilter}
             onFilterChange={handleContactFilterChange}
+            onRemoveInvalidFilter={
+              invalidQueryFilter ? removeInvalidQueryFilter : undefined
+            }
           />
         )}
+        {contactsQuery.isFetching ? (
+          <span aria-live="polite" className="sr-only" role="status">
+            {t("actions.loading")}
+          </span>
+        ) : null}
         <DataTableToolbar table={table}>
           <span className="whitespace-nowrap text-muted-foreground text-sm">
             {totalCountLabel}
           </span>
           <ContactListFilterButton
-            active={isOptimisticContactFilterActive}
-            filter={optimisticContactFilter}
+            active={isContactFilterActive}
+            filter={contactFilter}
             onToggle={() => setShowContactFilterPanel((current) => !current)}
             open={showContactFilterPanel}
           />
@@ -1013,13 +969,16 @@ export function ContactsTable({
             visibleColumns={visibleColumns}
           />
           <ContactListAction
+            disabled={contactsQuery.isPlaceholderData || invalidQueryFilter}
             filter={exportFilter}
+            showContactSync={showContactSync}
             table={table}
             workspaceId={workspaceId}
           />
         </DataTableToolbar>
       </DataTable>
       <ContactPeek
+        canViewEmailAndPhone={canViewEmailAndPhone}
         chatHref={chatHref}
         contactIds={peekContactIds}
         workspaceId={workspaceId}

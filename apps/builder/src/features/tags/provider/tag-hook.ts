@@ -1,12 +1,37 @@
 import type { SelectOption } from "@chatbotx.io/ui/components/form/select-field"
+import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { useCallback, useMemo } from "react"
-import { getLabelColorStyle } from "@/lib/label-colors"
-import { useTagStore } from "./tag-store-context"
+import { useWorkspaceId } from "@/hooks/routing"
+import { getTagChipClassName } from "@/lib/label-colors"
+import { orpc } from "@/lib/orpc/query"
+import { maxPerPage } from "@/lib/shared-request"
+
+export const useTags = (
+  workspaceId: string | undefined,
+  options?: { enabled?: boolean },
+) =>
+  useQuery(
+    orpc.tagsAPI.privateListWorkspaceTagsAPI.queryOptions({
+      input: { workspaceId: workspaceId ?? "", perPage: maxPerPage },
+      enabled: Boolean(workspaceId) && (options?.enabled ?? true),
+      select: (res) => res.data,
+    }),
+  )
+
+/** Call after create/update/delete so every reader refetches. */
+export const useInvalidateTags = () => {
+  const queryClient = useQueryClient()
+  return useCallback(
+    () => queryClient.invalidateQueries({ queryKey: orpc.tagsAPI.key() }),
+    [queryClient],
+  )
+}
 
 export const useTagOptions = (): string[] => {
-  const tags = useTagStore((state) => state.tags)
+  const workspaceId = useWorkspaceId()
+  const { data } = useTags(workspaceId)
 
-  return useMemo(() => tags.map((tag) => tag.name), [tags])
+  return useMemo(() => (data ?? []).map((tag) => tag.name), [data])
 }
 
 /**
@@ -15,14 +40,15 @@ export const useTagOptions = (): string[] => {
  * their deterministic color, matching what the server will assign.
  */
 export const useTagChipClassName = (): ((name: string) => string) => {
-  const tags = useTagStore((state) => state.tags)
+  const workspaceId = useWorkspaceId()
+  const { data } = useTags(workspaceId)
   const colorByName = useMemo(
-    () => new Map(tags.map((tag) => [tag.name, tag.color] as const)),
-    [tags],
+    () => new Map((data ?? []).map((tag) => [tag.name, tag.color] as const)),
+    [data],
   )
 
   return useCallback(
-    (name: string) => getLabelColorStyle(colorByName.get(name), name).chip,
+    (name: string) => getTagChipClassName(colorByName.get(name), name),
     [colorByName],
   )
 }
@@ -32,21 +58,18 @@ export const useTagSelectOptions = ({
 }: {
   prefix?: string
 } = {}): SelectOption[] => {
-  const tags = useTagStore((state) => state.tags)
+  const workspaceId = useWorkspaceId()
+  const { data } = useTags(workspaceId)
 
   return useMemo(
     () =>
-      tags.map((tag) => {
-        const style = getLabelColorStyle(tag.color, tag.name)
-        return {
-          label: tag.name,
-          value: prefix ? `${prefix}:${tag.id}` : tag.id,
-          style: {
-            badgeColor: style.background,
-            iconColor: style.foreground,
-          },
-        }
-      }),
-    [tags, prefix],
+      (data ?? []).map((tag) => ({
+        label: tag.name,
+        value: prefix ? `${prefix}:${tag.id}` : tag.id,
+        style: tag.color
+          ? { badgeColor: `${tag.color}33`, iconColor: tag.color }
+          : undefined,
+      })),
+    [data, prefix],
   )
 }

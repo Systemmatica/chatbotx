@@ -1,7 +1,8 @@
 import { beforeEach, describe, expect, test, vi } from "vitest"
 
-const { findFirst } = vi.hoisted(() => ({
+const { findFirst, findWorkspace } = vi.hoisted(() => ({
   findFirst: vi.fn(),
+  findWorkspace: vi.fn(),
 }))
 
 vi.mock("@chatbotx.io/database/client", () => ({
@@ -50,7 +51,7 @@ vi.mock("../src/user-quota/service", () => ({
 }))
 
 vi.mock("../src/workspace/service", () => ({
-  workspaceService: {},
+  workspaceService: { find: findWorkspace },
 }))
 
 const { contactService } = await import("../src/contact/service")
@@ -183,5 +184,59 @@ describe("contactService.matchesContactFilter", () => {
     expect(where.AND).toHaveLength(2)
     expect(Object.keys(where.AND[0] ?? {})).toEqual(["OR"])
     expect((where.AND[0] as { OR: unknown[] }).OR).toHaveLength(2)
+  })
+
+  test("queries the scoped contact for a workspace-level botField-only filter (regression: workspaceId must reach contactFilterHasPredicate)", async () => {
+    // `botField` conditions are workspace-scoped (not per-contact — see
+    // `packages/database/src/queries/contact-filter/bot-field-predicates.ts`)
+    // and their EXISTS predicate requires `workspaceId`. Before
+    // `contactFilterHasPredicate` forwarded `workspaceId`, a botField-only
+    // filter here would have short-circuited to `false` without ever
+    // querying, regardless of whether the condition actually matched.
+    findFirst.mockResolvedValue({ id: "contact-1" })
+
+    await expect(
+      contactService.matchesContactFilter({
+        workspaceId: "ws-1",
+        contactId: "contact-1",
+        contactFilter: {
+          operator: "and",
+          conditions: [
+            {
+              field: "botField",
+              botFieldId: "bf-1",
+              valueType: "text",
+              operator: "isNotEmpty",
+            },
+          ],
+        },
+      }),
+    ).resolves.toBe(true)
+
+    expect(findFirst).toHaveBeenCalled()
+  })
+
+  test("resolves the workspace timezone only for isWithinWorkingHours filters", async () => {
+    findFirst.mockResolvedValue({ id: "contact-1" })
+    findWorkspace.mockResolvedValue({ id: "ws-1", timezone: "Asia/Tokyo" })
+    const filterWith = (field: string, operator: string, value: string[]) => ({
+      operator: "and" as const,
+      conditions: [{ field, operator, value }],
+    })
+
+    await contactService.matchesContactFilter({
+      workspaceId: "ws-1",
+      contactId: "contact-1",
+      contactFilter: filterWith("isWithinWorkingHours", "in", ["42"]),
+    })
+    expect(findWorkspace).toHaveBeenCalledWith({ where: { id: "ws-1" } })
+
+    findWorkspace.mockClear()
+    await contactService.matchesContactFilter({
+      workspaceId: "ws-1",
+      contactId: "contact-1",
+      contactFilter: filterWith("fullName", "contains", ["Ada"]),
+    })
+    expect(findWorkspace).not.toHaveBeenCalled()
   })
 })

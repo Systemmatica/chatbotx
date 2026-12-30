@@ -4,35 +4,67 @@ import {
   contactTimezoneOptions,
 } from "@chatbotx.io/business/contact-locale"
 import {
+  type ChannelType,
+  type ClickedAdSelector,
+  CONTACT_ACTIVITY_FILTERS,
+  CONTACT_ACTIVITY_TRACKED_FIELDS,
+  type ContactBotPauseKindFilterValue,
+  type ContactBotStateFilterValue,
   type ContactFilterField,
   type ContactInfoFilterValue,
   type ContactInfoType,
   type CustomFieldOption,
+  contactBotPauseKindFilterValues,
+  contactBotStateFilterValues,
+  contactFilterFields,
   contactInfoFilterValues,
   contactInfoTypes,
   contactSources,
   type FormFieldType,
   formFieldTypes,
+  isContactActivityFilterField,
   lastUserInputTypes,
+  NO_TOPIC_FIXED_VALUE,
   type OperatorType,
   operatorTypes,
+  orderStatuses,
+  type PipelineItemFilterAttribute,
+  type ReviewRecommendationFilter,
+  reviewRecommendationFilters,
 } from "@chatbotx.io/database/partials"
 import type { SelectOption } from "@chatbotx.io/ui/components/form/select-field"
+import { channelTypes } from "@chatbotx.io/utils/channel"
+import {
+  CONTACT_IDENTIFIER_FILTERS,
+  contactIdentifierFilterFields,
+  getExactMatchField,
+} from "@chatbotx.io/utils/contact-identifier"
+import { channelLabel } from "@/features/inboxes/lib/channel-label"
 import { languageOptions } from "@/features/integration-whatsapp/message-templates/type"
+import type { PipelineOptionsResponse } from "@/features/pipelines/schema/resource"
 import {
   allContinentOptions,
   allCountryOptions,
 } from "@/features/workspaces/schema/types"
 import { getLabelColorStyle } from "@/lib/label-colors"
+import { buildFilterValueLabels } from "../lib/filter-value-labels"
 import { formatFlowNodeValue } from "../lib/flow-node-options"
 import {
   CONTACT_FILTER_FIELD_DEFINITIONS,
   type ContactFilterFieldDefinition,
   type ContactFilterOptionSource,
   type ContactFilterSchemaKind,
+  type ContactFilterSurface,
   type CtwaRetargetCondition,
   type CtwaRetargetSegment,
-} from "../schemas"
+  convertCustomFieldTypeToConditionType,
+  isFieldOnSurface,
+} from "../schema"
+import type { ResolveFilterValueLabelsResponse } from "../schema/value-labels"
+import { buildPipelineItemConfigs } from "./pipeline-item-filter-config"
+
+const isContactActivityTrackedField = (field: string): boolean =>
+  CONTACT_ACTIVITY_TRACKED_FIELDS.some((tracked) => tracked === field)
 
 export type ConditionOption = {
   value: OperatorType
@@ -41,21 +73,58 @@ export type ConditionOption = {
 }
 
 export type FieldConfig = {
-  /** `ContactFilterField` for static fields, `customField:<id>` for custom fields, `couponTopic:<id>` for coupon topics. */
+  /** `ContactFilterField` for static fields, `customField:<id>` for custom fields, `botField:<id>` for bot fields, `couponTopic:<id>` for coupon topics. */
   name: string
   /** Set for dynamic custom-field configs; identifies the workspace custom field. */
   customFieldId?: string
-  /** Raw custom field type from the workspace, used for custom-field operator rules. */
+  /**
+   * Raw custom/bot field type from the workspace, used for operator rules —
+   * shared by `customField` and `botField` configs (`custom-field-filter-config.ts`
+   * only ever reads this by value, not by which dynamic kind set it).
+   */
   customFieldType?: string
+  /** Set for dynamic bot-field configs; identifies the workspace bot field. */
+  botFieldId?: string
   /** Set for dynamic coupon-topic configs; identifies the workspace coupon topic. */
   topicId?: string
+  /** Set for dynamic "Gamification scores" configs; identifies the leaderboard. */
+  leaderboardId?: string
+  /** Set for dynamic "pipeline item" configs: which attribute of which pipeline (`null` = any). */
+  pipelineItem?: {
+    attribute: PipelineItemFilterAttribute
+    pipelineId: string | null
+  }
+  /** Operator labels that replace the generic ones for this field only. */
+  operatorLabels?: Partial<Record<OperatorType, string>>
   /** Display label override (custom field / coupon topic name); static fields fall back to i18n. */
   label?: string
   formField: FormFieldType
   group: ContactFilterFieldGroup
   options?: SelectOption[]
+  /** What `in` / `notIn` offer to pick, when that is only part of `options`. */
+  setOptions?: SelectOption[]
+  /**
+   * Display-only labels for the ids the current filter references, looked up
+   * by id (see `use-filter-value-labels.ts`). Set once loaded, for fields whose
+   * values are entity ids; a value missing from it no longer exists. Pickers
+   * keep using `options`.
+   */
+  valueLabels?: SelectOption[]
+  optionSource?: ContactFilterOptionSource
   /** Retired field: still rendered/validated, but omitted from the picker. */
   hidden?: boolean
+  /**
+   * Set for a channel id field (WhatsApp ID, BSUID, PSID, ...): a sample id for
+   * the input placeholder.
+   */
+  identifier?: { example: string }
+  /**
+   * Values are text the user typed or pasted (ids), not picked from a list, so
+   * a long list is shown as its first few values and a "+N more" count.
+   */
+  freeTextValues?: true
+  /** Already-translated note the condition dialog shows under the value input. */
+  hint?: string
 }
 
 /** Minimal workspace custom field shape needed to build a per-field filter config. */
@@ -74,15 +143,20 @@ export type ContactFilterFieldGroup =
   | "analytics"
   | "flowPosition"
   | "facebookInstagramComment"
-  | "sms"
   | "broadcastWhatsapp"
   | "email"
   | "systemTime"
   | "ecommerce"
   | "systemFields"
   | "topicCoupon"
+  | "leaderboard"
+  | "pipeline"
   | "customFields"
+  | "botFields"
   | "ctwaAds"
+  // A channel with id fields gets a group named after it (Instagram joins its
+  // existing group).
+  | ChannelType
 
 type GroupedContactFilterFieldGroup = Exclude<
   ContactFilterFieldGroup,
@@ -99,25 +173,6 @@ export type ContactFilterConditionFormDraft = {
   value: string | string[]
 }
 
-export const convertCustomFieldTypeToConditionType = (
-  type?: string,
-): FormFieldType => {
-  switch (type) {
-    case "number":
-      return formFieldTypes.enum.number
-    case "date":
-    case "datetime":
-      return formFieldTypes.enum.datetime
-    case "boolean":
-      return formFieldTypes.enum.boolean
-    case "select":
-    case "multiSelect":
-      return formFieldTypes.enum.select
-    default:
-      return formFieldTypes.enum.text
-  }
-}
-
 /** Filter value options of a select field: value = label, colored badges. */
 const toSelectFilterOptions = (
   options: CustomFieldOption[] | null | undefined,
@@ -130,7 +185,6 @@ const toSelectFilterOptions = (
       style: { badgeColor: style.background, iconColor: style.foreground },
     }
   })
-
 const schemaKindToFormField = (
   kind: ContactFilterSchemaKind,
 ): FormFieldType => {
@@ -162,10 +216,12 @@ const getChannelMultiSelectOptions = (
   { label: t("fields.messenger.label"), value: "messenger" },
   { label: t("fields.whatsapp.label"), value: "whatsapp" },
   { label: t("fields.zalo.label"), value: "zalo" },
+  { label: t("fields.zaloPersonal.label"), value: "zaloPersonal" },
   { label: t("fields.smtp.label"), value: "smtp" },
   { label: t("fields.telegram.label"), value: "telegram" },
   { label: t("fields.instagram.label"), value: "instagram" },
   { label: t("fields.tiktok.label"), value: "tiktok" },
+  { label: t("fields.tiktokPersonal.label"), value: "tiktokPersonal" },
 ]
 
 const getContactSourceOptions = (t: (key: string) => string): SelectOption[] =>
@@ -173,6 +229,13 @@ const getContactSourceOptions = (t: (key: string) => string): SelectOption[] =>
     label: t(`condition.sources.${source}`),
     value: source,
   }))
+
+export const getBooleanOptions = (
+  t: (key: string) => string,
+): SelectOption[] => [
+  { label: t("fields.boolean.true"), value: "true" },
+  { label: t("fields.boolean.false"), value: "false" },
+]
 
 const CONTACT_INFO_TYPE_LABEL_KEYS = {
   phone: "fields.phone.label",
@@ -202,6 +265,24 @@ export const getContactInfoFilterOptions = (
     label: t(CONTACT_INFO_FILTER_LABEL_KEYS[value]),
     value,
   }))
+
+// The inbox filters' own labels, so both places name a state the same way.
+const BOT_STATE_LABEL_KEYS = {
+  handling: "inboxFilters.rail.aiHandling",
+  turnedOff: "inboxFilters.rail.aiTurnedOff",
+  handedOver: "inboxFilters.rail.aiHandedOver",
+} as const satisfies Record<ContactBotStateFilterValue, string>
+
+const BOT_PAUSE_KIND_LABEL_KEYS = {
+  scheduled: "condition.botPauseKinds.scheduled",
+  forever: "condition.botPauseKinds.forever",
+} as const satisfies Record<ContactBotPauseKindFilterValue, string>
+
+const REVIEW_RECOMMENDATION_LABEL_KEYS = {
+  positive: "inboxFilters.rail.reviewsRecommends",
+  negative: "inboxFilters.rail.reviewsDoesNotRecommend",
+  unknown: "condition.reviewRecommendationUnknown",
+} as const satisfies Record<ReviewRecommendationFilter, string>
 
 const getLocaleOptions = (t: (key: string) => string): SelectOption[] => {
   const localeOptions = [...languageOptions]
@@ -234,10 +315,15 @@ const resolveContactFilterOptions = (
     tagOptions: SelectOption[]
     flowVersionOptions: SelectOption[]
     flowNodeOptions: SelectOption[]
+    currentFlowNodeOptions: SelectOption[]
     broadcastOptions: SelectOption[]
     sequenceOptions: SelectOption[]
+    pollOptions: SelectOption[]
     reflinkOptions: SelectOption[]
     assigneeOptions: SelectOption[]
+    channelPostOptions: SelectOption[]
+    workingHourOptions: SelectOption[]
+    productOptions: SelectOption[]
   },
 ): SelectOption[] | undefined => {
   switch (optionSource) {
@@ -276,14 +362,64 @@ const resolveContactFilterOptions = (
       return ctx.flowVersionOptions
     case "flowNodes":
       return ctx.flowNodeOptions
+    case "currentFlowNodes":
+      return ctx.currentFlowNodeOptions
+    // Searched on the server by the value field, not listed up front. Email
+    // topics carry the one fixed choice that is not a topic row. Web pages and
+    // campaign parameters are searched by prefix on the server too.
+    case "keywords":
+    case "whatsappFlows":
+    case "ads":
+    case "webPages":
+    case "webParams":
+      return
+    case "adProviders":
+      return Object.keys(
+        CONTACT_ACTIVITY_FILTERS.clickedAdProvider.fixedReferences,
+      ).map((provider) => ({
+        label: ctx.t(`condition.fields.adProviders.${provider}`),
+        value: provider,
+      }))
+    case "emailTopics":
+      return [
+        { label: ctx.t("condition.noTopic"), value: NO_TOPIC_FIXED_VALUE },
+      ]
     case "broadcasts":
       return ctx.broadcastOptions
     case "sequences":
       return ctx.sequenceOptions
+    case "polls":
+      return ctx.pollOptions
     case "reflinks":
       return ctx.reflinkOptions
     case "assignees":
       return ctx.assigneeOptions
+    case "channelPosts":
+      return ctx.channelPostOptions
+    case "workingHours":
+      return ctx.workingHourOptions
+    case "products":
+      return ctx.productOptions
+    case "orderStatuses":
+      return orderStatuses.options.map((status) => ({
+        label: ctx.t(`orders.statuses.${status}`),
+        value: status,
+      }))
+    case "reviewRecommendations":
+      return reviewRecommendationFilters.options.map((recommendation) => ({
+        label: ctx.t(REVIEW_RECOMMENDATION_LABEL_KEYS[recommendation]),
+        value: recommendation,
+      }))
+    case "botStates":
+      return contactBotStateFilterValues.options.map((state) => ({
+        label: ctx.t(BOT_STATE_LABEL_KEYS[state]),
+        value: state,
+      }))
+    case "botPauseKinds":
+      return contactBotPauseKindFilterValues.options.map((kind) => ({
+        label: ctx.t(BOT_PAUSE_KIND_LABEL_KEYS[kind]),
+        value: kind,
+      }))
     case "ctwaConversionTypes":
       return [
         {
@@ -302,13 +438,19 @@ const resolveContactFilterOptions = (
   }
 }
 
-const CONTACT_FILTER_GROUP_FIELDS = {
-  opportunity: [
-    "hasOpportunity",
-    "hasOpenOpportunity",
-    "hasWonOpportunity",
-    "hasLostOpportunity",
-  ],
+const identifierFieldsOf = (channel: ChannelType): ContactFilterField[] =>
+  contactIdentifierFilterFields.options.filter(
+    (field) => CONTACT_IDENTIFIER_FILTERS[field].channel === channel,
+  )
+
+// A channel that already has a group of its own keeps it (Instagram); the other
+// channels with id fields (WhatsApp ID, BSUID, ...) get one named after them.
+// Either way the channel's id fields (from the registry) lead its group.
+type ChannelGroupFields = Partial<
+  Record<ChannelType, readonly ContactFilterField[]>
+>
+
+const CHANNEL_BASE_GROUP_FIELDS: ChannelGroupFields = {
   instagram: [
     "instagramStoryReply",
     "followsBusinessOnInstagram",
@@ -316,17 +458,53 @@ const CONTACT_FILTER_GROUP_FIELDS = {
     "verifiedAccountOnInstagram",
     "followerCountOnInstagram",
   ],
+  // The SMS group predates the SMS channel; `sms` is now also a channel type, so
+  // its fields are declared with the channel groups.
+  sms: ["phone", "phoneWasVerified", "optedInForSms"],
+}
+
+// `sms` is listed last among the channel groups so it does not displace the existing order.
+const channelGroupOrder = (): ChannelType[] => [
+  ...new Set([
+    ...(Object.keys(CHANNEL_BASE_GROUP_FIELDS) as ChannelType[]).filter(
+      (channel) => channel !== "sms",
+    ),
+    ...contactIdentifierFilterFields.options.map(
+      (field) => CONTACT_IDENTIFIER_FILTERS[field].channel,
+    ),
+    "sms" as const,
+  ]),
+]
+
+const CHANNEL_GROUP_FIELDS: ChannelGroupFields = Object.fromEntries(
+  channelGroupOrder().map((channel) => [
+    channel,
+    [
+      ...identifierFieldsOf(channel),
+      ...(CHANNEL_BASE_GROUP_FIELDS[channel] ?? []),
+    ],
+  ]),
+)
+
+const BASE_GROUP_FIELDS = {
+  opportunity: [
+    "hasOpportunity",
+    "hasOpenOpportunity",
+    "hasWonOpportunity",
+    "hasLostOpportunity",
+  ],
   analytics: [
-    "tags",
     "lastSent",
     "lastDelivered",
     "lastSeen",
     "lastSeenMinutesAgo",
     "lastInteraction",
     "lastInteractionMinutesAgo",
+    "firstMessageAt",
     "unreplied",
     "unread",
     "appliedJobs",
+    "tags",
     "completedWhatsAppFlows",
     "messengerList",
     "subscribedToDripCampaign",
@@ -336,6 +514,11 @@ const CONTACT_FILTER_GROUP_FIELDS = {
     "keywordsReceived",
     "executedFlow",
     "executedStep",
+    "visitedWebPage",
+    "visitedWebParam",
+    "privateReplyReceived",
+    "originatedFromWebPage",
+    "originatedFromWebParam",
     "consecutiveAiFailures",
     "questionnaireStarted",
     "questionnaireInProgress",
@@ -346,11 +529,13 @@ const CONTACT_FILTER_GROUP_FIELDS = {
   facebookInstagramComment: [
     "lastComment",
     "commentedOnPost",
+    "orderMarked",
+    "commentedDuringLive",
+    "reviewRecommendation",
     "reactedOnPost",
     "lastTotalTaggedUsers",
     "lastTotalNewTaggedUsers",
   ],
-  sms: ["phone", "phoneWasVerified", "optedInForSms"],
   broadcastWhatsapp: [
     "broadcastSent",
     "broadcastDelivered",
@@ -367,7 +552,16 @@ const CONTACT_FILTER_GROUP_FIELDS = {
     "emailOpened",
     "emailClicked",
   ],
-  ctwaAds: ["fromCtwaAd", "ctwaConversion"],
+  ctwaAds: [
+    "fromCtwaAd",
+    "fromGoogleAd",
+    "fromTiktokAd",
+    "clickedAd",
+    "clickedAdProvider",
+    "originatedFromAd",
+    "originatedFromAdProvider",
+    "ctwaConversion",
+  ],
   systemTime: [
     "isWithinWorkingHours",
     "currentDate",
@@ -381,6 +575,8 @@ const CONTACT_FILTER_GROUP_FIELDS = {
     "boughtItems",
     "totalSpent",
     "numberOfOrders",
+    "channelOrderCreated",
+    "orderStatus",
     "shoppingCartTotal",
     "shoppingCartSubtotal",
     "shoppingCartIsEmpty",
@@ -391,11 +587,42 @@ const CONTACT_FILTER_GROUP_FIELDS = {
   // Populated dynamically — each coupon topic gets its own FieldConfig with
   // group "topicCoupon" set directly (see couponTopicConfigs below).
   topicCoupon: [],
+  // Populated dynamically — each leaderboard gets its own FieldConfig with
+  // group "leaderboard" set directly (see leaderboardConfigs below).
+  leaderboard: [],
+  // Populated dynamically — pipeline-item configs set group "pipeline"
+  // directly (see buildPipelineItemConfigs).
+  pipeline: [],
   customFields: ["customFields"],
+  // Populated dynamically (opt-in only — see `getFieldConfigs`'s
+  // `includeBotFields`) — each workspace bot field gets its own FieldConfig
+  // with group "botFields" set directly (see botFieldConfigs below). Listed
+  // right after `customFields` so the picker renders "Bot Fields" immediately
+  // after "Custom Fields" (`Object.keys` iteration order drives render order).
+  botFields: [],
 } as const satisfies Record<
-  GroupedContactFilterFieldGroup,
+  Exclude<GroupedContactFilterFieldGroup, ChannelType>,
   readonly ContactFilterField[]
 >
+
+// Existing groups keep their order; the channel groups follow `opportunity`.
+const { opportunity, ...OTHER_BASE_GROUP_FIELDS } = BASE_GROUP_FIELDS
+
+const CONTACT_FILTER_GROUP_FIELDS: Partial<
+  Record<GroupedContactFilterFieldGroup, readonly ContactFilterField[]>
+> = {
+  opportunity,
+  ...CHANNEL_GROUP_FIELDS,
+  ...OTHER_BASE_GROUP_FIELDS,
+}
+
+/** Picker heading of a group: a channel's own name, else the group's label. */
+const getFieldGroupLabelKey = (
+  group: GroupedContactFilterFieldGroup,
+): string =>
+  channelTypes.safeParse(group).success
+    ? `fields.${group}.label`
+    : `condition.fieldGroups.${group}`
 
 const CONTACT_FILTER_FIELD_GROUPS = Object.keys(
   CONTACT_FILTER_GROUP_FIELDS,
@@ -406,7 +633,9 @@ const CONTACT_FILTER_GROUP_BY_FIELD = new Map<
   ContactFilterFieldGroup
 >(
   CONTACT_FILTER_FIELD_GROUPS.flatMap((group) =>
-    CONTACT_FILTER_GROUP_FIELDS[group].map((field) => [field, group] as const),
+    (CONTACT_FILTER_GROUP_FIELDS[group] ?? []).map(
+      (field) => [field, group] as const,
+    ),
   ),
 )
 
@@ -421,12 +650,24 @@ export const getFieldConfigs = ({
   inboxOptions,
   customFields,
   flowVersionOptions,
-  flowNodeOptions = [],
+  currentFlowNodeOptions = [],
   broadcastOptions = [],
   sequenceOptions = [],
+  pollOptions = [],
   reflinkOptions = [],
   assigneeOptions = [],
+  channelPostOptions = [],
+  flowNodeOptions = [],
+  activityFiltersEnabled = true,
+  workingHourOptions = [],
   couponTopicOptions = [],
+  leaderboardOptions = [],
+  pipelineOptions = [],
+  productOptions = [],
+  botFields = [],
+  includeBotFields = false,
+  surface = "contacts",
+  filterValueLabels,
 }: {
   t: (key: string) => string
   tagOptions: SelectOption[]
@@ -434,47 +675,119 @@ export const getFieldConfigs = ({
   customFields: CustomFieldFilterOption[]
   flowVersionOptions: SelectOption[]
   /** Flow → node tree (`children`) for `currentFlowNode`. */
-  flowNodeOptions?: SelectOption[]
+  currentFlowNodeOptions?: SelectOption[]
   broadcastOptions?: SelectOption[]
   sequenceOptions?: SelectOption[]
+  /** Workspace polls, the "Voted on the poll" values. */
+  pollOptions?: SelectOption[]
   reflinkOptions?: SelectOption[]
   assigneeOptions?: SelectOption[]
+  channelPostOptions?: SelectOption[]
+  /** `Flow · Node` choices (value `flowId:nodeId`) for the "Executed Step" filter. */
+  flowNodeOptions?: SelectOption[]
+  /** False when the activity-backed filters are switched off server-side. */
+  activityFiltersEnabled?: boolean
+  /** Schedules (+ the assigned-agent choice) for the flow-only working-hours field. */
+  workingHourOptions?: SelectOption[]
   couponTopicOptions?: SelectOption[]
+  /** Workspace leaderboards, each offered as a "Gamification scores" field. */
+  leaderboardOptions?: SelectOption[]
+  /** Workspace pipelines with stages, each offered as "pipeline item" fields. */
+  pipelineOptions?: PipelineOptionsResponse["data"]
+  /** Workspace products, for the purchase and cart fields. */
+  productOptions?: SelectOption[]
+  /** Workspace bot (account) fields — only read when `includeBotFields` is true. */
+  botFields?: CustomFieldFilterOption[]
+  /**
+   * Opt-in: also offers Bot Fields as an "Add Condition" group after Custom
+   * Fields. Allowlisted v1 surface only — the flow Condition node's
+   * `ContactFilter` (see `flows/react-flow/steps/condition/editor.tsx`).
+   * Defaults to false so the ~4 other contact-filter surfaces (contacts
+   * list, conversations, broadcasts) never offer/render workspace-level
+   * fields alongside per-contact ones.
+   */
+  includeBotFields?: boolean
+  /** Which surface the configs are for; fields limited to another surface are left out. */
+  surface?: ContactFilterSurface
+  /** Names for the ids the current filter references; `undefined` until loaded. */
+  filterValueLabels?: ResolveFilterValueLabelsResponse
 }): FieldConfig[] => {
   const channelOptions = getChannelMultiSelectOptions(t)
+  const booleanOptions = getBooleanOptions(t)
+  // Boolean fields have no option source of their own; attach the shared
+  // True/False labels so read-only rows render them translated.
+  const booleanOptionsFor = (formField: FormFieldType) =>
+    formField === formFieldTypes.enum.boolean ? booleanOptions : undefined
+  // Custom and bot fields share the same value-typing; only their id key,
+  // name prefix and group differ.
+  const toWorkspaceFieldProps = (field: CustomFieldFilterOption) => {
+    const formField = convertCustomFieldTypeToConditionType(field.type)
+    return {
+      customFieldType: field.type,
+      label: field.name,
+      formField,
+      options:
+        toSelectFilterOptions(field.options) ?? booleanOptionsFor(formField),
+    }
+  }
 
-  const staticConfigs: FieldConfig[] = CONTACT_FILTER_FIELD_DEFINITIONS.map(
-    (def: ContactFilterFieldDefinition) => ({
+  const staticConfigs: FieldConfig[] = CONTACT_FILTER_FIELD_DEFINITIONS.filter(
+    (def) =>
+      isFieldOnSurface(def, surface) &&
+      (activityFiltersEnabled || !isContactActivityTrackedField(def.field)),
+  ).map((def: ContactFilterFieldDefinition) => {
+    const formField = schemaKindToFormField(def.schemaKind)
+    const sourceOptions = resolveContactFilterOptions(def.optionSource, {
+      t,
+      channelOptions,
+      inboxOptions,
+      tagOptions,
+      flowVersionOptions,
+      broadcastOptions,
+      sequenceOptions,
+      pollOptions,
+      reflinkOptions,
+      assigneeOptions,
+      channelPostOptions,
+      workingHourOptions,
+      flowNodeOptions,
+      currentFlowNodeOptions,
+      productOptions,
+    })
+    // A boolean field with its own option source (yes / no for `is`, the source
+    // for `is any of`) names both, but offers only the source's values to pick.
+    const hasSetOptions =
+      formField === formFieldTypes.enum.boolean && sourceOptions !== undefined
+    const options = hasSetOptions
+      ? [...booleanOptions, ...sourceOptions]
+      : (sourceOptions ?? booleanOptionsFor(formField))
+    return {
       name: def.field,
-      formField: schemaKindToFormField(def.schemaKind),
+      formField,
       group: getContactFilterFieldGroup(def.field),
       hidden: def.hidden,
-      options: resolveContactFilterOptions(def.optionSource, {
-        t,
-        channelOptions,
-        inboxOptions,
-        tagOptions,
-        flowVersionOptions,
-        flowNodeOptions,
-        broadcastOptions,
-        sequenceOptions,
-        reflinkOptions,
-        assigneeOptions,
-      }),
-    }),
-  )
+      optionSource: def.optionSource,
+      options,
+      setOptions: hasSetOptions ? sourceOptions : undefined,
+      ...exactMatchConfigProps(def.field, t),
+      hint:
+        def.field === "channelOrderCreated"
+          ? t("condition.channelOrderCreatedHint")
+          : undefined,
+      valueLabels: filterValueLabels
+        ? buildFilterValueLabels(def.optionSource, filterValueLabels, options)
+        : undefined,
+    }
+  })
 
   // Each workspace custom field becomes its own filter field, value-typed by the
   // custom field's type. Encoded as `customField:<id>` so the form/row can map
   // back to a `{ field: "customField", customFieldId }` condition.
   const customFieldConfigs: FieldConfig[] = customFields.map((field) => ({
+    ...toWorkspaceFieldProps(field),
     name: `customField:${field.id}`,
     customFieldId: field.id,
-    customFieldType: field.type,
-    label: field.name,
-    formField: convertCustomFieldTypeToConditionType(field.type),
     group: "customFields",
-    options: toSelectFilterOptions(field.options),
   }))
 
   // Each workspace coupon topic becomes its own filter field (replaces the
@@ -489,7 +802,83 @@ export const getFieldConfigs = ({
     group: "topicCoupon",
   }))
 
-  return [...staticConfigs, ...customFieldConfigs, ...couponTopicConfigs]
+  // Each leaderboard becomes its own "Gamification scores" field, encoded as
+  // `leaderboardScore:<id>` so the form/row can map back to a
+  // `{ field: "leaderboardScore", leaderboardId }` condition.
+  const leaderboardConfigs: FieldConfig[] = leaderboardOptions.map(
+    (leaderboard) => ({
+      name: `leaderboardScore:${leaderboard.value}`,
+      leaderboardId: leaderboard.value,
+      label: leaderboard.label,
+      formField: formFieldTypes.enum.number,
+      group: "leaderboard",
+    }),
+  )
+
+  // Each workspace bot field becomes its own filter field, same shape as a
+  // custom-field config (`customFieldType` carries the raw type either way —
+  // see the `FieldConfig` doc comment) so the row/dialog UI can reuse the
+  // custom-field condition logic unchanged. Opt-in only (`includeBotFields`).
+  const botFieldConfigs: FieldConfig[] = includeBotFields
+    ? botFields.map((field) => ({
+        ...toWorkspaceFieldProps(field),
+        name: `botField:${field.id}`,
+        botFieldId: field.id,
+        group: "botFields",
+      }))
+    : []
+
+  return [
+    ...staticConfigs,
+    ...customFieldConfigs,
+    ...botFieldConfigs,
+    ...couponTopicConfigs,
+    ...leaderboardConfigs,
+    // The flow Condition step's stored schema drops `attribute`/`pipelineId`,
+    // so a pipeline condition could never match there: not offered.
+    ...(surface === "flowCondition"
+      ? []
+      : buildPipelineItemConfigs({
+          t,
+          pipelines: pipelineOptions,
+          stageLabels: filterValueLabels?.pipelineStages,
+        })),
+  ]
+}
+
+/** What `contactId` and the channel id fields add to their config: a name, a sample, free-text values. */
+const exactMatchConfigProps = (
+  field: ContactFilterField,
+  t: (key: string) => string,
+): Pick<FieldConfig, "label" | "identifier" | "freeTextValues"> => {
+  const exactMatchField = getExactMatchField(field)
+  if (!exactMatchField) {
+    return {}
+  }
+  const { identifier } = exactMatchField
+  return {
+    label: t(identifier?.kind.labelKey ?? "fields.contactId.label"),
+    ...(identifier && { identifier: { example: identifier.kind.example } }),
+    freeTextValues: true,
+  }
+}
+
+/** Field preselected when the add-condition dialog opens. */
+const DEFAULT_FILTER_FIELD = contactFilterFields.enum.currentChannel
+
+/**
+ * The config the add-condition dialog opens on: the current channel when it is
+ * offered, otherwise the first pickable field. Retired (hidden) fields are never
+ * a default, and neither is a field that merely sits first in the definitions.
+ */
+export const getDefaultFilterConfig = (
+  configs: FieldConfig[],
+): FieldConfig | undefined => {
+  const pickableConfigs = configs.filter((config) => !config.hidden)
+  return (
+    pickableConfigs.find((config) => config.name === DEFAULT_FILTER_FIELD) ??
+    pickableConfigs[0]
+  )
 }
 
 export const getFieldOptions = (
@@ -517,7 +906,7 @@ export const getFieldOptions = (
     return children.length > 0
       ? [
           {
-            label: t(`condition.fieldGroups.${group}`),
+            label: t(getFieldGroupLabelKey(group)),
             value: `group-${group}`,
             children,
           },
@@ -581,8 +970,7 @@ const CTWA_RETARGET_SEGMENT_LABEL_KEYS = {
  * Read-only chip label for the machine-generated `ctwaRetarget` condition
  * (no operator/value to render — see `contact-filter-condition-row.tsx` /
  * `contact-filter-summary.tsx`). Composed from individually translated parts
- * rather than one ICU-templated string, mirroring
- * `ads-analytics-view.tsx`'s `suggestedName`.
+ * rather than one ICU-templated string.
  */
 export const formatCtwaRetargetChipLabel = (
   condition: Pick<
@@ -601,34 +989,161 @@ export const formatCtwaRetargetChipLabel = (
   )
 }
 
-/** Value label of a condition chip; field-aware where the value is composite. */
-export const formatFieldConditionValue = (
-  config: FieldConfig | undefined,
-  value: string | string[] | undefined,
+const MIDNIGHT_CLOCK = "00:00:00"
+
+/** Whether `date` is a midnight (to the millisecond) on the clock of `timeZone`. */
+const isMidnightIn = (date: Date, timeZone: string): boolean =>
+  date.getUTCMilliseconds() === 0 &&
+  new Intl.DateTimeFormat("en-US", {
+    timeZone,
+    hourCycle: "h23",
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+  }).format(date) === MIDNIGHT_CLOCK
+
+/**
+ * The selector's range as the viewer reads it, in the workspace's `timeZone`
+ * (the one the Ads report took its days in): `to` is exclusive, so the last
+ * instant shown is `to` minus 1 ms. Whole days there show as dates, anything
+ * else as dates with times, in `locale`.
+ */
+export const formatClickedAdSelectorRange = (
+  adClick: Pick<ClickedAdSelector, "from" | "to">,
+  locale: string,
+  timeZone: string,
 ): string => {
-  if (value !== undefined && config?.name === "currentFlowNode") {
-    return formatFlowNodeValue(value, config.options)
+  const start = new Date(adClick.from)
+  const endExclusive = new Date(adClick.to)
+  const wholeDays =
+    isMidnightIn(start, timeZone) && isMidnightIn(endExclusive, timeZone)
+  const options: Intl.DateTimeFormatOptions = wholeDays
+    ? { dateStyle: "medium", timeZone }
+    : { dateStyle: "medium", timeStyle: "short", timeZone }
+  return new Intl.DateTimeFormat(locale, options).formatRange(
+    start,
+    new Date(endExclusive.getTime() - 1),
+  )
+}
+
+/**
+ * Read-only chip label for an exact `clickedAd` condition (`adClick`, built
+ * by the Ads page's "see contacts who clicked this ad" link): network, ad
+ * key or "Ad unknown" (the Ads report's wording), the click's campaign when
+ * set ("Campaign unknown" for none), the inclusive range, then channel and
+ * inboxes when narrowed.
+ */
+export const formatClickedAdSelectorLabel = (
+  adClick: ClickedAdSelector,
+  t: (key: string, values?: Record<string, number>) => string,
+  locale: string,
+  timeZone: string,
+): string =>
+  [
+    `${t("condition.fields.clickedAd")}: ${t(`condition.fields.adProviders.${adClick.network}`)}`,
+    adClick.adKey ?? t("ads.attributed.row.unknownAd"),
+    ...(adClick.campaignId === undefined
+      ? []
+      : [adClick.campaignId ?? t("ads.attributed.row.unknownCampaign")]),
+    formatClickedAdSelectorRange(adClick, locale, timeZone),
+    ...(adClick.channel ? [channelLabel(adClick.channel)] : []),
+    ...(adClick.inboxIds
+      ? [
+          t("condition.clickedAdSelector.inboxCount", {
+            count: adClick.inboxIds.length,
+          }),
+        ]
+      : []),
+  ].join(" · ")
+
+// Depth-first so grouped sources (e.g. assignee agents/teams under `children`)
+// resolve the same as flat ones.
+const findOptionLabel = (
+  options: SelectOption[],
+  value: string,
+): string | undefined => {
+  for (const option of options) {
+    if (option.value === value) {
+      return option.label
+    }
+    const childLabel =
+      option.children && findOptionLabel(option.children, value)
+    if (childLabel) {
+      return childLabel
+    }
   }
-  return formatConditionValueDisplay(value, config?.options)
 }
 
 export const formatConditionValueDisplay = (
   value: string | string[] | undefined,
   options?: SelectOption[],
+  unknownLabel?: string | ((value: string) => string),
 ): string => {
   if (value === undefined) {
     return ""
   }
-  if (!options?.length) {
+  // With an `unknownLabel` an empty list is a loaded one (everything was
+  // deleted), so values still map; otherwise there is nothing to resolve.
+  if (!options || (options.length === 0 && unknownLabel === undefined)) {
     return Array.isArray(value) ? value.join(", ") : value
   }
 
-  const getLabel = (val: string) =>
-    options.find((opt) => opt.value === val)?.label ?? val
+  const resolveUnknown = (optionValue: string) =>
+    typeof unknownLabel === "function"
+      ? unknownLabel(optionValue)
+      : (unknownLabel ?? optionValue)
+  const getLabel = (optionValue: string) =>
+    findOptionLabel(options, optionValue) ?? resolveUnknown(optionValue)
 
   if (Array.isArray(value)) {
     return value.map(getLabel).join(", ")
   }
 
-  return getLabel(value as string)
+  return getLabel(value)
+}
+
+/** Most typed values a row spells out before the rest collapse into "+N more". */
+const MAX_LISTED_TEXT_VALUES = 3
+
+const formatTextList = (
+  values: string[],
+  t: (key: string, params?: Record<string, string>) => string,
+): string =>
+  values.length <= MAX_LISTED_TEXT_VALUES
+    ? values.join(", ")
+    : `${values.slice(0, MAX_LISTED_TEXT_VALUES).join(", ")} ${t(
+        "condition.moreValues",
+        { count: String(values.length - MAX_LISTED_TEXT_VALUES) },
+      )}`
+
+/**
+ * Value text for a condition row. Uses the looked-up `valueLabels` when the
+ * field has them (a value missing there reads "Unknown", or "Deleted (#id)" for
+ * activity fields, whose history outlives the flow/keyword/topic it points at);
+ * until they load, or for fields that are not id-backed, falls back to the
+ * picker `options`.
+ */
+export const formatFilterConditionValue = (
+  value: string | string[] | undefined,
+  fieldConfig: FieldConfig | undefined,
+  t: (key: string, params?: Record<string, string>) => string,
+): string => {
+  // `[flowId, nodeId]` reads as "Flow › Step".
+  if (value !== undefined && fieldConfig?.name === "currentFlowNode") {
+    return formatFlowNodeValue(value, fieldConfig.options)
+  }
+  if (fieldConfig?.freeTextValues && Array.isArray(value)) {
+    return formatTextList(value, t)
+  }
+  if (!fieldConfig?.valueLabels) {
+    return formatConditionValueDisplay(value, fieldConfig?.options)
+  }
+  const unknownLabel = isContactActivityFilterField(fieldConfig.name)
+    ? (id: string) => t("condition.deletedValue", { id })
+    : t("condition.unknownValue")
+  return formatConditionValueDisplay(
+    value,
+    fieldConfig.valueLabels,
+    unknownLabel,
+  )
 }

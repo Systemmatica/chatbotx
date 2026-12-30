@@ -64,6 +64,13 @@
   white-space: pre-wrap;
 }
 
+/* A variable chip wraps at its own spaces ("Pipeline · Status"), never mid-word;
+   only a single token longer than the line is broken. */
+.tiptap [data-type="mention"] {
+  word-break: normal;
+  overflow-wrap: anywhere;
+}
+
 /* Single-line variant for compact inputs (e.g. filter value fields). */
 /* Vertical centering via line-height (not flex) keeps the ProseMirror caret stable. */
 .tiptap.tiptap-plain-text-inline {
@@ -90,4 +97,32 @@
   color: var(--color-gray-300);
   pointer-events: none;
   content: attr(data-placeholder);
+}
+
+/* Live text formatting: content is styled, the typed symbols are dimmed. */
+.tiptap .tf-bold {
+  font-weight: 700;
+}
+
+.tiptap .tf-italic {
+  font-style: italic;
+}
+
+.tiptap .tf-strikethrough {
+  text-decoration: line-through;
+}
+
+.tiptap .tf-inline-code,
+.tiptap .tf-monospace {
+  font-family: var(--font-mono, ui-monospace, monospace);
+  background-color: color-mix(in oklab, currentcolor 10%, transparent);
+  border-radius: 0.25rem;
+}
+
+.tiptap .tf-quote {
+  color: color-mix(in oklab, currentcolor 70%, transparent);
+}
+
+.tiptap .tf-marker {
+  opacity: 0.45;
 }

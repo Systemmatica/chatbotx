@@ -19,6 +19,7 @@ import type { MessageCleanupModel } from "@chatbotx.io/database/types"
 import { uploader } from "@chatbotx.io/filesystem"
 import { BaseService } from "../base.service"
 import { logger } from "../logger"
+import { isStoredObjectPath } from "../media"
 import { messageService } from "../message/service"
 
 export type MessageCleanupEntry = {
@@ -27,7 +28,6 @@ export type MessageCleanupEntry = {
   inboxId: string
   sourceId: string
   conversationIds: string[]
-  sinceTime: Date
 }
 
 // Concurrent multi-row upserts/deletes on the same unique key must lock rows
@@ -54,8 +54,7 @@ class MessageCleanupService extends BaseService {
    * Upserts one tombstone per deleted contact-inbox. Must run in the same
    * transaction as the contact delete so tombstones and deletes can never
    * diverge. Re-deleting a re-created contact updates the existing
-   * `(inboxId, sourceId)` row: conversation ids are merged, the time window is
-   * widened, and the row is reset to `pending`.
+   * `(inboxId, sourceId)` row: conversation ids are merged, and the row is reset to `pending`.
    */
   async record(props: {
     workspaceId: string
@@ -77,7 +76,6 @@ class MessageCleanupService extends BaseService {
           inboxId: entry.inboxId,
           sourceId: entry.sourceId,
           conversationIds: entry.conversationIds,
-          sinceTime: entry.sinceTime,
         })),
       )
       .onConflictDoUpdate({
@@ -91,7 +89,6 @@ class MessageCleanupService extends BaseService {
               ${messageCleanupModel.conversationIds} || excluded."conversationIds"
             )
           )`,
-          sinceTime: sql`least(${messageCleanupModel.sinceTime}, excluded."sinceTime")`,
           deletedAt: sql`now()`,
           status: messageCleanupStatuses.enum.pending,
           attempts: 0,
@@ -263,17 +260,21 @@ class MessageCleanupService extends BaseService {
       })
     }
 
-    // Shard DBs: the deleted contact-inbox id can never be re-assigned, so the
-    // sinceTime lower bound is enough.
+    // Shard DBs: the deleted contact-inbox id can never be re-assigned. No
+    // lower bound is guessed: the conversations' floors (or the beginning of
+    // time) bound the read, so a message older than the contact's first
+    // recorded interaction is removed too.
     const shardResult = await messageService.hardDeleteAllByContactInbox({
       contactInboxId: row.contactInboxId,
-      sinceTime: row.sinceTime ?? row.createdAt,
+      conversationIds: row.conversationIds,
       workspaceId: row.workspaceId,
     })
     attachmentPaths.push(...shardResult.attachmentPaths)
 
     const deleteResults = await Promise.allSettled(
-      attachmentPaths.map((path) => uploader.deleteObject(path)),
+      attachmentPaths
+        .filter(isStoredObjectPath)
+        .map((path) => uploader.deleteObject(path)),
     )
     for (const result of deleteResults) {
       if (result.status === "rejected") {

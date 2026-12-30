@@ -1,8 +1,10 @@
-import { workspaceService } from "@chatbotx.io/business"
-import { db } from "@chatbotx.io/database/client"
+import { triggerService, workspaceService } from "@chatbotx.io/business"
 import type { TriggerEventType } from "@chatbotx.io/database/partials"
 import type { WorkspaceModel } from "@chatbotx.io/database/types"
-import { matchableConditionTypesFor } from "@chatbotx.io/events"
+import {
+  conditionListensToSource,
+  matchableConditionTypesFor,
+} from "@chatbotx.io/events"
 import type { TriggerEventData, TriggerWithConditions } from "../types"
 import { ConditionEvaluator } from "./condition-evaluator"
 
@@ -32,14 +34,8 @@ export class TriggerMatcherService {
 
     const sourceId = metadata.sourceId as string | undefined
 
-    const triggers = await db.query.triggerModel.findMany({
-      where: {
-        workspaceId,
-        active: true,
-      },
-      with: {
-        conditions: true,
-      },
+    const triggers = await triggerService.listActiveWithConditions({
+      workspaceId,
     })
 
     // Filter triggers that have matching conditions
@@ -47,7 +43,11 @@ export class TriggerMatcherService {
       trigger.conditions.some(
         (c) =>
           hasConditionType(conditionTypes, c.type) &&
-          (sourceId ? c.sourceId === sourceId : true),
+          conditionListensToSource({
+            eventType,
+            conditionSourceId: c.sourceId,
+            eventSourceId: sourceId,
+          }),
       ),
     )
 

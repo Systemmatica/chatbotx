@@ -11,6 +11,7 @@ import {
   safeEqual,
 } from "../src/staff-notification/config"
 import {
+  clipText,
   escapeHtml,
   formatStuckDuration,
   pluralRu,
@@ -20,7 +21,6 @@ import {
   renderStepReached,
   resolveStaffMessageLocale,
   type StaffMessageContext,
-  truncateText,
 } from "../src/staff-notification/format"
 import {
   consumeStaffLinkCode,
@@ -364,9 +364,9 @@ describe("telegram html", () => {
     expect(quoted?.[1]?.length).toBe(199)
   })
 
-  test("truncateText respects code points and whitespace", () => {
-    expect(truncateText("  a   b  ", 10)).toBe("a b")
-    expect(truncateText("😀😀😀", 2)).toBe("😀…")
+  test("clipText respects code points and whitespace", () => {
+    expect(clipText("  a   b  ", 10)).toBe("a b")
+    expect(clipText("😀😀😀", 2)).toBe("😀…")
   })
 
   test("step notification shows the rendered text and the contact", () => {

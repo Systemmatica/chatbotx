@@ -13,10 +13,10 @@ const mocks = vi.hoisted(() => ({
     REALTIME_BROADCAST_SECRET: "secret",
   },
   findActiveByDomain: vi.fn(),
-  findByTenantId: vi.fn(),
+  findActiveByTenantId: vi.fn(),
   findTenantById: vi.fn(),
   findWorkspaceById: vi.fn(),
-  hasEnterpriseFeatures: vi.fn(),
+  hasLicenseFeature: vi.fn(),
   listByTenant: vi.fn(),
 }))
 
@@ -27,7 +27,7 @@ vi.mock("../src/integration-context/keys", () => ({
 vi.mock("../src/enterprise/custom-domain/service", () => ({
   customDomainService: {
     findActiveByDomain: mocks.findActiveByDomain,
-    findByTenantId: mocks.findByTenantId,
+    findActiveByTenantId: mocks.findActiveByTenantId,
   },
 }))
 
@@ -40,16 +40,18 @@ vi.mock("../src/enterprise/tenant-help-item/service", () => ({
 }))
 
 vi.mock("../src/user/entitlements", () => ({
-  hasEnterpriseFeatures: mocks.hasEnterpriseFeatures,
+  hasLicenseFeature: mocks.hasLicenseFeature,
 }))
 
 vi.mock("../src/workspace/service", () => ({
   workspaceService: { findById: mocks.findWorkspaceById },
 }))
 
-const { resolveTenantSettingsByDomain, resolveWorkspaceAppUrl } = await import(
-  "../src/platform/settings"
-)
+const {
+  resolveServingHost,
+  resolveTenantSettingsByDomain,
+  resolveWorkspaceAppUrl,
+} = await import("../src/platform/settings")
 
 beforeEach(() => {
   vi.clearAllMocks()
@@ -60,8 +62,8 @@ beforeEach(() => {
 })
 
 describe("resolveTenantSettingsByDomain", () => {
-  test("anchors appUrl and wsUrl to the custom domain for an active white-label tenant", async () => {
-    mocks.hasEnterpriseFeatures.mockResolvedValue(true)
+  test("anchors appUrl and publicRealtimeUrl to the custom domain for an active white-label tenant", async () => {
+    mocks.hasLicenseFeature.mockResolvedValue(true)
     mocks.findActiveByDomain.mockResolvedValue({
       domain: CUSTOM_DOMAIN,
       tenantId: "tenant-1",
@@ -74,7 +76,7 @@ describe("resolveTenantSettingsByDomain", () => {
     const settings = await resolveTenantSettingsByDomain(CUSTOM_DOMAIN)
 
     expect(settings.appUrl).toBe(`https://${CUSTOM_DOMAIN}`)
-    expect(settings.wsUrl).toBe(`https://${CUSTOM_DOMAIN}/ws/`)
+    expect(settings.publicRealtimeUrl).toBe(`https://${CUSTOM_DOMAIN}/ws/`)
     expect(settings.storageUrl).toBe(`https://${CUSTOM_DOMAIN}/storage/`)
     expect(settings.faviconUrl).toBe(
       `https://${CUSTOM_DOMAIN}/brand/icon_black.svg`,
@@ -82,7 +84,7 @@ describe("resolveTenantSettingsByDomain", () => {
   })
 
   test("resolves relative tenant asset paths from the custom domain storage URL", async () => {
-    mocks.hasEnterpriseFeatures.mockResolvedValue(true)
+    mocks.hasLicenseFeature.mockResolvedValue(true)
     mocks.findActiveByDomain.mockResolvedValue({
       domain: CUSTOM_DOMAIN,
       tenantId: "tenant-1",
@@ -110,7 +112,7 @@ describe("resolveTenantSettingsByDomain", () => {
 
   test("preserves explicit env storage URL on a custom domain", async () => {
     mocks.env.NEXT_PUBLIC_STORAGE_URL = ENV_STORAGE_URL
-    mocks.hasEnterpriseFeatures.mockResolvedValue(true)
+    mocks.hasLicenseFeature.mockResolvedValue(true)
     mocks.findActiveByDomain.mockResolvedValue({
       domain: CUSTOM_DOMAIN,
       tenantId: "tenant-1",
@@ -130,7 +132,7 @@ describe("resolveTenantSettingsByDomain", () => {
   })
 
   test("preserves explicit tenant storage URL on a custom domain", async () => {
-    mocks.hasEnterpriseFeatures.mockResolvedValue(true)
+    mocks.hasLicenseFeature.mockResolvedValue(true)
     mocks.findActiveByDomain.mockResolvedValue({
       domain: CUSTOM_DOMAIN,
       tenantId: "tenant-1",
@@ -151,7 +153,7 @@ describe("resolveTenantSettingsByDomain", () => {
   })
 
   test("falls back to the builder URL when no active custom domain matches", async () => {
-    mocks.hasEnterpriseFeatures.mockResolvedValue(true)
+    mocks.hasLicenseFeature.mockResolvedValue(true)
     mocks.findActiveByDomain.mockResolvedValue(null)
 
     const settings = await resolveTenantSettingsByDomain(CUSTOM_DOMAIN)
@@ -160,7 +162,7 @@ describe("resolveTenantSettingsByDomain", () => {
   })
 
   test("falls back to the builder URL on the community edition", async () => {
-    mocks.hasEnterpriseFeatures.mockResolvedValue(false)
+    mocks.hasLicenseFeature.mockResolvedValue(false)
 
     const settings = await resolveTenantSettingsByDomain(CUSTOM_DOMAIN)
 
@@ -172,14 +174,63 @@ describe("resolveTenantSettingsByDomain", () => {
     mocks.env.NEXT_PUBLIC_BUILDER_URL = "http://app.chatbotx.io"
     mocks.env.NEXT_PUBLIC_STORAGE_URL = "http://files.chatbotx.io/assets"
     mocks.env.FORCE_PUBLIC_HTTPS = true
-    mocks.hasEnterpriseFeatures.mockResolvedValue(false)
+    mocks.hasLicenseFeature.mockResolvedValue(false)
 
     const settings = await resolveTenantSettingsByDomain(CUSTOM_DOMAIN)
 
     expect(settings.appUrl).toBe(BUILDER_URL)
-    expect(settings.wsUrl).toBe(`${BUILDER_URL}/ws/`)
+    expect(settings.publicRealtimeUrl).toBe(`${BUILDER_URL}/ws/`)
     expect(settings.storageUrl).toBe("https://files.chatbotx.io/assets/")
     expect(settings.logoDarkUrl).toBe(`${BUILDER_URL}/brand/logo_black.svg`)
+  })
+})
+
+describe("resolveServingHost", () => {
+  test("uses the platform host for the root tenant", async () => {
+    await expect(resolveServingHost("1")).resolves.toEqual({
+      tenantId: "1",
+      appUrl: BUILDER_URL,
+    })
+    expect(mocks.findTenantById).not.toHaveBeenCalled()
+  })
+
+  test("uses the platform host for a suspended tenant", async () => {
+    mocks.findTenantById.mockResolvedValue({
+      id: "tenant-1",
+      status: "suspended",
+    })
+
+    await expect(resolveServingHost("tenant-1")).resolves.toEqual({
+      tenantId: "1",
+      appUrl: BUILDER_URL,
+    })
+    expect(mocks.findActiveByTenantId).not.toHaveBeenCalled()
+  })
+
+  test("uses the platform host when an active tenant has no active domain", async () => {
+    mocks.findTenantById.mockResolvedValue({
+      id: "tenant-1",
+      status: "active",
+    })
+    mocks.findActiveByTenantId.mockResolvedValue(null)
+
+    await expect(resolveServingHost("tenant-1")).resolves.toEqual({
+      tenantId: "1",
+      appUrl: BUILDER_URL,
+    })
+  })
+
+  test("uses the active custom domain for an active tenant", async () => {
+    mocks.findTenantById.mockResolvedValue({
+      id: "tenant-1",
+      status: "active",
+    })
+    mocks.findActiveByTenantId.mockResolvedValue({ domain: CUSTOM_DOMAIN })
+
+    await expect(resolveServingHost("tenant-1")).resolves.toEqual({
+      tenantId: "tenant-1",
+      appUrl: `https://${CUSTOM_DOMAIN}`,
+    })
   })
 })
 
@@ -193,7 +244,7 @@ describe("resolveWorkspaceAppUrl", () => {
     await expect(
       resolveWorkspaceAppUrl({ workspaceId: "workspace-1" }),
     ).resolves.toBe(BUILDER_URL)
-    expect(mocks.findByTenantId).not.toHaveBeenCalled()
+    expect(mocks.findActiveByTenantId).not.toHaveBeenCalled()
   })
 
   test("uses the active custom domain for non-root tenant workspaces", async () => {
@@ -201,10 +252,9 @@ describe("resolveWorkspaceAppUrl", () => {
       id: "workspace-1",
       tenantId: "tenant-1",
     })
-    mocks.findByTenantId.mockResolvedValue([
-      { domain: "pending.customer.com", status: "pending" },
-      { domain: CUSTOM_DOMAIN, status: "active" },
-    ])
+    mocks.findActiveByTenantId.mockResolvedValue({
+      domain: CUSTOM_DOMAIN,
+    })
 
     await expect(
       resolveWorkspaceAppUrl({ workspaceId: "workspace-1" }),
@@ -216,10 +266,7 @@ describe("resolveWorkspaceAppUrl", () => {
       id: "workspace-1",
       tenantId: "tenant-1",
     })
-    mocks.findByTenantId.mockResolvedValue([
-      { domain: "pending.customer.com", status: "pending" },
-      { domain: "failed.customer.com", status: "failed" },
-    ])
+    mocks.findActiveByTenantId.mockResolvedValue(null)
 
     await expect(
       resolveWorkspaceAppUrl({ workspaceId: "workspace-1" }),

@@ -4,13 +4,31 @@ import { describe, expect, test, vi } from "vitest"
  * Hoisted mock handles. `vi.mock` factories run before module top-level, so any
  * value a factory references must be created with `vi.hoisted`.
  */
-const { findActiveByDomain, listActiveDomains, dbLimit, tenantFindById } =
-  vi.hoisted(() => ({
-    findActiveByDomain: vi.fn(),
-    listActiveDomains: vi.fn(),
-    dbLimit: vi.fn(),
-    tenantFindById: vi.fn(),
-  }))
+const {
+  checksSchema,
+  findActiveByDomain,
+  listActiveDomains,
+  dbLimit,
+  dbWhere,
+  registerSchemaCheck,
+  schemaCheckFor,
+  tenantFindById,
+} = vi.hoisted(() => ({
+  checksSchema: vi.fn(() => true),
+  findActiveByDomain: vi.fn(),
+  listActiveDomains: vi.fn(),
+  dbLimit: vi.fn(),
+  dbWhere: vi.fn(),
+  registerSchemaCheck: vi.fn(),
+  schemaCheckFor: vi.fn(),
+  tenantFindById: vi.fn(),
+}))
+
+vi.mock("@better-auth/core/db/internal", () => ({
+  checksSchema,
+  registerSchemaCheck,
+  schemaCheckFor,
+}))
 
 // Replace the DB client with a tiny stub: a select-chain whose terminal
 // `.limit()` resolves to whatever a test queues (used by
@@ -20,14 +38,17 @@ const { findActiveByDomain, listActiveDomains, dbLimit, tenantFindById } =
 vi.mock("@chatbotx.io/database/client", () => {
   const chain = {
     from: () => chain,
-    where: () => chain,
+    where: (clause: unknown) => {
+      dbWhere(clause)
+      return chain
+    },
     limit: dbLimit,
   }
   return {
     db: {
       select: () => chain,
     },
-    eq: () => ({}),
+    eq: (column: unknown, value: unknown) => ({ column, value }),
   }
 })
 
@@ -41,19 +62,38 @@ vi.mock("@chatbotx.io/database/schema", () => ({
 // `@chatbotx.io/business` is fully stubbed so importing the auth modules never
 // pulls the real service graph. Only `customDomainService.findActiveByDomain` is
 // exercised (via `resolveTenantByDomain`).
-vi.mock("@chatbotx.io/business", () => ({
+vi.mock("@chatbotx.io/business/custom-domain", () => ({
   customDomainService: { findActiveByDomain, listActiveDomains },
-  tenantService: { findById: tenantFindById },
+}))
+vi.mock("@chatbotx.io/business/platform-credential", () => ({
   platformCredentialService: {
     findDecryptedPlatform: vi.fn(),
     findPlatform: vi.fn(),
   },
+}))
+vi.mock("@chatbotx.io/business/platform/settings", () => ({
   resolveTenantSettingsByDomain: vi.fn(),
 }))
+vi.mock("@chatbotx.io/business/tenant", () => ({
+  tenantService: {
+    findById: tenantFindById,
+    // Every tenant here has sign-up switched off.
+    isSignUpDisabled: vi.fn().mockResolvedValue(true),
+  },
+}))
+vi.mock("@chatbotx.io/business/invitation", () => ({}))
+vi.mock("@chatbotx.io/business/mobile-auth", () => ({}))
+vi.mock("@chatbotx.io/business/platform/smtp", () => ({}))
+vi.mock("@chatbotx.io/business/user-quota", () => ({}))
+vi.mock("@chatbotx.io/business/quota-enforcement", () => ({}))
+vi.mock("@chatbotx.io/business/user", () => ({}))
+vi.mock("@chatbotx.io/business/workspace", () => ({}))
 
 import { createTenantScopedAdapter } from "../src/server"
+import { isSignUpAllowed } from "../src/signup-gate"
 import {
   getTenantId,
+  isProvisionedByOwner,
   resolveOAuthStateCallbackURL,
   resolveTenantByDomain,
   resolveTenantFromOAuthState,
@@ -82,6 +122,55 @@ describe("withTenant / getTenantId", () => {
     })
     expect(seen).toBe("42")
     expect(getTenantId()).toBe(ROOT)
+  })
+
+  test("the provisionedByOwner flag is off by default", () => {
+    expect(isProvisionedByOwner()).toBe(false)
+    withTenant("42", () => {
+      expect(isProvisionedByOwner()).toBe(false)
+    })
+  })
+
+  test("keeps the provisionedByOwner flag across awaits and drops it after", async () => {
+    await withTenant(
+      "42",
+      async () => {
+        await Promise.resolve()
+        expect(isProvisionedByOwner()).toBe(true)
+      },
+      { provisionedByOwner: true },
+    )
+    expect(isProvisionedByOwner()).toBe(false)
+  })
+
+  test("a nested withTenant does not inherit the provisionedByOwner flag", () => {
+    withTenant(
+      "42",
+      () => {
+        withTenant("43", () => {
+          expect(isProvisionedByOwner()).toBe(false)
+        })
+        expect(isProvisionedByOwner()).toBe(true)
+      },
+      { provisionedByOwner: true },
+    )
+  })
+
+  test("the sign-up gate reads the flag from the bound context", async () => {
+    await expect(withTenant("42", () => isSignUpAllowed(null))).resolves.toBe(
+      false,
+    )
+    await expect(
+      withTenant("42", () => isSignUpAllowed(null), {
+        provisionedByOwner: true,
+      }),
+    ).resolves.toBe(true)
+  })
+
+  test("the root tenant has no owner, so the flag is ignored there", () => {
+    withTenant(ROOT, () => expect(isProvisionedByOwner()).toBe(false), {
+      provisionedByOwner: true,
+    })
   })
 })
 
@@ -118,6 +207,14 @@ describe("resolveOAuthStateCallbackURL", () => {
     ])
     expect(await resolveOAuthStateCallbackURL("state-token")).toBe(
       "https://reseller.com/welcome",
+    )
+  })
+
+  test("looks the row up by better-auth 1.7's prefixed state identifier", async () => {
+    dbLimit.mockResolvedValue([])
+    await resolveOAuthStateCallbackURL("state-token")
+    expect(dbWhere).toHaveBeenCalledWith(
+      expect.objectContaining({ value: "auth-state:state-token" }),
     )
   })
 
@@ -238,8 +335,21 @@ describe("tenant-scoped adapter", () => {
       ) => Promise<unknown>
     }
 
-    return { scoped, create, findOne, findMany, count }
+    return { baseAdapter, scoped, create, findOne, findMany, count }
   }
+
+  test("preserves Better Auth schema validation after wrapping the adapter", () => {
+    const check = vi.fn()
+    schemaCheckFor.mockReturnValueOnce(check)
+
+    const { baseAdapter, scoped } = buildScoped()
+
+    expect(registerSchemaCheck).toHaveBeenCalledWith(scoped, check, {
+      runtimeEnabled: true,
+    })
+    expect(schemaCheckFor).toHaveBeenCalledWith(baseAdapter)
+    expect(checksSchema).toHaveBeenCalled()
+  })
 
   test("stamps tenantId from the bound tenant on user inserts", async () => {
     const { scoped, create } = buildScoped()
@@ -390,6 +500,25 @@ describe("tenant-scoped adapter", () => {
 
     const passed = findOne.mock.calls[0]?.[0] as AdapterCall
     expect(passed.where).toContainEqual({ field: "tenantId", value: "42" })
+  })
+
+  test("leaves credential lookups by userId tenant-neutral", async () => {
+    const { scoped, findOne } = buildScoped()
+    findOne.mockResolvedValue(null)
+
+    await withTenant("42", () =>
+      scoped.findOne({
+        model: "account",
+        where: [
+          { field: "userId", value: "7" },
+          { field: "providerId", value: "credential" },
+          { field: "accountId", value: "7" },
+        ],
+      }),
+    )
+
+    const passed = findOne.mock.calls[0]?.[0] as AdapterCall
+    expect(passed.where).not.toContainEqual({ field: "tenantId", value: "42" })
   })
 
   test("leaves account lookups by userId tenant-neutral", async () => {

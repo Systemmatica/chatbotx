@@ -1,13 +1,12 @@
 import { isNull } from "drizzle-orm"
 import {
   index,
-  pgEnum,
+  integer,
   pgTable,
   text,
   timestamp,
   uniqueIndex,
 } from "drizzle-orm/pg-core"
-import { type LabelColor, labelColors } from "../partials/label-color"
 import {
   bigintAsString,
   sharedColumns,
@@ -16,21 +15,19 @@ import {
 import { folderModel } from "./folder"
 import { workspaceModel } from "./workspace"
 
-export const labelColor = pgEnum(
-  "labelColor",
-  labelColors.options as [string, ...string[]],
-)
-
 export const tagModel = pgTable(
   "Tag",
   {
     ...sharedColumns,
     name: text().notNull(),
+    /** `#RRGGBB`, or null for the default (uncolored) look. */
+    color: text(),
     /**
-     * Palette token; `null` renders the deterministic color of `name`
-     * (`resolveLabelColor`), so tags created without a color still look stable.
+     * Display order set by a member, 1..N with no gaps among the tags that have
+     * one; null when none was set. Tags with a position come first, in order;
+     * the rest follow colored first, then by name.
      */
-    color: labelColor().$type<LabelColor>(),
+    position: integer(),
     deletedAt: timestamp(timestampConfig),
     folderId: bigintAsString().references(() => folderModel.id, {
       onDelete: "set null",

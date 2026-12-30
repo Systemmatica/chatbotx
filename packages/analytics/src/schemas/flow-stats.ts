@@ -6,7 +6,7 @@ import { z } from "zod"
 
 export const flowStatsRequest = z.object({
   workspaceId: z.string(),
-  flowId: z.string(),
+  flowId: z.string().describe("Flow id. Get it from `flows.list`."),
 })
 export type FlowStatsRequest = z.infer<typeof flowStatsRequest>
 
@@ -102,6 +102,7 @@ export const flowNodeContactData = z.object({
   contactInboxId: z.string(),
   firstName: z.string().nullable(),
   lastName: z.string().nullable(),
+  fullName: z.string().nullable(),
   sourceId: z.string().nullable(),
   avatar: z.string().nullable(),
   channel: z.string().nullable(),

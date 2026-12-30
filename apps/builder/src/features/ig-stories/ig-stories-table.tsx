@@ -1,6 +1,9 @@
 "use client"
 
-import { folderTypes } from "@chatbotx.io/database/partials"
+import {
+  folderTypes,
+  igStoryAutomationTriggers,
+} from "@chatbotx.io/database/partials"
 import { DataTable } from "@chatbotx.io/ui/components/data-table/data-table"
 import { DataTableColumnHeader } from "@chatbotx.io/ui/components/data-table/data-table-column-header"
 import { DataTableToolbar } from "@chatbotx.io/ui/components/data-table/data-table-toolbar"
@@ -33,7 +36,14 @@ import { useRouter } from "next/navigation"
 import { useTranslations } from "next-intl"
 import React, { use, useCallback, useMemo } from "react"
 import { toast } from "sonner"
+import { LockBadge } from "@/features/templates/components/lock-badge"
+import {
+  LockedGuard,
+  TemplateLockedList,
+  UndeletableGuard,
+} from "@/features/templates/components/lock-context"
 import { ChangeFolderDialog } from "../folders/change-folder"
+import { buildAutomationAccountColumn } from "../shared/comment-automation/automation-account-column"
 import { BulkDeleteCommentAutomationsDialog } from "../shared/comment-automation/bulk-delete-comment-automations-dialog"
 import { BulkMoveCommentAutomationFolderDialog } from "../shared/comment-automation/bulk-move-comment-automation-folder-dialog"
 import { CommentAutomationScheduleDialog } from "../shared/comment-automation/comment-automation-schedule-dialog"
@@ -123,7 +133,7 @@ export function IgStoriesTable({ workspaceId, promises }: IgStoriesTableProps) {
           />
         ),
         cell: ({ row }) => (
-          <div className="max-w-75 truncate">
+          <div className="flex max-w-75 items-center">
             <Tooltip>
               <TooltipTrigger
                 render={(triggerProps) => (
@@ -140,6 +150,7 @@ export function IgStoriesTable({ workspaceId, promises }: IgStoriesTableProps) {
                 <p>{row.original.name}</p>
               </TooltipContent>
             </Tooltip>
+            <LockBadge resourceId={row.original.id} />
           </div>
         ),
         meta: {
@@ -149,6 +160,31 @@ export function IgStoriesTable({ workspaceId, promises }: IgStoriesTableProps) {
         },
         size: 300,
         enableSorting: true,
+        enableColumnFilter: true,
+      },
+      buildAutomationAccountColumn<ListIgStoriesResponse["data"][number]>({
+        title: t("commentAutomation.account.column"),
+      }),
+      {
+        accessorKey: "trigger",
+        header: ({ column }) => (
+          <DataTableColumnHeader
+            column={column}
+            title={t("instagramStoryAutomation.trigger")}
+          />
+        ),
+        cell: ({ row }) =>
+          t(`instagramStoryAutomation.triggerType.${row.original.trigger}`),
+        meta: {
+          label: t("instagramStoryAutomation.trigger"),
+          variant: "select",
+          options: igStoryAutomationTriggers.options.map((trigger) => ({
+            label: t(`instagramStoryAutomation.triggerType.${trigger}`),
+            value: trigger,
+          })),
+        },
+        size: 200,
+        enableSorting: false,
         enableColumnFilter: true,
       },
       {
@@ -211,25 +247,35 @@ export function IgStoriesTable({ workspaceId, promises }: IgStoriesTableProps) {
                   <PencilIcon className="me-2" />
                   {t("actions.edit")}
                 </DropdownMenuItem>
-                <DropdownMenuItem
-                  onClick={() => setRowAction({ row, variant: "update" })}
-                >
-                  <TextIcon className="me-2" />
-                  {t("actions.rename")}
-                </DropdownMenuItem>
+                <LockedGuard resourceId={row.original.id}>
+                  {(locked) => (
+                    <DropdownMenuItem
+                      disabled={locked}
+                      onClick={() => setRowAction({ row, variant: "update" })}
+                    >
+                      <TextIcon className="me-2" />
+                      {t("actions.rename")}
+                    </DropdownMenuItem>
+                  )}
+                </LockedGuard>
                 <DropdownMenuItem
                   onClick={() => setRowAction({ row, variant: "move" })}
                 >
                   <FolderUpIcon className="me-2" />
                   {t("actions.move")}
                 </DropdownMenuItem>
-                <DropdownMenuItem
-                  className="hover:bg-muted hover:text-destructive"
-                  onClick={() => setRowAction({ row, variant: "delete" })}
-                >
-                  <Trash2Icon className="me-2" />
-                  {t("actions.delete")}
-                </DropdownMenuItem>
+                <UndeletableGuard resourceId={row.original.id}>
+                  {(disabled) => (
+                    <DropdownMenuItem
+                      className="hover:bg-muted hover:text-destructive"
+                      disabled={disabled}
+                      onClick={() => setRowAction({ row, variant: "delete" })}
+                    >
+                      <Trash2Icon className="me-2" />
+                      {t("actions.delete")}
+                    </DropdownMenuItem>
+                  )}
+                </UndeletableGuard>
               </DropdownMenuContent>
             </DropdownMenu>
           </div>
@@ -258,7 +304,11 @@ export function IgStoriesTable({ workspaceId, promises }: IgStoriesTableProps) {
   const selectedRows = table.getFilteredSelectedRowModel().rows
 
   return (
-    <>
+    <TemplateLockedList
+      resourceKind="storyAutomation"
+      rows={data}
+      workspaceId={workspaceId}
+    >
       <DataTable table={table}>
         <DataTableToolbar table={table}>
           <div className="flex items-center gap-2">
@@ -347,6 +397,6 @@ export function IgStoriesTable({ workspaceId, promises }: IgStoriesTableProps) {
         resource={scheduleDialogItem}
         translationNamespace="instagramStoryAutomation"
       />
-    </>
+    </TemplateLockedList>
   )
 }

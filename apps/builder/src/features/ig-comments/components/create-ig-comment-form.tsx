@@ -7,6 +7,9 @@ import { useRouter } from "next/navigation"
 import { useTranslations } from "next-intl"
 import type { UseFormReturn } from "react-hook-form"
 import { toast } from "sonner"
+import { AI_MODERATION_DEFAULTS } from "@/features/shared/comment-automation/lib/ai-moderation-defaults"
+import { initialCommentPost } from "@/features/shared/comment-automation/lib/live-post-type"
+import { refinePostHashtags } from "@/features/shared/comment-automation/lib/post-hashtags-validation"
 import { createIgCommentAction } from "../actions/create-ig-comment.action"
 import {
   type CreateIgCommentRequest,
@@ -18,9 +21,11 @@ import { IgCommentForm } from "./ig-comment-form"
 export function CreateIgCommentForm({
   workspaceId,
   variant,
+  isLive,
 }: {
   workspaceId: string
   variant: IgCommentVariant
+  isLive: boolean
 }) {
   const t = useTranslations()
   const router = useRouter()
@@ -29,17 +34,23 @@ export function CreateIgCommentForm({
     name: "",
     type: variant,
     folderId: undefined,
-    post: { type: "all" as const, value: [] },
+    post: initialCommentPost(isLive),
     privateReply: { type: "text" as const, value: "" },
-    publicReply: { type: "none" as const, value: null },
+    publicReply: {
+      type: "none" as const,
+      value: null,
+      values: [{ value: "" }],
+    },
     includeKeywords: { type: "all" as const, value: [] },
     excludeKeywords: [],
+    excludeKeywordsType: "contain" as const,
     options: {
       replyToNewContactsOnly: false,
       replyOncePerUserPerPost: false,
       likeUserComment: false,
       replyToUsersWhoCommentedOnOtherPosts: true,
-      ignoreCommentReplies: true,
+      // A live comment is never a reply, and the switch is hidden for Live.
+      ignoreCommentReplies: !isLive,
       trackUserTags: false,
     },
     hideComments: {
@@ -49,15 +60,25 @@ export function CreateIgCommentForm({
       hasVideo: false,
       hasLink: false,
       hasKeywords: false,
+      hasGif: false,
+      hasEmoji: false,
       keywords: [],
       showCommentsAfter: "none" as const,
+      aiModeration: AI_MODERATION_DEFAULTS,
     },
     replyAfter: { type: "immediately" as const, value: 0 },
+    replyRules: [],
+    startTime: null,
+    endTime: null,
   }
 
   const { form, handleSubmitWithAction } = useHookFormAction(
     createIgCommentAction.bind(null, workspaceId),
-    zodResolver(createIgCommentRequest),
+    zodResolver(
+      createIgCommentRequest.superRefine(
+        refinePostHashtags(t("commentAutomation.postHashtags.required")),
+      ),
+    ),
     {
       actionProps: {
         onSuccess: () => {

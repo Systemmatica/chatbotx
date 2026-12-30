@@ -1,5 +1,22 @@
-import { SiFacebook, SiMake } from "@icons-pack/react-simple-icons"
-import { BotIcon, CodeIcon, MailIcon, TableIcon } from "lucide-react"
+import {
+  SiFacebook,
+  SiGoogleads,
+  SiMake,
+  SiMeta,
+  SiPaypal,
+  SiStripe,
+  SiTiktok,
+} from "@icons-pack/react-simple-icons"
+import {
+  AudioLinesIcon,
+  BotIcon,
+  CodeIcon,
+  MailIcon,
+  PlugIcon,
+  SparklesIcon,
+  TableIcon,
+  VideoIcon,
+} from "lucide-react"
 import type { ComponentType } from "react"
 
 /**
@@ -22,6 +39,11 @@ export type IntegrationSettingsEntry = {
   /** `next-intl` message key for the row title (must already exist). */
   titleKey: string
   icon: ComponentType<{ size?: number | string }>
+  /**
+   * Shown only when the workspace's platform offers it; the layout resolves
+   * this on the server and passes the hidden slugs to the shell.
+   */
+  onlyWhen?: "aiPlatformAvailable"
 }
 
 export const INTEGRATION_SETTINGS_REGISTRY: readonly IntegrationSettingsEntry[] =
@@ -31,7 +53,17 @@ export const INTEGRATION_SETTINGS_REGISTRY: readonly IntegrationSettingsEntry[] 
       titleKey: "workspaceToken.title",
       icon: CodeIcon,
     },
+    { slug: "mcp", titleKey: "chatbotxMcp.title", icon: PlugIcon },
+    {
+      slug: "ai-platform",
+      titleKey: "aiPlatform.title",
+      icon: SparklesIcon,
+      onlyWhen: "aiPlatformAvailable",
+    },
     { slug: "openai", titleKey: "openai.title", icon: BotIcon },
+    { slug: "muse", titleKey: "muse.title", icon: SiMeta },
+    { slug: "elevenlabs", titleKey: "elevenlabs.title", icon: AudioLinesIcon },
+    { slug: "seedance", titleKey: "seedance.title", icon: VideoIcon },
     { slug: "gemini", titleKey: "gemini.title", icon: BotIcon },
     { slug: "claude", titleKey: "claude.title", icon: BotIcon },
     { slug: "deepseek", titleKey: "deepseek.title", icon: BotIcon },
@@ -41,9 +73,22 @@ export const INTEGRATION_SETTINGS_REGISTRY: readonly IntegrationSettingsEntry[] 
       titleKey: "openaiCompatible.title",
       icon: BotIcon,
     },
+    {
+      slug: "decision-connections",
+      titleKey: "decision.title",
+      icon: BotIcon,
+    },
     { slug: "google-sheets", titleKey: "googleSheets.title", icon: TableIcon },
     { slug: "facebook-ads", titleKey: "facebookAds.title", icon: SiFacebook },
+    { slug: "google-ads", titleKey: "googleAds.title", icon: SiGoogleads },
+    {
+      slug: "tiktok-events",
+      titleKey: "tiktokEvents.title",
+      icon: SiTiktok,
+    },
     { slug: "make", titleKey: "make.title", icon: SiMake },
+    { slug: "stripe", titleKey: "stripe.title", icon: SiStripe },
+    { slug: "paypal", titleKey: "paypal.title", icon: SiPaypal },
     {
       slug: "active-campaign",
       titleKey: "activeCampaign.title",

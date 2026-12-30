@@ -1,0 +1,64 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "a1f7c613-421d-4bd6-a1eb-1f8317bc11fe",
+  "prevIds": [
+    "4296e836-6a56-47f9-8100-b96f05151fde"
+  ],
+  "footprints": [
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "ContactInbox",
+        "ContactInbox_profileSnapshot_pending_idx"
+      ],
+      "writes": [
+        "s|idx|public.ContactInbox_profileSnapshot_pending_idx",
+        "n|idx|public.ContactInbox_profileSnapshot_pending_idx",
+        "e|idx|public.ContactInbox_profileSnapshot_pending_idx",
+        "n|rel|public.ContactInbox_profileSnapshot_pending_idx"
+      ],
+      "reads": [
+        "n|tbl|public.ContactInbox",
+        "n|sch|public",
+        "n|col|public.ContactInbox.profileSnapshotNextAttemptAt",
+        "n|col|public.ContactInbox.id"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "ContactInbox",
+        "name": "ContactInbox_profileSnapshot_pending_idx",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "profileSnapshotNextAttemptAt",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": "\"profileSnapshotState\" = 'pending'",
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    }
+  ]
+}

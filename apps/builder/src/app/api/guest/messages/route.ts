@@ -1,18 +1,19 @@
 import {
   contactInboxService,
   conversationService,
+  integrationWebchatService,
   isWorkspaceScheduledForDeletion,
   workspaceService,
 } from "@chatbotx.io/business"
 import { type NextRequest, NextResponse } from "next/server"
 import { getTranslations } from "next-intl/server"
-import { isOriginAuthorized } from "@/features/integration-webchat/lib/authorized-domain"
+import { isAllowedGuestOrigin } from "@/features/integration-webchat/lib/authorized-domain"
 import { verifyWebchatAccessToken } from "@/features/integration-webchat/lib/webchat-access-token"
-import { findIntegrationWebchat } from "@/features/integration-webchat/queries"
 import { handleCreateWebchatMessage } from "@/features/messages/actions/create-webchat-message.action"
 import { listMessages } from "@/features/messages/queries"
 import { createWebchatMessageRequest } from "@/features/messages/schema/mutation"
 import { listGuestMessagesRequest } from "@/features/messages/schema/query"
+import { getDomainFromHeader } from "@/lib/domain"
 import { serverErrorHandler } from "@/lib/errors/server-handler"
 import {
   checkGuestRateLimit,
@@ -105,7 +106,7 @@ export async function GET(req: NextRequest) {
       )
     }
 
-    const webchat = await findIntegrationWebchat({
+    const webchat = await integrationWebchatService.findByIdForWorkspace({
       id: data.webchatId,
       workspaceId: data.workspaceId,
     })
@@ -121,8 +122,11 @@ export async function GET(req: NextRequest) {
     })
     const authorized =
       tokenAuthorized &&
-      (webchat.authorizedDomains.length === 0 ||
-        isOriginAuthorized(data.parentOrigin, webchat.authorizedDomains))
+      isAllowedGuestOrigin(
+        data.parentOrigin,
+        webchat.authorizedDomains,
+        await getDomainFromHeader(),
+      )
     const headers = corsHeaders(requestOrigin, authorized)
     if (!authorized) {
       return await forbiddenResponse(headers)
@@ -168,7 +172,7 @@ export async function POST(req: NextRequest) {
     const data = await req.json()
     const parsedInput = createWebchatMessageRequest.parse(data)
 
-    const webchat = await findIntegrationWebchat({
+    const webchat = await integrationWebchatService.findByIdForWorkspace({
       id: parsedInput.webchatId,
       workspaceId: parsedInput.workspaceId,
     })
@@ -183,8 +187,11 @@ export async function POST(req: NextRequest) {
     })
     const authorized =
       tokenAuthorized &&
-      (webchat.authorizedDomains.length === 0 ||
-        isOriginAuthorized(parsedInput.parentOrigin, webchat.authorizedDomains))
+      isAllowedGuestOrigin(
+        parsedInput.parentOrigin,
+        webchat.authorizedDomains,
+        await getDomainFromHeader(),
+      )
     const headers = corsHeaders(requestOrigin, authorized)
     if (!authorized) {
       return await forbiddenResponse(headers)

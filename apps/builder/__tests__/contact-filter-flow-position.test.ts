@@ -4,7 +4,7 @@ import { formFieldTypes, operatorTypes } from "@chatbotx.io/database/partials"
 import { describe, expect, test } from "vitest"
 import {
   type FieldConfig,
-  formatFieldConditionValue,
+  formatFilterConditionValue,
   getConditionOptions,
   getFieldConfigs,
 } from "@/features/contact-filter/components/contact-filter-config"
@@ -18,8 +18,8 @@ import {
   buildFlowNodeOptionTree,
   pickPositionFlowVersion,
 } from "@/features/contact-filter/lib/flow-node-options"
-import { singleContactFilterConditionSchema } from "@/features/contact-filter/schemas"
-import { staticFieldFilter } from "@/features/contact-filter/schemas/static-field-filter"
+import { singleContactFilterConditionSchema } from "@/features/contact-filter/schema"
+import { staticFieldFilter } from "@/features/contact-filter/schema/static-field-filter"
 
 const t = ((key: string) => key) as Parameters<
   typeof buildFlowNodeOptionTree
@@ -96,7 +96,8 @@ describe("flow position fields — operator rules stay in sync", () => {
     inboxOptions: [],
     customFields: [],
     flowVersionOptions: [{ label: "Onboarding", value: "10" }],
-    flowNodeOptions: buildFlowNodeOptionTree(flows, t),
+    flowNodeOptions: [],
+    currentFlowNodeOptions: buildFlowNodeOptionTree(flows, t),
   })
   const config = (name: string) => {
     const found = configs.find((item) => item.name === name)
@@ -231,11 +232,15 @@ describe("flow node options", () => {
       group: "flowPosition",
       options: buildFlowNodeOptionTree(flows, t),
     }
-    expect(formatFieldConditionValue(config, ["10", "n2"])).toBe(
+    expect(formatFilterConditionValue(["10", "n2"], config, (key) => key)).toBe(
       "Onboarding › Welcome (2)",
     )
     expect(
-      formatFieldConditionValue({ ...config, options: [] }, ["10", "n2"]),
+      formatFilterConditionValue(
+        ["10", "n2"],
+        { ...config, options: [] },
+        (key) => key,
+      ),
     ).toBe("10 › n2")
   })
 })

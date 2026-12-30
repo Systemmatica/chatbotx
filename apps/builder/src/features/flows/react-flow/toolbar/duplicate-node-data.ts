@@ -1,4 +1,9 @@
-import { type FlowNode, stepTypes } from "@chatbotx.io/flow-config"
+import {
+  type FlowNode,
+  type QuickReplyNextStep,
+  quickReplyNextStepFollowsEdge,
+  stepTypes,
+} from "@chatbotx.io/flow-config"
 import { createId } from "@chatbotx.io/utils"
 import { clone } from "remeda"
 import { NODE_CARD_WIDTH_PX } from "../nodes/node-dimensions"
@@ -174,6 +179,9 @@ function cloneStep<T extends MutableRecord>(step: T, ctx: NodeCloneContext): T {
   }
 
   if (Array.isArray(nextStep.cases)) {
+    // A condition case id (and `otherwiseId`) is the edge source handle; the
+    // worker resolves edges by it, so the copy must not reuse the original's.
+    // Split-traffic cases carry no id and are routed by `nodeId` only.
     nextStep.cases = nextStep.cases.map((caseItem) =>
       isRecord(caseItem) ? cloneCase(caseItem, ctx) : caseItem,
     )
@@ -218,6 +226,52 @@ export const cloneFlowNodeDetails = (
     details.quickReplies = details.quickReplies.map((button) =>
       cloneButton(button as MutableRecord, ctx),
     ) as typeof details.quickReplies
+  }
+
+  if (
+    "quickReplySettings" in details &&
+    details.quickReplySettings &&
+    isRecord(details.quickReplySettings)
+  ) {
+    const settings = details.quickReplySettings
+    const copySection = <
+      S extends {
+        id: string
+        enabled: boolean
+        target: QuickReplyNextStep | null
+      },
+    >(
+      section: S,
+    ): S => {
+      const copy = { ...clone(section), id: remapId(section.id, ctx) }
+      // A single duplicated node has no edges, so a section routed by an
+      // edge is switched off. A pasted selection keeps its edges.
+      if (
+        !ctx.resolveNodeRef &&
+        quickReplyNextStepFollowsEdge(section.target)
+      ) {
+        return { ...copy, enabled: false, target: null }
+      }
+      if (ctx.resolveNodeRef && copy.target && "beforeStep" in copy.target) {
+        const beforeStep = copy.target.beforeStep as unknown as MutableRecord
+        copy.target = {
+          ...copy.target,
+          beforeStep: cloneStep(beforeStep, ctx),
+        } as unknown as QuickReplyNextStep
+      }
+      return copy
+    }
+    // A partial object (unvalidated draft or API write) may miss a section:
+    // copy only the sections that exist.
+    details.quickReplySettings = {
+      ...settings,
+      ...(isRecord(settings.followUp)
+        ? { followUp: copySection(settings.followUp) }
+        : {}),
+      ...(isRecord(settings.retry)
+        ? { retry: copySection(settings.retry) }
+        : {}),
+    }
   }
 
   return details

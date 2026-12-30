@@ -1,3 +1,4 @@
+import type { WhatsappPhoneNumber as AuthWhatsappPhoneNumber } from "@chatbotx.io/business/integration-whatsapp/auth-schema"
 import type { Context } from "@chatbotx.io/sdk"
 import ky from "ky"
 import { parsePhoneNumberFromString } from "libphonenumber-js"
@@ -32,17 +33,47 @@ export const normalizeWhatsappDisplayPhoneNumber = (phone: string): string => {
   return phone.replace(NON_DIGIT_RE, "")
 }
 
-export type WhatsappPhoneNumber = {
-  verified_name: string
-  code_verification_status: string
-  name_status?: string
-  display_phone_number: string
-  quality_rating: string
-  platform_type: string
-  throughput: Record<string, unknown>
-  webhook_configuration: Record<string, unknown>
-  id: string
-}
+export type WhatsappPhoneNumber = AuthWhatsappPhoneNumber
+
+/**
+ * Graph's default `/{waba}/phone_numbers` field set plus `is_on_biz_app`.
+ *
+ * Naming any `fields` at all narrows the response to exactly that list, so the
+ * default set has to be restated here — dropping one would silently strip it
+ * from every caller that passes this constant.
+ */
+export const PHONE_NUMBER_LIST_COEXIST_FIELDS = [
+  "id",
+  "verified_name",
+  "display_phone_number",
+  "code_verification_status",
+  "name_status",
+  "quality_rating",
+  "platform_type",
+  "throughput",
+  "webhook_configuration",
+  "is_on_biz_app",
+].join(",")
+
+/**
+ * Graph's default field set plus `status`, which the register step reads to
+ * tell a number already connected on the Cloud API (e.g. shared through
+ * "Share existing WhatsApp phone numbers") from one that still needs
+ * `/register`. Naming any `fields` narrows the response, so the defaults are
+ * restated here.
+ */
+export const PHONE_NUMBER_REGISTER_FIELDS = [
+  "id",
+  "verified_name",
+  "display_phone_number",
+  "code_verification_status",
+  "name_status",
+  "quality_rating",
+  "platform_type",
+  "throughput",
+  "webhook_configuration",
+  "status",
+].join(",")
 
 export type WhatsappPhoneNumberResponse = {
   data: WhatsappPhoneNumber[]
@@ -55,17 +86,28 @@ export type WhatsappPhoneNumberResponse = {
  * All pages are aggregated, so the returned cursors describe no remaining
  * page — they are kept only because callers type against
  * `WhatsappPhoneNumberResponse`.
+ *
+ * `fields` is opt-in: omitting it keeps Graph's default field set, which is
+ * what every existing caller relies on. Pass
+ * `PHONE_NUMBER_LIST_COEXIST_FIELDS` to get `is_on_biz_app` alongside it.
  */
 export function listPhoneNumbers(props: {
   wabaId: string
   accessToken: string
   version?: string
+  fields?: string
 }): Promise<WhatsappPhoneNumberResponse> {
   const { version = DEFAULT_API_VERSION } = props
+  const firstUrl = new URL(
+    `${API_URL}/${version}/${props.wabaId}/phone_numbers`,
+  )
+  if (props.fields) {
+    firstUrl.searchParams.set("fields", props.fields)
+  }
 
   return rescue(async () => {
     const data = await fetchAllWhatsappPages<WhatsappPhoneNumber>({
-      firstUrl: `${API_URL}/${version}/${props.wabaId}/phone_numbers`,
+      firstUrl: firstUrl.toString(),
       accessToken: props.accessToken,
       resource: "phone_numbers",
     })
@@ -102,6 +144,19 @@ export type WhatsappPhoneNumberWebhookConfiguration = {
   smb_app_data?: Record<string, unknown>
 }
 
+/**
+ * Whether the number (or its WABA) delivers its webhook to `webhookUrl`, our
+ * callback: a URL pointing anywhere else does not reach us, and an empty one
+ * is never configured.
+ */
+export const isWhatsappWebhookConfigured = (
+  config: WhatsappPhoneNumberWebhookConfiguration | undefined,
+  webhookUrl: string,
+): boolean =>
+  webhookUrl !== "" &&
+  (config?.application === webhookUrl ||
+    config?.waba_application === webhookUrl)
+
 export type WhatsappPhoneNumberThroughput = {
   level?: string
 }
@@ -137,7 +192,19 @@ export type WhatsappHealthStatus = {
 export type WhatsappPhoneNumberDetail = {
   id: string
   quality_rating?: string
+  /** @deprecated Meta deprecated this field — read
+   * `whatsapp_business_manager_messaging_limit` instead. Kept only because
+   * `whatsapp-account-healths.tsx` still renders it; do not add new
+   * consumers. */
   messaging_limit_tier?: string
+  /**
+   * The current messaging-limit tier ("TIER_250", "TIER_1K", "TIER_10K",
+   * "TIER_100K", "TIER_UNLIMITED", …) — the field that replaces the
+   * deprecated `messaging_limit_tier` above.
+   *
+   * Reference: https://developers.facebook.com/docs/whatsapp/cloud-api/reference/phone-numbers
+   */
+  whatsapp_business_manager_messaging_limit?: string
   code_verification_status?: string
   account_mode?: string
   display_phone_number?: string
@@ -155,6 +222,7 @@ const PHONE_NUMBER_DETAIL_FIELDS = [
   "id",
   "quality_rating",
   "messaging_limit_tier",
+  "whatsapp_business_manager_messaging_limit",
   "code_verification_status",
   "account_mode",
   "display_phone_number",

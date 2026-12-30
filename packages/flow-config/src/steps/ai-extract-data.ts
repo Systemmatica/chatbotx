@@ -1,6 +1,7 @@
 import { createId, zodBigintAsString } from "@chatbotx.io/utils"
 import { z } from "zod"
 
+import { zodFieldReference } from "../field-reference"
 import {
   errorStateDefaultFn,
   errorStateSchema,
@@ -12,6 +13,16 @@ import { stepTypes } from "./step-action"
 export const aiExtractDataModels = {
   openai: {
     models: [
+      "gpt-6.2-astra",
+      "gpt-6.2-sol",
+      "gpt-6.1-sol",
+      "gpt-6.1-terra",
+      "gpt-6-astra",
+      "gpt-6-sol",
+      "gpt-6-luna",
+      "gpt-5.6-sol",
+      "gpt-5.6-terra",
+      "gpt-5.6-luna",
       "gpt-5.5-pro",
       "gpt-5.5",
       "gpt-5.4-pro",
@@ -20,11 +31,7 @@ export const aiExtractDataModels = {
       "gpt-5.4-nano",
       "gpt-5.2",
       "gpt-5.1",
-      "gpt-5-mini",
-      "gpt-5",
-      "gpt-5-nano",
       "gpt-4.1-mini",
-      "gpt-4.1-nano",
       "gpt-4.1",
       "gpt-4o-mini",
       "gpt-4o",
@@ -33,18 +40,21 @@ export const aiExtractDataModels = {
   },
   gemini: {
     models: [
+      "gemini-3.8-flash",
+      "gemini-3.7-flash",
+      "gemini-3.6-flash",
+      "gemini-3.5-flash-lite",
       "gemini-3.5-flash",
       "gemini-3.1-flash-lite",
-      "gemini-3-flash",
       "gemini-3.1-pro-preview",
-      "gemini-2.5-flash-lite",
-      "gemini-2.5-flash",
-      "gemini-2.5-pro",
     ],
     default: "gemini-3.5-flash",
   },
   claude: {
     models: [
+      "claude-fable-5-1",
+      "claude-opus-5-5",
+      "claude-sonnet-5",
       "claude-fable-5",
       "claude-opus-4-8",
       "claude-opus-4-6",
@@ -56,6 +66,9 @@ export const aiExtractDataModels = {
   },
   openrouter: {
     models: [
+      "openai/gpt-6-astra",
+      "openai/gpt-6-sol",
+      "openai/gpt-6-luna",
       "openai/gpt-5.5-pro",
       "openai/gpt-5.5",
       "openai/gpt-5.4-pro",
@@ -64,17 +77,23 @@ export const aiExtractDataModels = {
       "openai/gpt-5.2-pro",
       "openai/gpt-5.2",
       "openai/gpt-5.1",
-      "openai/gpt-5",
       "openai/gpt-4.1",
       "openai/gpt-4o",
       "openai/gpt-4o-mini",
       "anthropic/claude-fable-5",
+      "anthropic/claude-fable-5.1",
+      "anthropic/claude-opus-5.5",
+      "anthropic/claude-sonnet-5",
       "anthropic/claude-opus-4.8",
       "anthropic/claude-opus-4.6",
       "anthropic/claude-sonnet-4.6",
       "anthropic/claude-sonnet-4.5",
       "anthropic/claude-haiku-4.5",
       "google/gemini-3.5-flash",
+      "google/gemini-3.8-flash",
+      "google/gemini-3.7-flash",
+      "google/gemini-3.6-flash",
+      "google/gemini-3.5-flash-lite",
       "google/gemini-3.1-pro-preview",
       "google/gemini-3.1-flash-lite",
       "google/gemini-2.5-flash",
@@ -83,17 +102,25 @@ export const aiExtractDataModels = {
     ],
     default: "openai/gpt-5.4-mini",
   },
+  muse: {
+    models: ["muse-spark-1.3", "muse-spark-1.2", "muse-wonder-1.0"],
+    default: "muse-spark-1.3",
+  },
 } as const
 
 const extractFieldSchema = z.object({
   key: z.string().trim().min(1),
-  customFieldId: z.string().trim().min(1),
+  customFieldId: zodFieldReference(),
   description: z.string().trim().optional(),
 })
 
 const extractDataBase = {
-  id: zodBigintAsString(),
-  stepType: z.literal(stepTypes.enum.aiExtractData),
+  id: zodBigintAsString().describe(
+    "Step id (numeric string), unique within the flow.",
+  ),
+  stepType: z
+    .literal(stepTypes.enum.aiExtractData)
+    .describe('Step type discriminator: "aiExtractData".'),
   extractFields: z.array(extractFieldSchema),
   states: z.tuple([successStateSchema, errorStateSchema]).optional(),
 }
@@ -103,6 +130,7 @@ export const aiExtractDataNativeProviderSchema = z.enum([
   "gemini",
   "claude",
   "openrouter",
+  "muse",
 ])
 export type AIExtractDataNativeProvider = z.infer<
   typeof aiExtractDataNativeProviderSchema
@@ -111,6 +139,7 @@ export type AIExtractDataNativeProvider = z.infer<
 export const aiExtractDataProviderSchema = z.enum([
   ...aiExtractDataNativeProviderSchema.options,
   "openaiCompatible",
+  "aiPlatform",
 ])
 
 const extractDataWithProviderBase = {
@@ -145,7 +174,8 @@ export const aiExtractDataSchema = z
     }),
   ])
   .superRefine((value, ctx) => {
-    if (!value.model.trim()) {
+    // AI Platform: an empty model means the tenant's default model.
+    if (value.provider !== "aiPlatform" && !value.model.trim()) {
       ctx.addIssue({
         code: "custom",
         path: ["model"],
@@ -169,7 +199,7 @@ export const aiExtractDataDefaultFn = (
   const provider = props.provider ?? "openai"
   const model =
     props.model ??
-    (provider === "openaiCompatible"
+    (provider === "openaiCompatible" || provider === "aiPlatform"
       ? ""
       : aiExtractDataModels[provider].default)
 

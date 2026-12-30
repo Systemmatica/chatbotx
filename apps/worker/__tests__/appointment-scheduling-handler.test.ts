@@ -21,7 +21,9 @@ class MockSlotUnavailableException extends Error {}
 class MockAppointmentAvailabilityChangedException extends Error {}
 class MockAppointmentAlreadyScheduledException extends Error {}
 
+const workspaceLookup = vi.hoisted(() => vi.fn())
 vi.mock("@chatbotx.io/business", () => ({
+  workspaceService: { findById: workspaceLookup },
   appointmentCalendarService: {
     findByOrFail: findCalendarByOrFail,
   },
@@ -113,6 +115,10 @@ const checkAvailabilityStep = {
 
 describe("appointmentScheduling handler", () => {
   beforeEach(() => {
+    workspaceLookup.mockResolvedValue({
+      aiPlatformEnabled: false,
+      aiPlatformAutoReply: false,
+    })
     vi.clearAllMocks()
     findCalendarByOrFail.mockResolvedValue({
       id: "calendar-1",
@@ -151,6 +157,7 @@ describe("appointmentScheduling handler", () => {
 
     const result = await appointmentScheduling({
       ...baseProps,
+      isBulkBroadcast: true,
       // A "book" step entered via a quick-reply/button has targetId set to
       // the button's own id, not the containing node's id — the resume token
       // must use targetNodeId (which is always the containing node) instead.
@@ -166,6 +173,7 @@ describe("appointmentScheduling handler", () => {
     } as never)
 
     expect(signAppointmentWebviewToken).toHaveBeenCalledWith({
+      source: "flow",
       mode: "book",
       workspaceId: "workspace-1",
       calendarId: "calendar-1",
@@ -184,6 +192,7 @@ describe("appointmentScheduling handler", () => {
     expect(chatQueueAdd).toHaveBeenCalledWith("sendChatMessage", {
       type: "sendChatMessage",
       data: expect.objectContaining({
+        isBulkBroadcast: true,
         text: "Chọn thời gian đặt lịch",
         quickReplies: [
           expect.objectContaining({
@@ -255,10 +264,12 @@ describe("appointmentScheduling handler", () => {
 
     const result = await appointmentScheduling({
       ...baseProps,
+      isBulkBroadcast: true,
       step: checkAvailabilityStep,
     } as never)
 
     expect(signAppointmentWebviewToken).toHaveBeenCalledWith({
+      source: "flow",
       mode: "selectAvailabilityRange",
       workspaceId: "workspace-1",
       calendarId: "calendar-1",
@@ -282,6 +293,7 @@ describe("appointmentScheduling handler", () => {
     expect(chatQueueAdd).toHaveBeenCalledWith("sendChatMessage", {
       type: "sendChatMessage",
       data: expect.objectContaining({
+        isBulkBroadcast: true,
         text: "Chọn khoảng ngày cần kiểm tra lịch trống",
         quickReplies: [
           expect.objectContaining({
@@ -408,6 +420,37 @@ describe("appointmentScheduling handler", () => {
     })
   })
 
+  test("tries Platform once before the own key when both switches are enabled", async () => {
+    workspaceLookup.mockResolvedValue({
+      aiPlatformEnabled: true,
+      aiPlatformAutoReply: true,
+    })
+    resolveFlowAIModel.mockRejectedValueOnce(new Error("creditsExhausted"))
+    await appointmentScheduling({
+      ...baseProps,
+      metadata: {
+        type: "appointmentAvailabilityRangeSelection",
+        stepId: "step-1",
+        contactInboxId: "contact-inbox-1",
+        startDate: "2026-08-10T09:00:00.000",
+        endDate: "2026-08-11T17:00:00.000",
+      },
+      step: {
+        ...checkAvailabilityStep,
+        resultUsedByAI: true,
+      },
+    } as never)
+
+    expect(resolveFlowAIModel).toHaveBeenNthCalledWith(
+      1,
+      expect.objectContaining({ provider: "aiPlatform", modelId: "" }),
+    )
+    expect(resolveFlowAIModel).toHaveBeenNthCalledWith(
+      2,
+      expect.objectContaining({ provider: "openai" }),
+    )
+  })
+
   test("checkAvailability: uses AI response when resultUsedByAI is enabled", async () => {
     const result = await appointmentScheduling({
       ...baseProps,
@@ -435,7 +478,7 @@ describe("appointmentScheduling handler", () => {
         model: "mock-model",
         temperature: 0.2,
         maxOutputTokens: 250,
-        system: expect.stringContaining("Vietnamese"),
+        instructions: expect.stringContaining("Vietnamese"),
         messages: [
           expect.objectContaining({
             content: expect.stringContaining("Available: Aug 10, 9:00 AM"),
@@ -584,6 +627,54 @@ describe("appointmentScheduling handler", () => {
     )
   })
 
+  test("checkAvailability: tries the next provider when the AI stream reports an error", async () => {
+    streamText.mockImplementationOnce(
+      (options: { onError: (event: { error: unknown }) => void }) => {
+        options.onError({ error: new Error("openai stream failed") })
+        return { textStream: [] }
+      },
+    )
+    streamText.mockReturnValueOnce({
+      textStream: ["Gemini response"],
+    })
+    processStreamingText
+      .mockResolvedValueOnce({ fullText: "" })
+      .mockResolvedValueOnce({ fullText: "Gemini response" })
+
+    const result = await appointmentScheduling({
+      ...baseProps,
+      metadata: {
+        type: "appointmentAvailabilityRangeSelection",
+        stepId: "step-1",
+        contactInboxId: "contact-inbox-1",
+        startDate: "2026-08-10T09:00:00.000",
+        endDate: "2026-08-11T17:00:00.000",
+      },
+      step: {
+        ...checkAvailabilityStep,
+        resultUsedByAI: true,
+      },
+    } as never)
+
+    expect(streamText).toHaveBeenCalledTimes(2)
+    expect(loggerWarn).toHaveBeenCalledWith(
+      expect.objectContaining({
+        provider: "openai",
+        reason: "ai_response_generation_failed",
+      }),
+      "Failed to generate appointment availability response with AI",
+    )
+    expect(result).toEqual(
+      expect.objectContaining({
+        status: "success",
+        result: expect.objectContaining({
+          text: "Gemini response",
+          rawText: "Available: Aug 10, 9:00 AM",
+        }),
+      }),
+    )
+  })
+
   test("checkAvailability: falls back to raw text when all AI providers fail", async () => {
     resolveFlowAIModel.mockResolvedValue({
       ok: false,
@@ -606,7 +697,10 @@ describe("appointmentScheduling handler", () => {
       },
     } as never)
 
-    expect(resolveFlowAIModel).toHaveBeenCalledTimes(5)
+    expect(resolveFlowAIModel).toHaveBeenCalledTimes(6)
+    expect(resolveFlowAIModel).toHaveBeenLastCalledWith(
+      expect.objectContaining({ provider: "muse", modelId: "muse-spark-1.3" }),
+    )
     expect(streamText).not.toHaveBeenCalled()
     expect(setValueByKey).toHaveBeenCalledWith({
       workspaceId: "workspace-1",
@@ -802,6 +896,34 @@ describe("appointmentScheduling handler", () => {
     })
     expect(setValues).not.toHaveBeenCalled()
     expect(resolveFlowAIModel).not.toHaveBeenCalled()
+  })
+
+  test("checkAvailabilityFromCustomField: uses stored UTC instants without re-anchoring to the calendar timezone", async () => {
+    findCalendarByOrFail.mockResolvedValueOnce({
+      id: "calendar-1",
+      name: "Cuiaba Calendar",
+      timezone: "America/Cuiaba",
+    })
+    findValue.mockResolvedValueOnce("2026-09-01T14:00:00.000Z")
+    findValue.mockResolvedValueOnce("2026-09-01T15:00:00.000Z")
+
+    const result = await appointmentScheduling({
+      ...baseProps,
+      step: checkAvailabilityFromCustomFieldStep,
+    } as never)
+
+    expect(checkAvailability).toHaveBeenCalledWith({
+      workspaceId: "workspace-1",
+      calendarId: "calendar-1",
+      contactId: "contact-1",
+      startDate: new Date("2026-09-01T14:00:00.000Z"),
+      endDate: new Date("2026-09-01T15:00:00.000Z"),
+    })
+    expect(result).toEqual(
+      expect.objectContaining({
+        status: "success",
+      }),
+    )
   })
 
   test("checkAvailabilityFromCustomField: writes availability text and succeeds", async () => {

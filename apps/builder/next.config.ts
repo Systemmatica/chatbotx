@@ -1,6 +1,7 @@
 import type { NextConfig } from "next"
 import createNextIntlPlugin from "next-intl/plugin"
 import { env } from "@/env"
+import { portalInternalUrl, portalRewrites } from "@/lib/portal-rewrites"
 
 const withNextIntl = createNextIntlPlugin({
   experimental: {
@@ -14,6 +15,17 @@ const storageUrl = env.NEXT_PUBLIC_STORAGE_URL ?? `${appUrl}/storage`
 const nextConfig: NextConfig = {
   reactStrictMode: true,
   output: "standalone",
+  // These `@chatbotx.io/*` workspace packages are consumed as SOURCE (their
+  // `exports` point at `./src/*.ts`). pnpm symlinks them under node_modules, so
+  // without this Next/Turbopack treats them as vendored externals and does NOT
+  // recompile them on edit during `next dev` — server-side changes to them
+  // silently keep running the previously-compiled copy. Listing them here puts
+  // them through the compile+watch pipeline so edits actually take effect.
+  transpilePackages: [
+    "@chatbotx.io/integration-facebook-ads",
+    "@chatbotx.io/business",
+    "@chatbotx.io/analytics",
+  ],
   images: {
     remotePatterns: [{ protocol: "https", hostname: "**" }],
   },
@@ -25,9 +37,19 @@ const nextConfig: NextConfig = {
     ignoreBuildErrors: true,
   },
   experimental: {
+    // `forbidden()` and `forbidden.tsx`: a member without the permission a
+    // section needs gets a 403 that says so, instead of a bare 404.
+    authInterrupts: true,
+    // Audience uploads allow a 20 MB file (AUDIENCE_MAX_FILE_BYTES); multipart
+    // framing adds overhead, so both body caps sit at 21mb or a 20 MB file
+    // would be rejected before validation runs. `proxyClientMaxBodySize`
+    // (Next 16, default 10MB) applies because src/proxy.ts matches every
+    // non-static path, server-action POSTs included, so the proxy buffers
+    // those bodies.
     serverActions: {
-      bodySizeLimit: "20mb",
+      bodySizeLimit: "21mb",
     },
+    proxyClientMaxBodySize: "21mb",
     // Additive to Next's built-in default list, which already covers
     // lucide-react. `@chatbotx.io/ui` doesn't belong here: it's imported via
     // per-file subpaths and its root export is not a re-export barrel, so
@@ -46,6 +68,18 @@ const nextConfig: NextConfig = {
         destination: `${storageUrl}/:path*`,
       },
       {
+        // The share link shows the Template ID and Key a default-template
+        // form asks for; the page itself is `/t/{key}`, which older links use.
+        source: "/t/template",
+        has: [{ type: "query" as const, key: "key", value: "(?<key>.+)" }],
+        destination: "/t/:key",
+      },
+      {
+        source: "/t/template/install",
+        has: [{ type: "query" as const, key: "key", value: "(?<key>.+)" }],
+        destination: "/t/:key/install",
+      },
+      {
         source: "/zalo_verifier:verifier.html",
         destination: "/api/zalo-verifier/:verifier",
       },
@@ -57,10 +91,10 @@ const nextConfig: NextConfig = {
 
     // Local dev: production routes /ws, /storage, /manage/*, and /portal/*
     // via load balancer / Caddy
-    const wsUrl = env.NEXT_PUBLIC_INTERNAL_WS_URL
+    const realtimeProxyUrl = env.REALTIME_PROXY_URL
     const s3Bucket = process.env.S3_BUCKET ?? "chatbotx"
     const s3Endpoint = process.env.S3_ENDPOINT ?? "http://localhost:9000"
-    const portalUrl = process.env.PORTAL_INTERNAL_URL ?? "http://localhost:3201"
+    const portalUrl = portalInternalUrl() as string
 
     // afterFiles: checked after filesystem routes, so builder's own /manage/* pages
     // (platform-credentials, branding, email-templates) are served first;
@@ -68,46 +102,47 @@ const nextConfig: NextConfig = {
     return {
       afterFiles: [
         ...alwaysRewrites,
-        { source: "/ws/:path*", destination: `${wsUrl}/:path*` },
+        { source: "/ws/:path*", destination: `${realtimeProxyUrl}/:path*` },
+        {
+          source: "/mcp/:path*",
+          destination: `${env.MCP_PROXY_URL}/:path*`,
+        },
         {
           source: "/storage/:path*",
           destination: `${s3Endpoint}/${s3Bucket}/:path*`,
         },
-        { source: "/portal/:path*", destination: `${portalUrl}/portal/:path*` },
-        // { source: "/pricing", destination: `${portalUrl}/portal/pricing` },
-        // {
-        //   source: "/checkout/:path*",
-        //   destination: `${portalUrl}/portal/checkout/:path*`,
-        // },
+        // Production forwards these in `src/proxy.ts`, at request time.
+        ...portalRewrites(portalUrl),
         {
-          source: "/api/checkout/:path*",
-          destination: `${portalUrl}/portal/api/checkout/:path*`,
-        },
-        {
-          // Top-up-pack checkout (buy more botMessages credit) — same public
-          // authenticated-buyer surface as /api/checkout/*, kept as its own
-          // path so it isn't mistaken for a plan checkout by anything reading
-          // the URL (the request body/session metadata is what actually
-          // disambiguates server-side, but the path stays self-describing).
-          source: "/api/top-ups/:path*",
-          destination: `${portalUrl}/portal/api/top-ups/:path*`,
-        },
-        {
-          source: "/api/billing/webhook",
-          destination: `${portalUrl}/portal/api/billing/webhook`,
-        },
-        {
-          // Stripe Connect OAuth redirects the reseller's browser back to this
-          // builder-origin path (see portal connect/authorize redirect_uri);
-          // forward it to the portal handler so the token exchange can run.
-          source: "/api/billing/connect/:path*",
-          destination: `${portalUrl}/portal/api/billing/connect/:path*`,
+          // Self-host license refresh / top-up session / code redeem: deployments
+          // call these server-to-server with their signed token. Vendor
+          // endpoints, so development only.
+          source: "/api/licenses/:path*",
+          destination: `${portalUrl}/portal/api/licenses/:path*`,
         },
       ],
     }
   },
   headers() {
     return [
+      // `next dev` serves chunks under stable, content-independent URLs
+      // (`/_next/static/chunks/<module-path>.css`). Anyone developing through a
+      // caching proxy or tunnel (Cloudflare Tunnel in front of localhost) gets
+      // a 4-hour edge cache on those URLs by default, so a newly used Tailwind
+      // class simply never reaches the browser. Tell every cache to stay out
+      // of the way in development; production chunk names are content-hashed
+      // and keep their normal immutable caching.
+      ...(process.env.NODE_ENV === "development"
+        ? [
+            {
+              source: "/_next/static/:path*",
+              headers: [
+                { key: "Cache-Control", value: "no-store, must-revalidate" },
+                { key: "CDN-Cache-Control", value: "no-store" },
+              ],
+            },
+          ]
+        : []),
       {
         source: "/chat-widget/:path*",
         headers: [
@@ -123,6 +158,18 @@ const nextConfig: NextConfig = {
             key: "Access-Control-Allow-Headers",
             value: "Content-Type, Authorization",
           },
+        ],
+      },
+      // The ref link embed code points at this one unversioned URL, so an
+      // update must reach visitors on their next page view. Browsers
+      // revalidate every load (a cheap 304 via ETag) instead of keeping the
+      // 4-hour copy a CDN would otherwise hand out; the CDN itself holds it
+      // only briefly.
+      {
+        source: "/chat-widget/ref-widget.js",
+        headers: [
+          { key: "Cache-Control", value: "public, no-cache" },
+          { key: "CDN-Cache-Control", value: "public, max-age=60" },
         ],
       },
     ]

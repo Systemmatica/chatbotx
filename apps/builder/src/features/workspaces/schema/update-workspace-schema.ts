@@ -1,6 +1,7 @@
 import {
   defaultReplyFrequencies,
   isSmartResponseDelayOption,
+  timeDisplayFormats,
 } from "@chatbotx.io/database/partials"
 import { z } from "zod"
 import { allCountryCodes, allLanguageCodes, allTimezoneCodes } from "./types"
@@ -52,8 +53,16 @@ export const updateWorkspaceAdvancedRequest = z.object({
   targetCountry: z.enum(allCountryCodes as [string, ...string[]]),
   language: z.enum(allLanguageCodes as [string, ...string[]]),
   timezone: z.enum(allTimezoneCodes as [string, ...string[]]),
+  // Optional for the same stale-client reason as `defaultReplyFrequency`:
+  // `undefined` leaves the stored format untouched.
+  timeDisplayFormat: timeDisplayFormats.optional(),
   brandColor: z.string().regex(/^#[0-9A-Fa-f]{6}$/),
   developmentMode: z.boolean(),
+  // Meta Conversions API Limited Data Use (plan #3) — optional so a stale
+  // client (form rendered before this field shipped) can still submit;
+  // `undefined` is skipped by Drizzle's `.set()`, leaving the stored value
+  // untouched, mirroring `defaultReplyFrequency` above. Default off.
+  capiLimitedDataUse: z.boolean().optional(),
 })
 export type UpdateWorkspaceAdvancedRequest = z.infer<
   typeof updateWorkspaceAdvancedRequest
@@ -85,3 +94,7 @@ export const updateWorkspaceStatusRequest = z
 export type UpdateWorkspaceStatusRequest = z.infer<
   typeof updateWorkspaceStatusRequest
 >
+
+export const toggleSupportAccessRequest = z.object({
+  enabled: z.boolean(),
+})

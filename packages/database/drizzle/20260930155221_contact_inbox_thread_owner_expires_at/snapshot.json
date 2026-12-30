@@ -1,0 +1,47 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "1d9e0176-d872-40d2-bfb4-ca76b4aa8dc4",
+  "prevIds": [
+    "fb59513d-0a99-4d39-a185-8450ef9922bc"
+  ],
+  "footprints": [
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "ContactInbox",
+        "threadOwnerExpiresAt"
+      ],
+      "writes": [
+        "s|col|public.ContactInbox.threadOwnerExpiresAt",
+        "n|col|public.ContactInbox.threadOwnerExpiresAt",
+        "e|col|public.ContactInbox.threadOwnerExpiresAt"
+      ],
+      "reads": [
+        "n|tbl|public.ContactInbox",
+        "n|sch|public"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "ContactInbox",
+        "name": "threadOwnerExpiresAt",
+        "type": "timestamp(6) with time zone",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    }
+  ]
+}

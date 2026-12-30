@@ -1,6 +1,7 @@
 "use client"
 
 import {
+  buttonTypes,
   type PageElementSchema,
   type PageElementType,
   pageElementTypes,
@@ -26,6 +27,7 @@ export function PageElementBuilder({ type, parentName }: BuilderProps) {
     case pageElementTypes.enum.heading:
       return (
         <TiptapEditorField
+          includeBotFieldVariables
           name={`${parentName}.text`}
           placeholder={t("fields.heading.placeholder")}
         />
@@ -33,6 +35,7 @@ export function PageElementBuilder({ type, parentName }: BuilderProps) {
     case pageElementTypes.enum.text:
       return (
         <TiptapEditorField
+          includeBotFieldVariables
           name={`${parentName}.text`}
           placeholder={t("fields.text.placeholder")}
         />
@@ -46,7 +49,20 @@ export function PageElementBuilder({ type, parentName }: BuilderProps) {
         />
       )
     case pageElementTypes.enum.button:
-      return <ButtonStepEditor parentName={`${parentName}`} />
+      return (
+        <ButtonStepEditor
+          // Email buttons have no Open Mini App, Call Phone Number or Copy
+          // Text variant (steps/email.ts).
+          editorConfig={{
+            hiddenButtonTypes: [
+              buttonTypes.enum.openMiniApp,
+              buttonTypes.enum.callPhoneNumber,
+              buttonTypes.enum.copyText,
+            ],
+          }}
+          parentName={`${parentName}`}
+        />
+      )
     case pageElementTypes.enum.line:
       return <Separator />
     case pageElementTypes.enum.spacing:
@@ -54,6 +70,7 @@ export function PageElementBuilder({ type, parentName }: BuilderProps) {
     case pageElementTypes.enum.code:
       return (
         <TiptapEditorField
+          includeBotFieldVariables
           name={`${parentName}.text`}
           placeholder={t("fields.code.placeholder")}
         />

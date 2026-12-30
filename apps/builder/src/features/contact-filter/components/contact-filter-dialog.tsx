@@ -2,6 +2,7 @@
 
 import type { ContactFilterField } from "@chatbotx.io/database/partials"
 import { Button } from "@chatbotx.io/ui/components/ui/button"
+import type { DateTimePickerProps } from "@chatbotx.io/ui/components/ui/date-picker"
 import {
   Dialog,
   DialogContent,
@@ -18,7 +19,7 @@ import { useFormContext, useWatch } from "react-hook-form"
 import {
   type ContactFilterCriteria,
   countContactFilterLeafConditions,
-} from "../schemas"
+} from "../schema"
 import { CONTACT_FILTER_DIALOG_SIZE_CLASS } from "./contact-filter-dialog-layout"
 import { ContactListFilterPanel } from "./contact-list-filter"
 
@@ -37,6 +38,7 @@ type ContactFilterDialogCoreProps = {
   inboxChannel?: string
   /** Show "Add group" (Notion-style and/or groups). Defaults to true. */
   allowGroups?: boolean
+  hourCycle?: DateTimePickerProps["hourCycle"]
 }
 
 const ContactFilterDialogCore = ({
@@ -48,6 +50,7 @@ const ContactFilterDialogCore = ({
   excludeFields,
   inboxChannel,
   allowGroups,
+  hourCycle,
 }: ContactFilterDialogCoreProps) => {
   const t = useTranslations()
   const [open, setOpen] = useState(false)
@@ -104,6 +107,7 @@ const ContactFilterDialogCore = ({
             allowGroups={allowGroups}
             excludeFields={excludeFields}
             filter={draft}
+            hourCycle={hourCycle}
             inboxChannel={inboxChannel}
             onFilterChange={setDraft}
           />
@@ -138,6 +142,7 @@ export const ContactFilterDialog = (props: ContactFilterDialogProps = {}) => {
         allowGroups={props.allowGroups}
         btnTitle={props.btnTitle}
         excludeFields={props.excludeFields}
+        hourCycle={props.hourCycle}
         inboxChannel={props.inboxChannel}
         onApply={props.onApply}
         onSubmitted={props.onSubmitted}
@@ -152,6 +157,7 @@ export const ContactFilterDialog = (props: ContactFilterDialogProps = {}) => {
       allowGroups={props.allowGroups}
       btnTitle={props.btnTitle}
       excludeFields={props.excludeFields}
+      hourCycle={props.hourCycle}
       inboxChannel={props.inboxChannel}
       onSubmitted={props.onSubmitted}
       trigger={props.trigger}
@@ -166,6 +172,7 @@ const ContactFilterDialogWithFormContext = ({
   excludeFields,
   inboxChannel,
   allowGroups,
+  hourCycle,
 }: {
   allowGroups?: boolean
   trigger?: ReactElement
@@ -173,6 +180,7 @@ const ContactFilterDialogWithFormContext = ({
   onSubmitted?: (submitted: ContactFilterCriteria) => void
   excludeFields?: ContactFilterField[]
   inboxChannel?: string
+  hourCycle?: DateTimePickerProps["hourCycle"]
 }) => {
   const { control, setValue } = useFormContext()
   const value =
@@ -186,6 +194,7 @@ const ContactFilterDialogWithFormContext = ({
       allowGroups={allowGroups}
       btnTitle={btnTitle}
       excludeFields={excludeFields}
+      hourCycle={hourCycle}
       inboxChannel={inboxChannel}
       onApply={(next) => setValue("contactFilter", next)}
       onSubmitted={onSubmitted}

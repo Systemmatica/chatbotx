@@ -3,12 +3,16 @@ import { z } from "zod"
 import { uploadModes } from "../types"
 import { baseStepSchema } from "./base"
 import { buttonStepSchema } from "./button"
+import { mediaAsNoteSchema } from "./media-fields"
 import { stepTypes } from "./step-action"
 
 export const sendAudioStepSchema = baseStepSchema.extend({
-  stepType: z.literal(stepTypes.enum.sendAudio),
+  stepType: z
+    .literal(stepTypes.enum.sendAudio)
+    .describe('Step type discriminator: "sendAudio".'),
   mode: uploadModes,
   url: zodUrlWithVariables(),
+  asNote: mediaAsNoteSchema,
   buttons: z.array(buttonStepSchema),
 })
 

@@ -1,13 +1,73 @@
-import { db } from "@chatbotx.io/database/client"
+import {
+  channelPostService,
+  contactCustomFieldService,
+  customFieldService,
+} from "@chatbotx.io/business"
 import {
   type OperatorType,
+  type PostCommentScope,
   parseMultiSelectValue,
+  pipelineConditionValueSchema,
+  postCommentConditionValueSchema,
+  postCommentScopes,
+  type TriggerEventType,
   triggerEventTypes,
 } from "@chatbotx.io/database/partials"
 import type { WorkspaceModel } from "@chatbotx.io/database/types"
+import type {
+  CartItemEventMetadata,
+  OrderEventMetadata,
+  PipelineItemEventMetadata,
+  PostCommentEventMetadata,
+  ShoppingCartSentMetadata,
+  UserAskedAboutProductMetadata,
+} from "@chatbotx.io/events"
+import type { ResolvedInboundProductReference } from "@chatbotx.io/sdk"
 import { toZonedWallClock } from "@chatbotx.io/utils/datetime"
 import type { ConditionEvaluationContext } from "../types"
 import { parseDateTimeValue } from "../utils/datetime-calculator"
+
+/**
+ * The workspace product ids a catalog event refers to, by event type. Adding a
+ * catalog event is one entry here; an unresolved reference names no product.
+ */
+const referencedProductIdsByEventType: Partial<
+  Record<TriggerEventType, (eventData: Record<string, unknown>) => string[]>
+> = {
+  [triggerEventTypes.enum.shoppingCartSent]: (eventData) => {
+    const { products } = eventData as Partial<ShoppingCartSentMetadata>
+    return toProductIds(products ?? [])
+  },
+  [triggerEventTypes.enum.userAskedAboutProduct]: (eventData) => {
+    const { product } = eventData as Partial<UserAskedAboutProductMetadata>
+    return toProductIds(product ? [product] : [])
+  },
+  [triggerEventTypes.enum.productOrdered]: (eventData) => {
+    const { products } = eventData as Partial<OrderEventMetadata>
+    return (products ?? []).flatMap((product) =>
+      product.productId ? [product.productId] : [],
+    )
+  },
+  [triggerEventTypes.enum.productAddedToCart]: cartProductIds,
+  [triggerEventTypes.enum.productRemovedFromCart]: cartProductIds,
+  [triggerEventTypes.enum.categoryAddedToCart]: (eventData) => {
+    const { product } = eventData as Partial<CartItemEventMetadata>
+    return product?.categoryIds ?? []
+  },
+}
+
+function cartProductIds(eventData: Record<string, unknown>): string[] {
+  const { product } = eventData as Partial<CartItemEventMetadata>
+  return product?.productId ? [product.productId] : []
+}
+
+function toProductIds(
+  references: Pick<ResolvedInboundProductReference, "product">[],
+): string[] {
+  return references.flatMap(({ product }) =>
+    product ? [product.productId] : [],
+  )
+}
 
 export class ConditionEvaluator {
   async evaluate(context: ConditionEvaluationContext): Promise<boolean> {
@@ -50,7 +110,65 @@ export class ConditionEvaluator {
       case triggerEventTypes.enum.unsubscribedFromSequence:
       case triggerEventTypes.enum.contactReferredANewContact:
       case triggerEventTypes.enum.contactReferredExistingContact:
+      case triggerEventTypes.enum.contactBlockedBot:
+      case triggerEventTypes.enum.contactUnblockedBot:
+      case triggerEventTypes.enum.channelOrderCreated:
+      // The five WhatsApp call conditions the Triggers screen offers. They
+      // carry no source or operator, so the event happening is the whole
+      // condition, same as the ones above.
+      case triggerEventTypes.enum.incomingCall:
+      case triggerEventTypes.enum.missedAudioCall:
+      case triggerEventTypes.enum.callEnded:
+      case triggerEventTypes.enum.callRecorded:
+      case triggerEventTypes.enum.callTranscribed:
+      // Order and abandoned-cart events: the event happening is the condition.
+      case triggerEventTypes.enum.newOrder:
+      case triggerEventTypes.enum.orderAccepted:
+      case triggerEventTypes.enum.orderShipped:
+      case triggerEventTypes.enum.orderConcluded:
+      case triggerEventTypes.enum.orderCancelled:
+      case triggerEventTypes.enum.orderPaid:
+      case triggerEventTypes.enum.orderRefunded:
+      case triggerEventTypes.enum.cartAbandoned:
         return true
+
+      // Pipeline item events: `sourceId` pins one pipeline (null = any), and a
+      // moved-to-stage condition may pin its destination stage in `value`.
+      case triggerEventTypes.enum.pipelineItemCreated:
+      case triggerEventTypes.enum.pipelineItemMovedToStage:
+      case triggerEventTypes.enum.pipelineItemValueChanged:
+      case triggerEventTypes.enum.pipelineItemStatusChanged:
+      case triggerEventTypes.enum.pipelineItemPriorityChanged:
+        return this.evaluatePipelineItem(
+          sourceId,
+          value,
+          eventData.eventData as Partial<PipelineItemEventMetadata>,
+        )
+
+      // Post-comment events: `sourceId` pins one inbox (null = any) and
+      // `value` narrows the posts.
+      case triggerEventTypes.enum.contactCommentedOnPost:
+      case triggerEventTypes.enum.contactFirstCommentedOnPost:
+        return await this.evaluatePostComment({
+          pinnedInboxId: sourceId,
+          value,
+          eventData: eventData.eventData as Partial<PostCommentEventMetadata>,
+          workspaceId,
+        })
+
+      case triggerEventTypes.enum.shoppingCartSent:
+      case triggerEventTypes.enum.userAskedAboutProduct:
+      case triggerEventTypes.enum.productOrdered:
+      case triggerEventTypes.enum.productAddedToCart:
+      case triggerEventTypes.enum.productRemovedFromCart:
+      // The category's id is pinned in `sourceId` and matched against the
+      // product's category and sub-category.
+      case triggerEventTypes.enum.categoryAddedToCart:
+        return this.evaluateReferencedProduct(
+          type,
+          sourceId,
+          eventData.eventData,
+        )
 
       case triggerEventTypes.enum.dateTimeBasedTrigger:
         return await this.evaluateDateTimeCondition(
@@ -63,6 +181,85 @@ export class ConditionEvaluator {
 
       default:
         return false
+    }
+  }
+
+  /**
+   * A catalog condition with no product matches every event of its type; one
+   * pinned to a product matches only an event that refers to that product.
+   */
+  private evaluateReferencedProduct(
+    type: TriggerEventType,
+    pinnedProductId: string | null,
+    eventData: Record<string, unknown>,
+  ): boolean {
+    if (!pinnedProductId) {
+      return true
+    }
+    const referencedProductIds =
+      referencedProductIdsByEventType[type]?.(eventData) ?? []
+    return referencedProductIds.includes(pinnedProductId)
+  }
+
+  private evaluatePipelineItem(
+    pinnedPipelineId: string | null,
+    value: unknown,
+    eventData: Partial<PipelineItemEventMetadata>,
+  ): boolean {
+    if (pinnedPipelineId && pinnedPipelineId !== eventData.pipelineId) {
+      return false
+    }
+    // Only a moved-to-stage condition stores `value.stageId`; for the other
+    // pipeline events `value` is empty, so no stage is pinned.
+    const pinned = pipelineConditionValueSchema.safeParse(value)
+    return !pinned.success || pinned.data.stageId === eventData.stageId
+  }
+
+  /**
+   * A post-comment condition with nothing pinned matches every comment; one
+   * pinned to an inbox or to posts matches only a comment on those. A stored
+   * `value` that cannot be read narrows to nothing rather than widening to
+   * "any post".
+   */
+  private async evaluatePostComment(input: {
+    pinnedInboxId: string | null
+    value: unknown
+    eventData: Partial<PostCommentEventMetadata>
+    workspaceId: string
+  }): Promise<boolean> {
+    const { pinnedInboxId, value, eventData, workspaceId } = input
+    if (pinnedInboxId && pinnedInboxId !== eventData.inboxId) {
+      return false
+    }
+    if (value === null || value === undefined) {
+      return true
+    }
+    const parsed = postCommentConditionValueSchema.safeParse(value)
+    if (!parsed.success) {
+      return false
+    }
+    const { channelPostId } = eventData
+    const scope: PostCommentScope = parsed.data.scope
+    switch (scope) {
+      case postCommentScopes.enum.any:
+        return true
+      case postCommentScopes.enum.selected:
+        return (
+          channelPostId !== undefined &&
+          parsed.data.channelPostIds.includes(channelPostId)
+        )
+      case postCommentScopes.enum.publishedFromPosts:
+        return (
+          channelPostId !== undefined &&
+          (await channelPostService.isPublishedFromPosts({
+            channelPostId,
+            workspaceId,
+          }))
+        )
+      default: {
+        const exhaustive: never = scope
+        throw new Error(`Unhandled post comment scope: ${String(exhaustive)}`)
+      }
     }
   }
 
@@ -95,20 +292,14 @@ export class ConditionEvaluator {
     if (customFieldId === actualCustomFieldId) {
       actualValue = metadata.newValue
     } else {
-      const contactCustomField =
-        await db.query.contactCustomFieldModel.findFirst({
-          where: {
-            contactId,
-            customFieldId,
-          },
-          columns: { value: true },
-        })
-      actualValue = contactCustomField?.value
+      actualValue = await contactCustomFieldService.findValue({
+        contactId,
+        customFieldId,
+      })
     }
 
-    const customField = await db.query.customFieldModel.findFirst({
+    const customField = await customFieldService.findBy({
       where: { id: customFieldId },
-      columns: { type: true },
     })
 
     if (!operator) {
@@ -422,21 +613,14 @@ export class ConditionEvaluator {
       return false
     }
 
-    const contactCustomField = await db.query.contactCustomFieldModel.findFirst(
-      {
-        where: {
-          contactId,
-          customFieldId,
-        },
-        columns: { value: true },
-      },
-    )
+    const customFieldValue = await contactCustomFieldService.findValue({
+      contactId,
+      customFieldId,
+    })
 
-    if (!contactCustomField?.value) {
+    if (!customFieldValue) {
       return false
     }
-
-    const customFieldValue = contactCustomField.value as string
 
     const config = triggerConfig as {
       triggerType?: string

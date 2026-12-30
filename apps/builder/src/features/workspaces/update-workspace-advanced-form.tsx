@@ -1,6 +1,9 @@
 "use client"
 
-import { defaultReplyFrequencies } from "@chatbotx.io/database/partials"
+import {
+  defaultReplyFrequencies,
+  timeDisplayFormats,
+} from "@chatbotx.io/database/partials"
 import { ColorPickerField } from "@chatbotx.io/ui/components/form/color-picker-field"
 import { ComboboxField } from "@chatbotx.io/ui/components/form/combobox-field"
 import { SelectField } from "@chatbotx.io/ui/components/form/select-field"
@@ -11,17 +14,19 @@ import { Form } from "@chatbotx.io/ui/components/ui/form"
 import { zodResolver } from "@hookform/resolvers/zod"
 import { useHookFormAction } from "@next-safe-action/adapter-react-hook-form/hooks"
 import { Loader2Icon } from "lucide-react"
+import { useRouter } from "next/navigation"
 import { useTranslations } from "next-intl"
 import { toast } from "sonner"
 import { SettingRow } from "@/components/setting-row"
 import type { WorkspaceResource } from "@/features/workspaces/schema/resource"
 import { useFlowSelectOptions } from "../flows/provider/flow-hook"
+import { useInvalidatePipelines } from "../pipelines/lib/use-invalidate-pipelines"
 import { updateWorkspaceAdvancedAction } from "./actions/update-workspace-action"
+import { groupedTimezoneOptions } from "./lib/timezone-options"
 import {
   allCountryOptions,
   allSupportedLanguages,
   allTimezoneCodes,
-  allTimezoneOptions,
   UNKNOWN_COUNTRY,
 } from "./schema/types"
 import { updateWorkspaceAdvancedRequest } from "./schema/update-workspace-schema"
@@ -45,7 +50,10 @@ export function UpdateWorkspaceAdvancedForm({
   workspace: WorkspaceResource
 }) {
   const t = useTranslations()
+  const router = useRouter()
   const flowOptions = useFlowSelectOptions()
+  // Pipelines without a currency of their own show the target country's.
+  const invalidatePipelines = useInvalidatePipelines()
   const defaultReplyFrequencyOptions = defaultReplyFrequencies.options.map(
     (frequency) => ({
       value: frequency,
@@ -53,12 +61,21 @@ export function UpdateWorkspaceAdvancedForm({
     }),
   )
 
+  const timeDisplayFormatOptions = timeDisplayFormats.options.map((value) => ({
+    value,
+    label: t(`fields.timeDisplayFormat.options.${value}`),
+  }))
+
   const { form, handleSubmitWithAction } = useHookFormAction(
     updateWorkspaceAdvancedAction.bind(null, workspace.id),
     zodResolver(updateWorkspaceAdvancedRequest),
     {
       actionProps: {
         onSuccess: () => {
+          invalidatePipelines()
+          // Re-renders the server layout so the workspace display-settings
+          // provider (and any open Inbox) uses the saved clock format.
+          router.refresh()
           toast.success(
             t("messages.updatedSuccess", {
               feature: t("fields.workspace.label"),
@@ -79,8 +96,10 @@ export function UpdateWorkspaceAdvancedForm({
           targetCountry: workspace.targetCountry ?? UNKNOWN_COUNTRY,
           language: workspace.language,
           timezone: normalizeTimezone(workspace.timezone),
+          timeDisplayFormat: workspace.timeDisplayFormat,
           brandColor: workspace.brandColor,
           developmentMode: workspace.developmentMode,
+          capiLimitedDataUse: workspace.capiLimitedDataUse,
         },
       },
       errorMapProps: {},
@@ -94,7 +113,7 @@ export function UpdateWorkspaceAdvancedForm({
       <CardContent>
         <Form {...form}>
           <form
-            className="flex flex-col gap-2"
+            className="flex flex-col gap-6 md:gap-1 md:[&>*:not(:last-child)]:min-h-13"
             onSubmit={handleSubmitWithAction}
           >
             <SettingRow
@@ -129,7 +148,12 @@ export function UpdateWorkspaceAdvancedForm({
             </SettingRow>
 
             <SettingRow
-              description={t("fields.targetCountry.description")}
+              description={
+                <>
+                  <p>{t("fields.targetCountry.description")}</p>
+                  <p>{t("fields.targetCountry.currencyHint")}</p>
+                </>
+              }
               label={t("fields.targetCountry.label")}
             >
               <ComboboxField
@@ -141,7 +165,12 @@ export function UpdateWorkspaceAdvancedForm({
             </SettingRow>
 
             <SettingRow
-              description={t("fields.language.description")}
+              description={
+                <>
+                  <p>{t("fields.language.description")}</p>
+                  <p>{t("inboxTranslation.settings.languageHint")}</p>
+                </>
+              }
               label={t("fields.language.label")}
             >
               <ComboboxField
@@ -160,7 +189,20 @@ export function UpdateWorkspaceAdvancedForm({
               <ComboboxField
                 emptyText={t("actions.noRecordFound")}
                 name="timezone"
-                options={allTimezoneOptions}
+                options={groupedTimezoneOptions}
+                placeholder={t("actions.pleaseSelect")}
+                searchPlaceholder={t("actions.search")}
+              />
+            </SettingRow>
+
+            <SettingRow
+              description={t("fields.timeDisplayFormat.description")}
+              label={t("fields.timeDisplayFormat.label")}
+            >
+              <ComboboxField
+                emptyText={t("actions.noRecordFound")}
+                name="timeDisplayFormat"
+                options={timeDisplayFormatOptions}
                 placeholder={t("actions.pleaseSelect")}
               />
             </SettingRow>
@@ -176,10 +218,17 @@ export function UpdateWorkspaceAdvancedForm({
               description={t("fields.developmentMode.description")}
               label={t("fields.developmentMode.label")}
             >
-              <SwitchField className="mt-1.5" name="developmentMode" />
+              <SwitchField name="developmentMode" />
             </SettingRow>
 
-            <div className="mt-4 flex flex-start">
+            <SettingRow
+              description={t("metaConversions.limitedDataUse.description")}
+              label={t("metaConversions.limitedDataUse.label")}
+            >
+              <SwitchField name="capiLimitedDataUse" />
+            </SettingRow>
+
+            <div className="mt-2 flex flex-start">
               <Button
                 disabled={
                   !form.formState.isValid || form.formState.isSubmitting

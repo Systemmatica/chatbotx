@@ -1,18 +1,20 @@
+import { auditService } from "@chatbotx.io/business/audit"
 import { SEQUENCE_SCHEDULE_PAYLOAD_TYPE } from "@chatbotx.io/flow-config"
-import { sequenceConnections } from "@chatbotx.io/redis"
+import { isLockAcquisitionError, sequenceConnections } from "@chatbotx.io/redis"
 import { SchedulerClient } from "@chatbotx.io/scheduler"
 import { advanceEnrollment } from "@chatbotx.io/sequence-scheduler"
 import {
+  flowContinuationJobOptions,
   IntegrationJobAction,
   integrationQueue,
-  type MessagingConsumer,
-  SEQUENCE_SCHEDULER_QUEUE_NAME,
+  queueNames,
+  type SequenceSchedulerJobData,
 } from "@chatbotx.io/worker-config"
-import { createConsumer } from "@chatbotx.io/worker-config/message-queue/factory"
-import pLimit, { type LimitFunction } from "p-limit"
-import { ensureBootstrapped } from "../lib/bootstrap"
+import { Worker } from "bullmq"
 import { isBlockedWorkspace } from "../lib/is-blocked-workspace"
 import { logger } from "../lib/logger"
+import { runJobWithAuditContext } from "../lib/run-job-with-audit-context"
+import { isShutdownRequested, onShutdown, runWorker } from "../lib/shutdown"
 import { revertDispatchToPending } from "./revert-dispatch"
 import { MAX_PROCESS } from "./services/constants"
 import { DispatchProcessorService } from "./services/dispatch-processor.service"
@@ -24,12 +26,21 @@ interface ConsumerOptions {
   maxProcess: number
 }
 
+type LegacySequenceSchedulerJobData = {
+  key: string
+  value: string
+}
+
+const isLegacySequenceSchedulerJobData = (
+  data: SequenceSchedulerJobData | LegacySequenceSchedulerJobData,
+): data is LegacySequenceSchedulerJobData =>
+  "value" in data && typeof data.value === "string"
+
 class DispatchConsumer {
   private running = false
-  private consumer: MessagingConsumer | null = null
+  private consumer: Worker<SequenceSchedulerJobData> | null = null
   private _scheduler: SchedulerClient | null = null
   private readonly options: ConsumerOptions
-  private readonly limitProcess: LimitFunction
 
   private readonly dispatchProcessor: DispatchProcessorService
   private readonly stepExecutor: StepExecutorService
@@ -47,8 +58,6 @@ class DispatchConsumer {
       maxProcess: options.maxProcess || MAX_PROCESS,
     }
 
-    this.limitProcess = pLimit(this.options.maxProcess)
-
     this.dispatchProcessor = new DispatchProcessorService()
     this.stepExecutor = new StepExecutorService()
     this.retryScheduler = new RetrySchedulerService()
@@ -60,24 +69,36 @@ class DispatchConsumer {
     }
 
     const redisClient = await sequenceConnections.useExisting()
+    // Shutdown may have drained the registered closers while Redis was
+    // connecting; a Worker created now would never be closed.
+    if (isShutdownRequested()) {
+      logger.warn(
+        "Shutdown requested during startup; not starting dispatch consumer",
+      )
+      return
+    }
     this._scheduler = new SchedulerClient(redisClient)
 
-    this.consumer = await createConsumer({
-      topic: SEQUENCE_SCHEDULER_QUEUE_NAME,
-      clientId: "sequence-dispatch-consumer",
-      groupId: "sequence-dispatch-consumer",
-    })
-
     this.running = true
-    logger.info("Dispatch consumer fully operational")
+    this.consumer = new Worker<SequenceSchedulerJobData>(
+      queueNames.enum.sequenceScheduler,
+      async (job) => {
+        let payload: Partial<DispatchMessage>
+        if (isLegacySequenceSchedulerJobData(job.data)) {
+          try {
+            // TODO(remove after next release): process jobs enqueued by the legacy wrapper.
+            payload = JSON.parse(job.data.value) as Partial<DispatchMessage>
+          } catch (error) {
+            logger.error(
+              { err: error, value: job.data.value },
+              "Failed to parse sequence dispatch message; discarding",
+            )
+            return
+          }
+        } else {
+          payload = job.data
+        }
 
-    await this.consumer.consume(async (value: string) => {
-      if (!this.running) {
-        return
-      }
-
-      try {
-        const payload = JSON.parse(value || "{}") as Partial<DispatchMessage>
         if (!payload.workspaceId) {
           logger.warn(
             { payload },
@@ -85,14 +106,35 @@ class DispatchConsumer {
           )
           return
         }
-        await this.limitProcess(() =>
-          this.processDispatch(payload as DispatchMessage),
-        )
-      } catch (error) {
-        logger.error(error, "Error processing dispatch message")
-        logger.error({ value }, "Error processing dispatch message value")
-      }
+
+        await this.processDispatch(payload as DispatchMessage)
+      },
+      {
+        connection: redisClient,
+        concurrency: this.options.maxProcess,
+        removeOnComplete: { count: 0 },
+        removeOnFail: { count: 0 },
+      },
+    )
+    // Unhandled, a Redis error would crash the process and every co-located
+    // queue with it.
+    this.consumer.on("error", (err) => {
+      logger.error({ err }, "Sequence scheduler worker error")
     })
+    this.consumer.on("failed", (job, error) => {
+      logger.error(
+        { err: error, jobId: job?.id },
+        "Sequence scheduler job failed",
+      )
+    })
+    try {
+      await this.consumer.waitUntilReady()
+    } catch (error) {
+      this.running = false
+      await this.consumer.close()
+      this.consumer = null
+      throw error
+    }
   }
 
   private async processDispatch(payload: DispatchMessage) {
@@ -112,7 +154,7 @@ class DispatchConsumer {
             payload.workspaceId,
           )
 
-          if (!dispatch || dispatch === null) {
+          if (!dispatch) {
             await this.scheduler.removeFromSchedule(
               payload.bucket,
               payload.dispatchId,
@@ -138,12 +180,34 @@ class DispatchConsumer {
             return
           }
 
-          await this.executeStep(dispatch)
+          await runJobWithAuditContext(
+            {
+              workspaceId: dispatch.workspaceId,
+              source: "sequence-scheduler:executeStep",
+            },
+            () => this.executeStep(dispatch),
+          )
         },
       )
     } catch (error) {
-      logger.error(error, "Error processing dispatch")
-      logger.error({ payload }, "Error processing dispatch payload")
+      if (
+        isLockAcquisitionError(
+          error,
+          this.scheduler.getLockKey(payload.bucket, payload.dispatchId),
+        )
+      ) {
+        logger.debug(
+          { err: error, payload },
+          "Dispatch processing skipped because another worker owns the lock",
+        )
+        return
+      }
+
+      logger.error(
+        { err: error, payload },
+        "Error processing dispatch; propagating for BullMQ retry",
+      )
+      throw error
     }
   }
 
@@ -175,6 +239,14 @@ class DispatchConsumer {
         return
       }
 
+      const sequenceMetadata = {
+        type: SEQUENCE_SCHEDULE_PAYLOAD_TYPE,
+        sequenceStepId: step?.id ?? "",
+        sequenceId: step?.sequenceId ?? "",
+        dispatchId: dispatch.id,
+        contactInboxId: dispatch.contactInboxId,
+      } as const
+
       await integrationQueue.add(
         IntegrationJobAction.sendSequenceFlow,
         {
@@ -188,25 +260,27 @@ class DispatchConsumer {
             enrollmentId: dispatch.enrollmentId,
             sequenceId: dispatch.sequenceId,
             bucket: dispatch.bucket,
-            metadata: {
-              type: SEQUENCE_SCHEDULE_PAYLOAD_TYPE,
-              sequenceStepId: step?.id ?? "",
-              sequenceId: step?.sequenceId ?? "",
-              dispatchId: dispatch.id,
-              contactInboxId: dispatch.contactInboxId,
-            },
+            metadata: sequenceMetadata,
           },
         },
         {
+          ...flowContinuationJobOptions(sequenceMetadata),
           jobId: `seq-${dispatch.id}-${dispatch.attempt}`,
           attempts: 3,
           backoff: { type: "exponential", delay: 5000 },
           removeOnComplete: true,
         },
       )
+
+      await auditService.record({
+        action: "sequence_step_sent",
+        detail: "Sequence step sent to contact",
+        workspaceId: dispatch.workspaceId,
+        source: "sequence-scheduler:executeStep",
+      })
     } catch (error) {
       logger.error(
-        { error, dispatchId: dispatch.id },
+        { err: error, dispatchId: dispatch.id },
         "Failed to enqueue sendSequenceFlow; reverting dispatch",
       )
 
@@ -230,64 +304,11 @@ class DispatchConsumer {
 
 const consumer = new DispatchConsumer()
 
-let isShuttingDown = false
-
 async function startDispatchConsumer() {
   logger.info("Starting dispatch consumer")
 
-  try {
-    await ensureBootstrapped()
-    await consumer.start()
-  } catch (error) {
-    logger.error(error, "Error starting dispatch consumer")
-    throw error
-  }
+  await consumer.start()
 }
 
-async function stopDispatchConsumer() {
-  logger.info("Stopping dispatch consumer")
-
-  try {
-    await consumer.stop()
-    logger.info("Dispatch consumer stopped")
-  } catch (error) {
-    logger.error(error, "Error stopping dispatch consumer")
-    throw error
-  }
-}
-
-startDispatchConsumer().catch((error) => {
-  logger.error(error, "Error starting dispatch consumer")
-  process.exitCode = 1
-})
-
-const handleShutdownSignal = async (signal: "SIGINT" | "SIGTERM") => {
-  if (isShuttingDown) {
-    return
-  }
-  isShuttingDown = true
-
-  logger.info({ signal }, "Shutdown signal received")
-
-  try {
-    await stopDispatchConsumer()
-    process.exit(0)
-  } catch (error) {
-    logger.error(error, "Error during dispatch consumer shutdown")
-    process.exit(1)
-  }
-}
-
-process.on("SIGINT", () => {
-  handleShutdownSignal("SIGINT").catch((error) => {
-    logger.error(error, "Unhandled SIGINT shutdown error")
-    process.exit(1)
-  })
-})
-
-process.on("SIGTERM", () => {
-  handleShutdownSignal("SIGTERM").catch((error) => {
-    logger.error(error, "Unhandled SIGTERM shutdown error")
-    process.exit(1)
-  })
-})
+runWorker("sequence-consumer", startDispatchConsumer)
+onShutdown("sequence-consumer", () => consumer.stop())

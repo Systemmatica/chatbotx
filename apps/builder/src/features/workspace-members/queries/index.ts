@@ -1,12 +1,4 @@
-"use server"
-
-import { db, relationsFilterToSQL } from "@chatbotx.io/database/client"
-import { workspaceMemberModel } from "@chatbotx.io/database/schema"
-import {
-  getPaginationWithDefaults,
-  likeContains,
-} from "@chatbotx.io/database/utils"
-import { assertCurrentUserCanAccessChatbot } from "@/lib/auth/utils"
+import { workspaceMemberService } from "@chatbotx.io/business"
 import type {
   GetWorkspaceMemberRequest,
   GetWorkspaceMemberResponse,
@@ -15,78 +7,36 @@ import type {
 } from "../schema/query"
 import type { WorkspaceMemberResource } from "../schema/resource"
 
+/** A member's private Telegram chat id never reaches the browser. */
+const withoutTelegramChatId = <T extends object>(
+  member: T,
+): Omit<T, "telegramChatId"> => {
+  const { telegramChatId: _, ...rest } = member as T & {
+    telegramChatId?: string | null
+  }
+  return rest as Omit<T, "telegramChatId">
+}
+
 export async function listWorkspaceMembers(
   input: ListWorkspaceMembersRequest,
 ): Promise<ListWorkspaceMembersResponse> {
-  await assertCurrentUserCanAccessChatbot(input.workspaceId)
-
-  return await listWorkspaceMembersUnchecked(input)
-}
-
-/**
- * Lists workspace members without the session check — for callers that authorized the
- * workspace another way (workspace token).
- */
-export async function listWorkspaceMembersUnchecked(
-  input: ListWorkspaceMembersRequest,
-): Promise<ListWorkspaceMembersResponse> {
-  const pagination = getPaginationWithDefaults(input)
-
-  const where = {
-    workspaceId: input.workspaceId,
-    user: input.keyword
-      ? {
-          name: {
-            ilike: likeContains(input.keyword),
-          },
-        }
-      : undefined,
-  }
-
-  const [data, totalRows] = await Promise.all([
-    db.query.workspaceMemberModel.findMany({
-      ...pagination,
-      where,
-      // A member's private Telegram chat id never reaches the browser.
-      columns: { telegramChatId: false },
-      with: {
-        user: true,
-      },
-    }),
-    db.$count(
-      workspaceMemberModel,
-      relationsFilterToSQL(workspaceMemberModel, where),
-    ),
-  ])
-  const pageCount = Math.ceil(totalRows / pagination.limit)
-
-  return { data, pageCount }
+  const { data, pageCount } = await workspaceMemberService.listPaginated(input)
+  return { data: data.map(withoutTelegramChatId), pageCount }
 }
 
 export async function getWorkspaceMember(
   input: GetWorkspaceMemberRequest,
 ): Promise<GetWorkspaceMemberResponse | undefined> {
-  return await db.query.workspaceMemberModel.findFirst({
-    where: {
-      id: input.memberId,
-      workspaceId: input.workspaceId,
-    },
-    columns: { telegramChatId: false },
-    with: {
-      user: true,
-    },
+  const member = await workspaceMemberService.findByIdWithUser({
+    id: input.memberId,
+    workspaceId: input.workspaceId,
   })
+  return member && withoutTelegramChatId(member)
 }
 
 export const getAllWorkspaceMembers = async (userId: string) => {
-  const workspaceMembers = await db.query.workspaceMemberModel.findMany({
-    where: {
-      userId,
-    },
-    columns: { telegramChatId: false },
-    with: {
-      workspace: true,
-    },
+  const workspaceMembers = await workspaceMemberService.listByUserIdUncached({
+    userId,
   })
 
   const workspaces = workspaceMembers.map((member) => member.workspace)

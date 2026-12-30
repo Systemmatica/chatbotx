@@ -1,57 +1,57 @@
 export type {
   AttachmentLookupRow,
+  AttachmentParent,
   BulkCreateAttachmentInput,
   BulkPatchContentAttributesParams,
+  CommentListFilter,
   CreateAttachmentInput,
   CreateMessageInput,
   CreateMessageResult,
   DistributedLock,
+  EligibleDirectMessage,
+  EmailParentRow,
+  ExactTimeBound,
   FindAIContextMessagesOptions,
   FindAttachmentByIdParams,
+  FindEmailParentParams,
   FindLastByConversationOptions,
+  FindLastByConversationsOptions,
   FindManyByConversationOptions,
+  FindManyByRefsParams,
   FindManyBySourceIdsParams,
   FindMessageByIdParams,
+  FindOutgoingBeforeParams,
   FindRichResponseByButtonParams,
   FindTriggerMessageOptions,
   HardDeleteAllByContactInboxParams,
   HardDeleteAllByContactInboxResult,
+  HasIncomingBeforeParams,
   IMessageRepository,
+  LastMessageLookup,
+  ListCommentsQuery,
+  ListContactInboxMessagesQuery,
+  ListConversationMessagesQuery,
+  ListEligibleDirectMessagesParams,
+  ListedComment,
   ListIncomingTextsByContactInboxParams,
-  ListMessagesQuery,
+  MessageForTranslation,
+  MessageRef,
   MessageSourceRow,
+  MessageTextWithFileTypes,
   MessageWithAttachments,
+  OutgoingBotMessage,
+  PaginatedComments,
   PaginatedMessages,
   Pagination,
   PaginationCursor,
+  StoredMessageSourceRow,
+  TranslationContextMessage,
   UpdateAttachmentParams,
 } from "./message-repository"
+export {
+  compareEligibleDirectMessages,
+  type MessageQuotaMarkerKey,
+  messageQuotaMarkerKeys,
+} from "./message-repository"
 export * from "./message-repository.factory"
-
-export function getSafeSinceTime(
-  time: Date | string | number | undefined | null,
-  bufferMs?: number,
-): Date | undefined {
-  if (!time) {
-    return
-  }
-  // Queue payloads and JSON snapshots can turn Date values into ISO strings.
-  const ts = time instanceof Date ? time.getTime() : new Date(time).getTime()
-  if (!Number.isFinite(ts)) {
-    return
-  }
-
-  if (bufferMs !== undefined) {
-    // Explicit buffer: subtract then floor to hour start (e.g. 1-year lookback for AI context)
-    const date = new Date(ts - bufferMs)
-    date.setMinutes(0, 0, 0)
-    return date
-  }
-
-  // Default: floor to start of the previous hour — consistent ~1-2h lookback regardless
-  // of where in the current hour the call is made, avoiding variable shard scan windows.
-  const date = new Date(ts)
-  date.setMinutes(0, 0, 0)
-  date.setHours(date.getHours() - 1)
-  return date
-}
+export { getSafeSinceTime } from "./safe-since-time"

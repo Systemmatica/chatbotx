@@ -1,6 +1,9 @@
 "use client"
 
-import type { CustomFieldType } from "@chatbotx.io/database/partials"
+import {
+  type CustomFieldType,
+  channelTypes,
+} from "@chatbotx.io/database/partials"
 import {
   type GetUserDataStepSchema,
   getUserDataStepSchema,
@@ -33,6 +36,8 @@ import DelayUnitSelect from "../wait/components/delay-unit-select"
 
 type GetUserDataStepFormProps = {
   parentName: string
+  /** The node's channel; this form is nested and has no `beforeStep` of its own. */
+  channel?: string | null
   onSuccess?: () => void
   onCancel?: () => void
 }
@@ -47,8 +52,13 @@ function resolveOutputFieldTypes(
   return
 }
 
+function supportsContactHint(replyFormat: string): boolean {
+  return replyFormat === ReplyFormat.phone || replyFormat === ReplyFormat.email
+}
+
 const GetUserDataStepForm = ({
   parentName,
+  channel,
   onSuccess,
   onCancel,
 }: GetUserDataStepFormProps) => {
@@ -78,9 +88,13 @@ const GetUserDataStepForm = ({
     [t],
   )
 
+  const beforeStepChannel = getParentValues("beforeStep")?.channel
+  const isVoice = beforeStepChannel === channelTypes.enum.voice
+  const hidesSkip = isVoice || beforeStepChannel === channelTypes.enum.sms
   const autoSkip = useWatch({ name: "autoSkip", control: form.control })
   const replyFormat = useWatch({ name: "replyFormat", control: form.control })
   const outputFieldTypes = resolveOutputFieldTypes(replyFormat)
+  const showHintAvailable = supportsContactHint(replyFormat)
 
   const handleCancel = () => {
     form.reset()
@@ -93,9 +107,17 @@ const GetUserDataStepForm = ({
     setParentValue(`${parentName}.outputFieldId`, data.outputFieldId)
     setParentValue(`${parentName}.retryMessage`, data.retryMessage)
     setParentValue(`${parentName}.skipButtonLabel`, data.skipButtonLabel)
+    setParentValue(
+      `${parentName}.showHint`,
+      supportsContactHint(data.replyFormat) && Boolean(data.showHint),
+    )
     setParentValue(`${parentName}.autoSkip`, data.autoSkip)
     setParentValue(`${parentName}.autoSkipTimeValue`, data.autoSkipTimeValue)
     setParentValue(`${parentName}.autoSkipTimeUnit`, data.autoSkipTimeUnit)
+    setParentValue(
+      `${parentName}.autoSkipFailAttempts`,
+      data.autoSkipFailAttempts,
+    )
     onSuccess?.()
   }
 
@@ -106,6 +128,11 @@ const GetUserDataStepForm = ({
         onSubmit={form.handleSubmit(onSubmit)}
       >
         <SelectField
+          description={
+            replyFormat === ReplyFormat.location
+              ? t("fields.replyFormat.locationDescription")
+              : undefined
+          }
           label={t("fields.replyFormat.label")}
           name="replyFormat"
           options={replyFormatOptions}
@@ -115,6 +142,7 @@ const GetUserDataStepForm = ({
         <CustomFieldField
           customFieldTypes={outputFieldTypes}
           emptyText={t("actions.noRecordFound")}
+          includeBotFields
           label={t("fields.outputCustomField.label")}
           name="outputFieldId"
           placeholder={t("actions.pleaseSelect")}
@@ -122,14 +150,33 @@ const GetUserDataStepForm = ({
         />
 
         <TiptapEditorField
+          channel={channel}
+          includeBotFieldVariables
           label={t("fields.retryMessage.label")}
           name="retryMessage"
+          textFormatting
         />
 
-        <InputField
-          label={t("fields.skipButtonLabel.label")}
-          name="skipButtonLabel"
-        />
+        {isVoice ? (
+          <p className="text-muted-foreground text-sm">
+            {t("flows.getUserData.voiceHint")}
+          </p>
+        ) : (
+          !hidesSkip && (
+            <InputField
+              label={t("fields.skipButtonLabel.label")}
+              name="skipButtonLabel"
+            />
+          )
+        )}
+
+        {showHintAvailable && (
+          <SwitchField
+            description={t("fields.showHint.description")}
+            label={t("fields.showHint.label")}
+            name="showHint"
+          />
+        )}
 
         <SwitchField label={t("fields.autoSkip.label")} name="autoSkip" />
 
@@ -184,14 +231,19 @@ const GetUserDataStepForm = ({
 const GetUserDataStepEditor = ({ parentName }: { parentName: string }) => {
   const t = useTranslations()
   const [open, setOpen] = useState(false)
+  // Read here, in the node form: the dialog's own form has no `beforeStep`.
+  const channel = useWatch({ name: "beforeStep.channel" })
 
   return (
     <BaseStepEditor icon={KeyboardIcon} title={t("flows.actions.getUserData")}>
       <div className="flex flex-col gap-3">
         <TiptapEditorField
+          channel={channel}
+          includeBotFieldVariables
           label={t("fields.messages.label")}
           name={`${parentName}.message`}
           required
+          textFormatting
         />
 
         <Dialog onOpenChange={setOpen} open={open}>
@@ -211,6 +263,7 @@ const GetUserDataStepEditor = ({ parentName }: { parentName: string }) => {
             </DialogHeader>
 
             <GetUserDataStepForm
+              channel={channel}
               onCancel={() => setOpen(false)}
               onSuccess={() => setOpen(false)}
               parentName={parentName}

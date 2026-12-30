@@ -1,14 +1,14 @@
 import { isImageUrl } from "@chatbotx.io/ai"
 import { findOrFail } from "@chatbotx.io/database/client"
 import { conversationModel } from "@chatbotx.io/database/schema"
+import type { MetadataPayload } from "@chatbotx.io/flow-config"
 import {
   type BotResponseTrackingContext,
   ChatJobAction,
   chatQueue,
-  getRedisConnection,
+  getQueueEvents,
   queueNames,
 } from "@chatbotx.io/worker-config"
-import { QueueEvents } from "bullmq"
 import { env } from "../../env"
 import { logger } from "../../lib/logger"
 
@@ -19,29 +19,11 @@ import { logger } from "../../lib/logger"
 // worker lockDuration in env.ts.
 const CHAT_JOB_WAIT_TIMEOUT_MS = env.CHAT_JOB_WAIT_TIMEOUT_MS
 
-let chatQueueEvents: QueueEvents | null = null
-
-function getChatQueueEvents(): QueueEvents {
-  if (chatQueueEvents) {
-    return chatQueueEvents
-  }
-
-  chatQueueEvents = new QueueEvents(queueNames.enum.chat, {
-    connection: getRedisConnection().duplicate(),
-  })
-  return chatQueueEvents
-}
-
-export async function closeChatQueueEvents(): Promise<void> {
-  if (chatQueueEvents) {
-    await chatQueueEvents.close()
-    chatQueueEvents = null
-  }
-}
-
 type SendMessageOptions = {
   forceUrl?: boolean
   storagePath?: string
+  metadata?: MetadataPayload
+  isBulkBroadcast?: boolean
 }
 
 async function enqueueChatMessage(
@@ -73,6 +55,8 @@ async function enqueueChatMessage(
     data: {
       ...data,
       conversation,
+      metadata: options?.metadata,
+      isBulkBroadcast: options?.isBulkBroadcast,
     },
   })
 }
@@ -104,7 +88,10 @@ async function awaitChatJob(
   }
 
   try {
-    await job.waitUntilFinished(getChatQueueEvents(), CHAT_JOB_WAIT_TIMEOUT_MS)
+    await job.waitUntilFinished(
+      getQueueEvents(queueNames.enum.chat),
+      CHAT_JOB_WAIT_TIMEOUT_MS,
+    )
   } catch (err) {
     // A stalled chat worker surfaces here as a burst of these timeouts — the
     // real backlog signal. Swallowed so the flow still advances in order.

@@ -15,13 +15,19 @@ const { MockSendGridApiError, mockRunAction } = vi.hoisted(() => {
 })
 
 // ---- mock: database client -----------------------------------------------
+vi.mock("@/lib/tenant/request-tenant", () => ({
+  resolveRequestTenantId: async () => "root-tenant",
+  canOpenWorkspaceOnHost: () => true,
+  filterWorkspacesForHost: <T>(items: T[]) => items,
+}))
+
 vi.mock("@chatbotx.io/database/client", () => ({
   db: {
     query: {
       workspaceMemberModel: {
         findFirst: vi.fn(async () => ({
-          workspace: { id: "ws-1" },
-          workspaceId: "ws-1",
+          workspace: { id: "123" },
+          workspaceId: "123",
           userId: "user-1",
         })),
       },
@@ -67,6 +73,12 @@ vi.mock("@chatbotx.io/worker-config", () => ({
     coexistMessengerSync: "coexistMessengerSync",
     coexistInstagramSync: "coexistInstagramSync",
   },
+  NotificationJobAction: {
+    notifyPostFailed: "notifyPostFailed",
+    notifyPostNeedsReview: "notifyPostNeedsReview",
+  },
+  // Referenced at module scope by packages/business's channel-post export-options.
+  exportChannelPostCommentsDedupes: ["kindDefault", "byValue", "none"],
   PURGE_WORKSPACES_INTERVAL_MINUTES: 30,
 }))
 
@@ -118,8 +130,8 @@ describe("integrationSendGridAPI", () => {
     ;(
       db.query.workspaceMemberModel.findFirst as ReturnType<typeof vi.fn>
     ).mockResolvedValue({
-      workspace: { id: "ws-1" },
-      workspaceId: "ws-1",
+      workspace: { id: "123" },
+      workspaceId: "123",
       userId: "user-1",
     })
     mockGetSendGridContext.mockResolvedValue(stubSendGridCtx)
@@ -134,7 +146,7 @@ describe("integrationSendGridAPI", () => {
       })
       const result = await call(
         integrationSendGridAPI.listLists,
-        { workspaceId: "ws-1" },
+        { workspaceId: "123" },
         { context: stubCtx },
       )
       expect(result.data).toHaveLength(1)
@@ -152,7 +164,7 @@ describe("integrationSendGridAPI", () => {
       })
       await call(
         integrationSendGridAPI.listLists,
-        { workspaceId: "ws-1", pageToken: "tok-abc" },
+        { workspaceId: "123", pageToken: "tok-abc" },
         { context: stubCtx },
       )
       expect(mockRunAction).toHaveBeenCalledWith(
@@ -170,7 +182,7 @@ describe("integrationSendGridAPI", () => {
       await expect(
         call(
           integrationSendGridAPI.listLists,
-          { workspaceId: "ws-1" },
+          { workspaceId: "123" },
           { context: stubCtx },
         ),
       ).rejects.toMatchObject({ code: "TOO_MANY_REQUESTS" })
@@ -183,7 +195,7 @@ describe("integrationSendGridAPI", () => {
       await expect(
         call(
           integrationSendGridAPI.listLists,
-          { workspaceId: "ws-1" },
+          { workspaceId: "123" },
           { context: stubCtx },
         ),
       ).rejects.toThrow("server error")
@@ -196,7 +208,7 @@ describe("integrationSendGridAPI", () => {
       await expect(
         call(
           integrationSendGridAPI.listLists,
-          { workspaceId: "ws-1" },
+          { workspaceId: "123" },
           { context: stubCtx },
         ),
       ).rejects.toThrow("SendGrid integration not found")
@@ -210,7 +222,7 @@ describe("integrationSendGridAPI", () => {
       ])
       const result = await call(
         integrationSendGridAPI.listCustomFields,
-        { workspaceId: "ws-1" },
+        { workspaceId: "123" },
         { context: stubCtx },
       )
       expect(result.data).toEqual([
@@ -225,7 +237,7 @@ describe("integrationSendGridAPI", () => {
       await expect(
         call(
           integrationSendGridAPI.listCustomFields,
-          { workspaceId: "ws-1" },
+          { workspaceId: "123" },
           { context: stubCtx },
         ),
       ).rejects.toMatchObject({ code: "TOO_MANY_REQUESTS" })
@@ -238,7 +250,7 @@ describe("integrationSendGridAPI", () => {
       await expect(
         call(
           integrationSendGridAPI.listCustomFields,
-          { workspaceId: "ws-1" },
+          { workspaceId: "123" },
           { context: stubCtx },
         ),
       ).rejects.toThrow("SendGrid integration not found")

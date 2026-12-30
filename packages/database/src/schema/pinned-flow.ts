@@ -39,6 +39,10 @@ export const pinnedFlowModel = pgTable(
       table.workspaceId.asc().nullsLast(),
       table.flowId.asc().nullsLast(),
     ),
+    index("PinnedFlow_workspaceId_idx").using(
+      "btree",
+      table.workspaceId.asc().nullsLast(),
+    ),
     index("PinnedFlow_flowId_idx").using(
       "btree",
       table.flowId.asc().nullsLast(),

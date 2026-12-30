@@ -1,0 +1,47 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "b946e7ec-9d6a-4d5e-ac1b-72169a083e18",
+  "prevIds": [
+    "d086da49-090d-48b5-b61d-4e3c63ab0d70"
+  ],
+  "footprints": [
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "Reflink",
+        "widgetLogoBackgroundColor"
+      ],
+      "writes": [
+        "s|col|public.Reflink.widgetLogoBackgroundColor",
+        "n|col|public.Reflink.widgetLogoBackgroundColor",
+        "e|col|public.Reflink.widgetLogoBackgroundColor"
+      ],
+      "reads": [
+        "n|tbl|public.Reflink",
+        "n|sch|public"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "Reflink",
+        "name": "widgetLogoBackgroundColor",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    }
+  ]
+}

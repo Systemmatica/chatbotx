@@ -12,7 +12,7 @@ import { toast } from "sonner"
 import { useAuthErrorToast } from "@/features/auth/lib/use-auth-error-toast"
 import { authClient } from "@/lib/auth/auth-client"
 import { resolveSafeCallbackUrl } from "@/lib/safe-callback-url"
-import { type MagicLinkRequest, magicLinkRequest } from "../schemas/action"
+import { type MagicLinkRequest, magicLinkRequest } from "../schema/action"
 
 export const MagicLinkSignIn = () => {
   const t = useTranslations()

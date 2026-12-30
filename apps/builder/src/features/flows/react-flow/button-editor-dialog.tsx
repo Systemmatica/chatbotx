@@ -1,24 +1,13 @@
 "use client"
 
 import {
-  BUTTON_LABEL_MAX,
   type ButtonStepInput,
   type ButtonStepProps,
   type ButtonType,
   buttonStepSchema,
   buttonTypes,
   type FlowNode,
-  nodeTypeSchema,
-  type OpenWebsiteStepSchema,
-  openWebsiteStepDefaultFn,
-  performActionNodeDefaultFn,
-  type StartAnotherNodeStepSchema,
-  type StartExternalFlowStepSchema,
-  type StartExternalNodeStepSchema,
-  sendMessageNodeDefaultFn,
-  startAnotherNodeStepDefaultFn,
-  startExternalFlowStepDefaultFn,
-  startExternalNodeStepDefaultFn,
+  resolveSendTextLengthLimits,
   stepTypes,
 } from "@chatbotx.io/flow-config"
 import { InputField } from "@chatbotx.io/ui/components/form/input-field"
@@ -51,15 +40,41 @@ import {
   useWatch,
 } from "react-hook-form"
 import { setProperty } from "@/lib/object-util"
+import {
+  ButtonEditorChannelContext,
+  useButtonEditorChannel,
+} from "./button-editor-channel"
+import {
+  ButtonStyleField,
+  resolveButtonStylePicker,
+} from "./button-style-field"
 import RecursiveDropdownMenu from "./components/recursive-dropdown-menu"
+import {
+  useCreateButtonTarget,
+  useHandleEdges,
+} from "./hooks/use-button-target"
+import { useMenuAiPlatform } from "./hooks/use-menu-ai-platform"
 import { sendMessageEditorMenusWithButton } from "./nodes/send-message/menu"
 import type { MenuItem } from "./nodes/types"
 import { allSteps, DynamicStepEditor } from "./steps"
-import { allButtonsConfig } from "./steps/button-config"
+import { allButtonsConfig, offeredButtonsConfig } from "./steps/button-config"
 import { SpreadsheetDialogProvider } from "./steps/spreadsheet/components/spreadsheet-dialog-context"
 import { useStepStore } from "./stores/step-store-provider"
 
-function AllButtonOptions({
+/**
+ * The channel a node sends on, or `undefined` for a node type that carries no
+ * `chooseChannel` beforeStep. Narrowed with `in` because `FlowNode["data"]` is
+ * a union that React Flow's `Node<Data>` does not discriminate by `type`.
+ */
+function resolveNodeChannel(node: FlowNode | null): string | undefined {
+  const details = node?.data?.details
+  const beforeStep =
+    details && "beforeStep" in details ? details.beforeStep : null
+
+  return beforeStep && "channel" in beforeStep ? beforeStep.channel : undefined
+}
+
+export function AllButtonOptions({
   onChooseButton,
   hiddenButtonTypes,
 }: {
@@ -67,15 +82,11 @@ function AllButtonOptions({
   hiddenButtonTypes?: ButtonType[]
 }) {
   const t = useTranslations()
-  const allButtons = useMemo(() => {
-    const configs = allButtonsConfig(t)
-    if (!hiddenButtonTypes || hiddenButtonTypes.length === 0) {
-      return configs
-    }
-    return configs.filter(
-      (buttonConfig) => !hiddenButtonTypes.includes(buttonConfig.buttonType),
-    )
-  }, [t, hiddenButtonTypes])
+  const channel = useButtonEditorChannel()
+  const allButtons = useMemo(
+    () => offeredButtonsConfig(t, { channel, hiddenButtonTypes }),
+    [t, hiddenButtonTypes, channel],
+  )
 
   return (
     <div className="flex flex-col gap-1.5">
@@ -95,18 +106,20 @@ function AllButtonOptions({
   )
 }
 
-function ActiveButton({
+export function ActiveButton({
   buttonType,
   onChooseButton,
+  beforeStepName = "beforeStep",
 }: {
   buttonType: ButtonType
   onChooseButton: (buttonType: ButtonType | null) => void
+  beforeStepName?: string
 }) {
   const t = useTranslations()
   const allButtons = useMemo(() => allButtonsConfig(t), [t])
   const activeButton = allButtons.find((bt) => bt.buttonType === buttonType)
   const { getValues } = useFormContext()
-  const beforeStep = getValues("beforeStep")
+  const beforeStep = getValues(beforeStepName)
 
   if (!activeButton) {
     return null
@@ -131,15 +144,31 @@ function ActiveButton({
       </div>
 
       {beforeStep && (
-        <DynamicStepEditor parentName="beforeStep" type={beforeStep.stepType} />
+        <DynamicStepEditor
+          parentName={beforeStepName}
+          type={beforeStep.stepType}
+        />
       )}
     </div>
   )
 }
 
-function ButtonSteps() {
+function ButtonSteps({
+  buttonType,
+  channel,
+}: {
+  buttonType: ButtonType
+  channel?: string
+}) {
   const t = useTranslations()
+  const aiPlatform = useMenuAiPlatform()
   const { control } = useFormContext()
+  const allowsSteps = useMemo(
+    () =>
+      allButtonsConfig(t).find((config) => config.buttonType === buttonType)
+        ?.allowsSteps !== false,
+    [t, buttonType],
+  )
   const { fields, append, remove } = useFieldArray({
     control,
     name: "steps",
@@ -156,6 +185,10 @@ function ButtonSteps() {
     },
     [append],
   )
+
+  if (!allowsSteps) {
+    return null
+  }
 
   return (
     <div className="mt-2 flex flex-col gap-2">
@@ -193,7 +226,7 @@ function ButtonSteps() {
         />
         <DropdownMenuContent className="w-max">
           <RecursiveDropdownMenu
-            data={sendMessageEditorMenusWithButton(t)}
+            data={sendMessageEditorMenusWithButton(t, channel, aiPlatform)}
             onClick={onAddAction}
           />
         </DropdownMenuContent>
@@ -207,34 +240,9 @@ export function ButtonEditorDialog() {
 
   const t = useTranslations()
 
-  const { getNodes, addNodes, setEdges, updateNodeData, screenToFlowPosition } =
-    useReactFlow()
-
-  const refreshEdge = useCallback(
-    (buttonId: string, sourceNodeId: string, targetNodeId: string) => {
-      setEdges((currentEdges) => [
-        ...currentEdges.filter((edge) => edge.sourceHandle !== buttonId),
-        {
-          id: buttonId,
-          source: sourceNodeId,
-          target: targetNodeId,
-          sourceHandle: buttonId,
-          targetHandle: targetNodeId,
-          type: "buttonedge",
-        },
-      ])
-    },
-    [setEdges],
-  )
-
-  const removeEdge = useCallback(
-    (buttonId: string) => {
-      setEdges((currentEdges) =>
-        currentEdges.filter((edge) => edge.sourceHandle !== buttonId),
-      )
-    },
-    [setEdges],
-  )
+  const { getNodes, updateNodeData } = useReactFlow()
+  const { refreshEdge, removeEdge } = useHandleEdges()
+  const createButtonTarget = useCreateButtonTarget()
   const buttonPath = useStepStore((state) => state.buttonPath)
   const setButtonPath = useStepStore((state) => state.setButtonPath)
   const buttonInitialData = useStepStore((state) => state.buttonInitialData)
@@ -255,6 +263,25 @@ export function ButtonEditorDialog() {
   const { setValue, getValues, control } = form
   const buttonType = useWatch({ control, name: "buttonType" })
   const buttonId = useWatch({ control, name: "id" })
+
+  // The dialog lives outside the node's form (frame.tsx), so the channel is
+  // read off the selected node rather than watched — `buttonPath` is already
+  // rooted at `data.details`, and it also says whether this is a node-level
+  // quick reply or a button attached to a step. The visible counter sits on
+  // the button itself (steps/button/editor.tsx); this only caps the input.
+  const isQuickReply = buttonPath?.startsWith("data.details.quickReplies")
+  const channel = resolveNodeChannel(activeNode)
+  const labelMax = useMemo(() => {
+    const limits = resolveSendTextLengthLimits({ channel })
+
+    return isQuickReply ? limits.quickReplyLabel : limits.buttonLabel
+  }, [channel, isQuickReply])
+  // Only on a channel whose policy declares styles; elsewhere a stored style
+  // is left as is and ignored when sending.
+  const styleSupport = resolveButtonStylePicker({
+    channel,
+    isQuickReply: !!isQuickReply,
+  })
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: wip
   useEffect(() => {
@@ -296,7 +323,12 @@ export function ButtonEditorDialog() {
       if (currentButtonId && targetNodeId) {
         refreshEdge(currentButtonId, activeNode.id, targetNodeId)
       }
-    } else if (currentButtonId) {
+    } else if (
+      currentButtonId &&
+      values.beforeStep?.stepType !== stepTypes.enum.openMiniApp
+    ) {
+      // An Open Mini App button keeps the edge the user drew: it says where
+      // the flow continues once the Mini App is submitted.
       // Any action besides a node jump (openWebsite, startExternalFlow,
       // startExternalNode, ...) fully handles its own routing on the worker
       // side. Clear a leftover edge from a previous startAnotherNode/
@@ -351,108 +383,46 @@ export function ButtonEditorDialog() {
 
   const onChooseButton = useCallback(
     (selectedButtonType: ButtonType | null) => {
-      const allNodes = getNodes() as FlowNode[]
-
       setValue("buttonType", selectedButtonType)
       setValue("steps", [])
       setValue("beforeStep", null)
+      if (!selectedButtonType) {
+        return
+      }
 
-      const position = screenToFlowPosition({
-        x: window.innerWidth - 400,
-        y: 100,
-      })
+      const created = createButtonTarget(selectedButtonType)
+      if (!created) {
+        return
+      }
 
-      let newNode: FlowNode | null = null
-      let beforeStep:
-        | StartAnotherNodeStepSchema
-        | OpenWebsiteStepSchema
-        | StartExternalFlowStepSchema
-        | StartExternalNodeStepSchema
-        | null = null
+      setValue("beforeStep", created.beforeStep)
 
-      switch (selectedButtonType) {
-        case buttonTypes.enum.sendMessage: {
-          const nodeCount = allNodes.filter(
-            (node) => node.type === nodeTypeSchema.enum.sendMessage,
-          ).length
-          newNode = sendMessageNodeDefaultFn({
-            nodeProps: {
-              position,
-            },
-            dataProps: {
-              name: `${t("actions.sendMessage")} #${nodeCount + 1}`,
-            },
-          })
-          beforeStep = startAnotherNodeStepDefaultFn({
-            nodeId: newNode.id,
-            viewOnly: true,
-          })
-          break
-        }
-        case buttonTypes.enum.performAction: {
-          const nodeCount = allNodes.filter(
-            (node) => node.type === nodeTypeSchema.enum.performAction,
-          ).length
-          newNode = performActionNodeDefaultFn({
-            nodeProps: {
-              position,
-            },
-            dataProps: {
-              name: `${t("flows.actions.performAction")} #${nodeCount + 1}`,
-            },
-          })
-          beforeStep = startAnotherNodeStepDefaultFn({
-            nodeId: newNode.id,
-            viewOnly: true,
-          })
-          break
-        }
-        case buttonTypes.enum.startExternalFlow: {
-          beforeStep = startExternalFlowStepDefaultFn()
-          break
-        }
-        case buttonTypes.enum.openWebsite: {
-          beforeStep = openWebsiteStepDefaultFn()
-          break
-        }
-        case buttonTypes.enum.startExternalNode: {
-          beforeStep = startExternalNodeStepDefaultFn()
-          break
-        }
-        case buttonTypes.enum.startAnotherNode: {
-          beforeStep = startAnotherNodeStepDefaultFn()
-          break
-        }
-        default: {
-          return
+      // Switching to Open Mini App starts with no edge: one left over from a
+      // previous Send Message / Start Another Node config would otherwise
+      // become where the flow continues after the Mini App is submitted.
+      if (selectedButtonType === buttonTypes.enum.openMiniApp) {
+        const currentButtonId = getValues("id") as string
+        if (currentButtonId) {
+          removeEdge(currentButtonId)
         }
       }
 
-      if (beforeStep) {
-        setValue("beforeStep", beforeStep)
-      }
-
-      if (newNode) {
-        addNodes([newNode])
-
+      if (created.newNode) {
         const currentButtonId = getValues("id") as string
         if (currentButtonId && activeNode) {
-          refreshEdge(currentButtonId, activeNode.id, newNode.id)
+          refreshEdge(currentButtonId, activeNode.id, created.newNode.id)
         }
-
         onSave()
       }
     },
     [
       activeNode,
-      addNodes,
-      getNodes,
+      createButtonTarget,
       getValues,
       onSave,
       refreshEdge,
-      screenToFlowPosition,
+      removeEdge,
       setValue,
-      t,
     ],
   )
 
@@ -470,44 +440,50 @@ export function ButtonEditorDialog() {
         </DialogHeader>
 
         <Form {...form}>
-          <SpreadsheetDialogProvider>
-            <form
-              className="flex w-full flex-col gap-4"
-              onSubmit={(e) => {
-                e.stopPropagation()
-                return form.handleSubmit(onSave)(e)
-              }}
-            >
-              <InputField
-                disabled={!!buttonEditorConfig?.lockLabel}
-                label={t("fields.name.label")}
-                maxLength={BUTTON_LABEL_MAX}
-                name="label"
-                required
-              />
+          <ButtonEditorChannelContext.Provider value={channel}>
+            <SpreadsheetDialogProvider>
+              <form
+                className="flex w-full flex-col gap-4"
+                onSubmit={(e) => {
+                  e.stopPropagation()
+                  return form.handleSubmit(onSave)(e)
+                }}
+              >
+                <InputField
+                  disabled={!!buttonEditorConfig?.lockLabel}
+                  label={t("fields.name.label")}
+                  maxLength={labelMax}
+                  name="label"
+                  required
+                />
 
-              <div className="mt-2 font-medium">
-                {t("fields.button.whenPressed")}
-              </div>
+                {styleSupport ? (
+                  <ButtonStyleField support={styleSupport} />
+                ) : null}
 
-              {buttonType ? (
-                <div className="flex flex-col gap-2">
-                  <ActiveButton
-                    buttonType={buttonType}
+                <div className="mt-2 font-medium">
+                  {t("fields.button.whenPressed")}
+                </div>
+
+                {buttonType ? (
+                  <div className="flex flex-col gap-2">
+                    <ActiveButton
+                      buttonType={buttonType}
+                      onChooseButton={onChooseButton}
+                    />
+                    <ButtonSteps buttonType={buttonType} channel={channel} />
+                  </div>
+                ) : (
+                  <AllButtonOptions
+                    hiddenButtonTypes={
+                      buttonEditorConfig?.hiddenButtonTypes ?? undefined
+                    }
                     onChooseButton={onChooseButton}
                   />
-                  <ButtonSteps />
-                </div>
-              ) : (
-                <AllButtonOptions
-                  hiddenButtonTypes={
-                    buttonEditorConfig?.hiddenButtonTypes ?? undefined
-                  }
-                  onChooseButton={onChooseButton}
-                />
-              )}
-            </form>
-          </SpreadsheetDialogProvider>
+                )}
+              </form>
+            </SpreadsheetDialogProvider>
+          </ButtonEditorChannelContext.Provider>
         </Form>
 
         <DialogFooter>

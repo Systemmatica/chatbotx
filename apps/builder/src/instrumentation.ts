@@ -10,13 +10,21 @@ export async function register() {
     return
   }
 
-  // instrumentation also runs in the edge runtime, where process.exit doesn't
-  // exist — only gate on the license in the nodejs runtime.
   if (process.env.NEXT_RUNTIME === "nodejs") {
+    // This node-only module reaches the database, so it cannot be statically
+    // traced into the Edge instrumentation bundle.
     const { assertLicenseAtStartup } = await import(
       "@chatbotx.io/business/license-startup"
     )
+    const { bootstrapPlatformAdminAtStartup } = await import(
+      "@chatbotx.io/business/platform-admin/startup"
+    )
+    // Stops the server when the Posts AI video limits cannot both hold (scenes
+    // against seconds); each bound is already checked by `env.ts`.
+    const { postAiLimits } = await import("@chatbotx.io/utils/post-ai-limits")
+    postAiLimits()
     await assertLicenseAtStartup()
+    await bootstrapPlatformAdminAtStartup()
 
     // Staff Telegram notifier: point the bot's webhook at this builder on
     // every boot (idempotent). Not awaited so a slow or unreachable Telegram

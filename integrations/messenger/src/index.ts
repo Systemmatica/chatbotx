@@ -4,17 +4,34 @@ export {
   editComment,
   hideComment,
   likeComment,
-  sendComment,
+  replyToComment,
   sendPrivateReply,
 } from "./apis/comment"
+export * from "./apis/comment-helper"
 export {
   ensureMessengerWhitelistedDomain,
+  logMessengerWelcomeProfile,
   normalizeMessengerWhitelistedDomain,
 } from "./apis/page"
 export { getPostDetails } from "./apis/post"
+export {
+  buildSystemUserCandidates,
+  inspectAccessToken,
+  listSystemUserPages,
+  readTokenApp,
+  readTokenSubject,
+} from "./apis/system-user"
 export { getUserInboxLink } from "./apis/user-inbox-link"
+export { DEFAULT_API_VERSION } from "./constants"
 export * from "./integration"
-export { isRevokedTokenError, mapToChannelError } from "./lib/error-mapper"
+export {
+  classifyAppInspectionFailure,
+  isDisconnectSafeError,
+  isRevokedTokenError,
+  isThreadControlRejection,
+  mapToChannelError,
+  THREAD_CONTROL_REJECTION_SUBCODES,
+} from "./lib/error-mapper"
 export {
   messengerMenusToCallToActions,
   type PersistentMenuItem,
@@ -31,3 +48,5 @@ export type {
   MessengerProfileRequest,
   MessengerWebhookEvent,
 } from "./schema"
+export { isSystemUserAuth, loginTypeOf } from "./schema"
+export * from "./scopes"

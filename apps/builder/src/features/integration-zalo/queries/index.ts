@@ -1,5 +1,7 @@
-import type { IntegrationZaloResource } from "@chatbotx.io/business"
-import { db } from "@chatbotx.io/database/client"
+import {
+  type IntegrationZaloResource,
+  zaloIntegrationService,
+} from "@chatbotx.io/business"
 import type { IntegrationZaloModel } from "@chatbotx.io/database/types"
 import { assertCurrentUserCanAccessChatbot } from "@/lib/auth/utils"
 
@@ -10,26 +12,28 @@ export const findIntegrationZalo = async ({
 }): Promise<IntegrationZaloResource | null> => {
   await assertCurrentUserCanAccessChatbot(workspaceId)
 
-  return (
-    (await db.query.integrationZaloModel.findFirst({
-      where: {
-        workspaceId,
-      },
-    })) ?? null
-  )
+  return (await zaloIntegrationService.findByWorkspaceId(workspaceId)) ?? null
 }
+
+/** What the settings table renders. Rows carry `auth`, so never return them whole. */
+export type IntegrationZaloListItem = Pick<
+  IntegrationZaloModel,
+  "id" | "inboxId" | "name" | "tokenRefreshError"
+>
 
 export const listIntegrationZalo = async ({
   where,
 }: {
   where: Partial<Pick<IntegrationZaloModel, "workspaceId" | "id">>
-}): Promise<{ data: IntegrationZaloModel[] }> => {
-  const data = await db.query.integrationZaloModel.findMany({
-    where,
-    orderBy: {
-      createdAt: "asc",
-    },
-  })
+}): Promise<{ data: IntegrationZaloListItem[] }> => {
+  const data = await zaloIntegrationService.listByWorkspace(where)
 
-  return { data }
+  return {
+    data: data.map((row) => ({
+      id: row.id,
+      inboxId: row.inboxId,
+      name: row.name,
+      tokenRefreshError: row.tokenRefreshError,
+    })),
+  }
 }

@@ -10,7 +10,7 @@ import { AddContactForm } from "./add-contact-note-form"
 import { ContactNoteList } from "./contact-notes-list"
 import { DeleteContactNoteDialog } from "./delete-contact-note-dialog"
 import { EditContactForm } from "./edit-contact-note-form"
-import type { ContactNoteResource } from "./schemas/resource"
+import type { ContactNoteResource } from "./schema/resource"
 
 const contactNoteModes = z.enum(["list", "add", "edit", "delete"])
 type ContactNoteMode = z.infer<typeof contactNoteModes>

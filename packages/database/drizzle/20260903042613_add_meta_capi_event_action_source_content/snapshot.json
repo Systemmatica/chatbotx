@@ -1,0 +1,521 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "da447af0-0dfe-46fe-9d54-ba3095bd9ee1",
+  "prevIds": [
+    "f40180a7-aff9-4f16-9af0-f8a08c7947c2"
+  ],
+  "footprints": [
+    {
+      "statementType": "alter_enum",
+      "statementTarget": [
+        "enum",
+        "public",
+        "broadcastStatus"
+      ],
+      "writes": [
+        "s|enum|public.broadcastStatus"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "drop_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "PlatformCredential"
+      ],
+      "writes": [
+        "s|fk|public.PlatformCredential.Credential_userId_User_id_fkey",
+        "n|fk|public.PlatformCredential.Credential_userId_User_id_fkey",
+        "e|fk|public.PlatformCredential.Credential_userId_User_id_fkey",
+        "n|con|public.PlatformCredential.Credential_userId_User_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.PlatformCredential",
+        "n|sch|public",
+        "e|col|public.PlatformCredential.userId"
+      ]
+    },
+    {
+      "statementType": "drop_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "Workspace"
+      ],
+      "writes": [
+        "s|fk|public.Workspace.Workspace_userId_User_id_fkey",
+        "n|fk|public.Workspace.Workspace_userId_User_id_fkey",
+        "e|fk|public.Workspace.Workspace_userId_User_id_fkey",
+        "n|con|public.Workspace.Workspace_userId_User_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.Workspace",
+        "n|sch|public",
+        "e|col|public.Workspace.ownerId"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "Broadcast",
+        "handoffCompletedAt"
+      ],
+      "writes": [
+        "s|col|public.Broadcast.handoffCompletedAt",
+        "n|col|public.Broadcast.handoffCompletedAt",
+        "e|col|public.Broadcast.handoffCompletedAt"
+      ],
+      "reads": [
+        "n|tbl|public.Broadcast",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "Broadcast",
+        "deletedAt"
+      ],
+      "writes": [
+        "s|col|public.Broadcast.deletedAt",
+        "n|col|public.Broadcast.deletedAt",
+        "e|col|public.Broadcast.deletedAt"
+      ],
+      "reads": [
+        "n|tbl|public.Broadcast",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "Broadcast",
+        "resumeCount"
+      ],
+      "writes": [
+        "s|col|public.Broadcast.resumeCount",
+        "n|col|public.Broadcast.resumeCount",
+        "e|col|public.Broadcast.resumeCount"
+      ],
+      "reads": [
+        "n|tbl|public.Broadcast",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "MetaCapiEvent",
+        "actionSource"
+      ],
+      "writes": [
+        "s|col|public.MetaCapiEvent.actionSource",
+        "n|col|public.MetaCapiEvent.actionSource",
+        "e|col|public.MetaCapiEvent.actionSource"
+      ],
+      "reads": [
+        "n|tbl|public.MetaCapiEvent",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "MetaCapiEvent",
+        "contentType"
+      ],
+      "writes": [
+        "s|col|public.MetaCapiEvent.contentType",
+        "n|col|public.MetaCapiEvent.contentType",
+        "e|col|public.MetaCapiEvent.contentType"
+      ],
+      "reads": [
+        "n|tbl|public.MetaCapiEvent",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "MetaCapiEvent",
+        "contentIds"
+      ],
+      "writes": [
+        "s|col|public.MetaCapiEvent.contentIds",
+        "n|col|public.MetaCapiEvent.contentIds",
+        "e|col|public.MetaCapiEvent.contentIds"
+      ],
+      "reads": [
+        "n|tbl|public.MetaCapiEvent",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "Broadcast",
+        "Broadcast_deletedAt_idx"
+      ],
+      "writes": [
+        "s|idx|public.Broadcast_deletedAt_idx",
+        "n|idx|public.Broadcast_deletedAt_idx",
+        "e|idx|public.Broadcast_deletedAt_idx",
+        "n|rel|public.Broadcast_deletedAt_idx"
+      ],
+      "reads": [
+        "n|tbl|public.Broadcast",
+        "n|sch|public",
+        "n|col|public.Broadcast.deletedAt"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "ContactOnBroadcast",
+        "ContactOnBroadcast_unsent_idx"
+      ],
+      "writes": [
+        "s|idx|public.ContactOnBroadcast_unsent_idx",
+        "n|idx|public.ContactOnBroadcast_unsent_idx",
+        "e|idx|public.ContactOnBroadcast_unsent_idx",
+        "n|rel|public.ContactOnBroadcast_unsent_idx"
+      ],
+      "reads": [
+        "n|tbl|public.ContactOnBroadcast",
+        "n|sch|public",
+        "n|col|public.ContactOnBroadcast.broadcastId"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "PlatformCredential"
+      ],
+      "writes": [
+        "s|fk|public.PlatformCredential.PlatformCredential_userId_User_id_fkey",
+        "n|fk|public.PlatformCredential.PlatformCredential_userId_User_id_fkey",
+        "e|fk|public.PlatformCredential.PlatformCredential_userId_User_id_fkey",
+        "n|con|public.PlatformCredential.PlatformCredential_userId_User_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.PlatformCredential",
+        "n|sch|public",
+        "n|tbl|public.User",
+        "n|sch|public",
+        "n|col|public.PlatformCredential.userId",
+        "n|col|public.User.id",
+        "e|uniqueness|public.User.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "Workspace"
+      ],
+      "writes": [
+        "s|fk|public.Workspace.Workspace_ownerId_User_id_fkey",
+        "n|fk|public.Workspace.Workspace_ownerId_User_id_fkey",
+        "e|fk|public.Workspace.Workspace_ownerId_User_id_fkey",
+        "n|con|public.Workspace.Workspace_ownerId_User_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.Workspace",
+        "n|sch|public",
+        "n|tbl|public.User",
+        "n|sch|public",
+        "n|col|public.Workspace.ownerId",
+        "n|col|public.User.id",
+        "e|uniqueness|public.User.id"
+      ]
+    },
+    {
+      "statementType": "add_check",
+      "statementTarget": [
+        "table",
+        "public",
+        "MetaCapiEvent"
+      ],
+      "writes": [
+        "s|ck|public.MetaCapiEvent.MetaCapiEvent_actionSource_check",
+        "n|ck|public.MetaCapiEvent.MetaCapiEvent_actionSource_check",
+        "e|ck|public.MetaCapiEvent.MetaCapiEvent_actionSource_check",
+        "n|con|public.MetaCapiEvent.MetaCapiEvent_actionSource_check"
+      ],
+      "reads": [
+        "n|tbl|public.MetaCapiEvent",
+        "n|sch|public",
+        "n|col|public.MetaCapiEvent.actionSource"
+      ]
+    },
+    {
+      "statementType": "add_check",
+      "statementTarget": [
+        "table",
+        "public",
+        "MetaCapiEvent"
+      ],
+      "writes": [
+        "s|ck|public.MetaCapiEvent.MetaCapiEvent_contentType_check",
+        "n|ck|public.MetaCapiEvent.MetaCapiEvent_contentType_check",
+        "e|ck|public.MetaCapiEvent.MetaCapiEvent_contentType_check",
+        "n|con|public.MetaCapiEvent.MetaCapiEvent_contentType_check"
+      ],
+      "reads": [
+        "n|tbl|public.MetaCapiEvent",
+        "n|sch|public",
+        "n|col|public.MetaCapiEvent.contentType"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "Broadcast",
+        "name": "handoffCompletedAt",
+        "type": "timestamp(6) with time zone",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "Broadcast",
+        "name": "deletedAt",
+        "type": "timestamp(6) with time zone",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "Broadcast",
+        "name": "resumeCount",
+        "type": "integer",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "0",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "MetaCapiEvent",
+        "name": "actionSource",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "'business_messaging'",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "MetaCapiEvent",
+        "name": "contentType",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "MetaCapiEvent",
+        "name": "contentIds",
+        "type": "jsonb",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "Broadcast",
+        "name": "Broadcast_deletedAt_idx",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "deletedAt",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": "\"deletedAt\" IS NOT NULL",
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "ContactOnBroadcast",
+        "name": "ContactOnBroadcast_unsent_idx",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "broadcastId",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": "\"sent\" = false AND \"failedAt\" IS NULL",
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "MetaCapiEvent",
+        "name": "MetaCapiEvent_actionSource_check",
+        "value": "\"actionSource\" IN ('business_messaging', 'email', 'phone_call', 'chat', 'physical_store', 'system_generated', 'other')",
+        "entityType": "checks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "MetaCapiEvent",
+        "name": "MetaCapiEvent_contentType_check",
+        "value": "\"contentType\" IN ('product', 'product_group')",
+        "entityType": "checks"
+      }
+    },
+    {
+      "op": "alter",
+      "key": "enums\u0000[\"public\",\"broadcastStatus\"]",
+      "set": {
+        "values": [
+          "scheduled",
+          "sent",
+          "sending",
+          "cancelled",
+          "draft",
+          "failed"
+        ]
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "PlatformCredential",
+        "name": "PlatformCredential_userId_User_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "userId"
+        ],
+        "schemaTo": "public",
+        "tableTo": "User",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "CASCADE",
+        "onDelete": "CASCADE",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "Workspace",
+        "name": "Workspace_ownerId_User_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "ownerId"
+        ],
+        "schemaTo": "public",
+        "tableTo": "User",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "CASCADE",
+        "onDelete": "RESTRICT",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "drop",
+      "key": "fks\u0000[\"public\",\"PlatformCredential\",\"Credential_userId_User_id_fkey\"]"
+    },
+    {
+      "op": "drop",
+      "key": "fks\u0000[\"public\",\"Workspace\",\"Workspace_userId_User_id_fkey\"]"
+    }
+  ]
+}

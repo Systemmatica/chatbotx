@@ -41,6 +41,7 @@ export function MessengerSettings({
   publicConfig,
   isInherited = false,
   callbackOrigin,
+  webhookUrl,
 }: {
   publicConfig: MessengerCredentialPublic | null
   isInherited?: boolean
@@ -51,10 +52,10 @@ export function MessengerSettings({
    * `lib/provider-origin.ts`.
    */
   callbackOrigin: string
+  webhookUrl: string
 }) {
   const t = useTranslations()
   const { handleCopy } = useClipboard()
-  const webhookUrl = `${callbackOrigin}/integrations/messenger/webhook`
   const authCallbackUrl = `${callbackOrigin}/integrations/messenger/callback`
 
   return (
@@ -214,6 +215,8 @@ export function EditMessengerSettingsForm({
             version: publicConfig?.version ?? "v25.0",
             verifyToken: publicConfig?.verifyToken ?? "",
             clientSecret: "",
+            marketingMessagesConfigId:
+              publicConfig?.marketingMessagesConfigId ?? "",
           } satisfies MessengerCredentialUpdate,
         },
       },
@@ -253,6 +256,12 @@ export function EditMessengerSettingsForm({
           label={t("fields.apiVersion.label")}
           name="version"
           required
+        />
+
+        <InputField
+          description={t("fields.marketingMessagesConfigId.description")}
+          label={t("fields.marketingMessagesConfigId.label")}
+          name="marketingMessagesConfigId"
         />
 
         <div className="flex items-center justify-between gap-2">

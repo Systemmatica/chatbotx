@@ -1,15 +1,15 @@
-import { tagService } from "@chatbotx.io/business"
+import { contactInboxService, tagService } from "@chatbotx.io/business"
 import {
   minigameContactService,
   minigameService,
 } from "@chatbotx.io/business/minigame"
-import { minigameTypes } from "@chatbotx.io/database/partials"
 import { verifyMinigamePlayToken } from "@chatbotx.io/encryption/minigame-play-token"
 import type { Metadata } from "next"
 import type { SearchParams } from "next/dist/server/request/search-params"
 import { notFound } from "next/navigation"
 import { getTranslations } from "next-intl/server"
-import { JackpotPlayScreen } from "@/features/minigames/components/play/jackpot-play-screen"
+import { MINIGAME_PLAY_SCREENS } from "@/features/minigames/components/play/minigame-play-screen-registry"
+import { buildMinigameShareUrl } from "@/features/minigames/lib/minigame-share"
 import { loadServableWorkspace } from "@/lib/workspace/load-servable-workspace"
 
 export const dynamic = "force-dynamic"
@@ -61,7 +61,8 @@ export default async function MinigamePage(props: MinigamePageProps) {
     notFound()
   }
 
-  if (minigame.type !== minigameTypes.enum.jackpot) {
+  const PlayScreen = MINIGAME_PLAY_SCREENS[minigame.type]
+  if (!PlayScreen) {
     const t = await getTranslations("minigames.play")
     return (
       <MinigameNotice
@@ -88,12 +89,17 @@ export default async function MinigamePage(props: MinigamePageProps) {
   }
 
   const { contactId } = payload
-
-  const contactState = await minigameContactService.resolvePlayState({
-    minigameId: minigame.id,
-    contactId,
-    playerSettings: minigame.playerSettings,
+  const contactInbox = await contactInboxService.findBy({
+    where: { id: payload.contactInboxId },
   })
+
+  const { state: contactState } =
+    await minigameContactService.resolveOpenerPlayState({
+      minigameId: minigame.id,
+      contactId,
+      playerSettings: minigame.playerSettings,
+      contactInboxId: contactInbox?.id,
+    })
 
   await tagService.attachToContact({
     workspaceId: minigame.workspaceId,
@@ -101,10 +107,17 @@ export default async function MinigamePage(props: MinigamePageProps) {
     tagIds: minigame.generalSettings.openerTagIds,
   })
 
+  const shareUrl = await buildMinigameShareUrl({
+    minigame,
+    contactId,
+    contactInbox,
+  })
+
   return (
-    <JackpotPlayScreen
+    <PlayScreen
       contactState={contactState}
       minigame={minigame}
+      shareUrl={shareUrl}
       token={token}
     />
   )

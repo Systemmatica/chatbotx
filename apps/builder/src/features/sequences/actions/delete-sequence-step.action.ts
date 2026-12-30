@@ -1,15 +1,12 @@
 "use server"
 
-import { notFoundException } from "@chatbotx.io/business/errors"
-import { db, eq, findOrFail } from "@chatbotx.io/database/client"
-import { sequenceModel, sequenceStepModel } from "@chatbotx.io/database/schema"
+import { sequenceService } from "@chatbotx.io/business/sequence"
 import { zodBigintAsString } from "@chatbotx.io/utils"
 import { z } from "zod"
 import {
   type WorkspaceIdRequestParams,
   workspaceIdrequestParams,
-} from "@/features/common/schemas"
-import { recalculateAllContactsInSequence } from "@/features/contact-sequences/utils/calculate-next-run-at"
+} from "@/features/common/schema"
 import { workspaceActionClient } from "@/lib/safe-action"
 
 const deleteSequenceStepRequest = z.object({
@@ -18,41 +15,6 @@ const deleteSequenceStepRequest = z.object({
 })
 
 type DeleteSequenceStepRequest = z.infer<typeof deleteSequenceStepRequest>
-
-async function validateSequenceOwnership(
-  sequenceId: string,
-  workspaceId: string,
-) {
-  await findOrFail({
-    table: sequenceModel,
-    where: {
-      id: sequenceId,
-      workspaceId,
-    },
-    message: "Sequence not found",
-  })
-}
-
-async function deleteStep(stepId: string, workspaceId: string) {
-  const step = await db.query.sequenceStepModel.findFirst({
-    where: {
-      id: stepId,
-    },
-    with: {
-      sequence: true,
-    },
-  })
-
-  if (!step) {
-    throw notFoundException("Step not found")
-  }
-
-  if (step.sequence.workspaceId !== workspaceId) {
-    throw new Error("Unauthorized: Step does not belong to this workspace")
-  }
-
-  await db.delete(sequenceStepModel).where(eq(sequenceStepModel.id, stepId))
-}
 
 export const deleteSequenceStepAction = workspaceActionClient
   .bindArgsSchemas(workspaceIdrequestParams)
@@ -65,17 +27,11 @@ export const deleteSequenceStepAction = workspaceActionClient
       bindArgsParsedInputs: WorkspaceIdRequestParams
       parsedInput: DeleteSequenceStepRequest
     }) => {
-      await deleteSequenceStep(workspaceId, parsedInput)
+      const { stepId, sequenceId } = parsedInput
+
+      await sequenceService.assertOwned({ workspaceId, sequenceId })
+      await sequenceService.deleteStep({ workspaceId, stepId, sequenceId })
 
       return { success: true }
     },
   )
-
-export const deleteSequenceStep = async (
-  workspaceId: string,
-  { stepId, sequenceId }: DeleteSequenceStepRequest,
-) => {
-  await validateSequenceOwnership(sequenceId, workspaceId)
-  await deleteStep(stepId, workspaceId)
-  await recalculateAllContactsInSequence(sequenceId, workspaceId)
-}

@@ -1,7 +1,13 @@
 import { db, sql } from "@chatbotx.io/database/client"
+// Narrow subpath, NOT the `queries` barrel: that barrel re-exports the
+// contact-filter modules, which dereference schema tables at module scope
+// and therefore crash any suite that mocks `@chatbotx.io/database/schema`
+// narrowly. Analytics only needs the one timezone helper.
+import { resolvedTimezone } from "@chatbotx.io/database/queries/date-bucket"
 import { analyticsConversationEventModel } from "@chatbotx.io/database/schema"
 import type { EventBusMessageMetadata } from "@chatbotx.io/flow-config"
 import { createId } from "@chatbotx.io/utils"
+import { buildEventFilter } from "../../lib/event-filter"
 import { shouldUseCagg } from "../../lib/time-series"
 import type {
   ConversationArchivedStats,
@@ -9,7 +15,7 @@ import type {
   ConversationAssignedStats,
   ConversationFollowUpStats,
   ConversationHandoffStats,
-  TimeRangeQuery,
+  FilteredTimeRangeQuery,
   UniqueConversationsByAdminStats,
 } from "../../schemas"
 import type { ConversationEventType } from "../../schemas/conversation-event"
@@ -23,6 +29,7 @@ export type InsertConversationEventRow = EventBusMessageMetadata & {
   fromAssignee?: string | null
   toAssignee?: string | null
   channel?: string | null
+  inboxId?: string | null
   metadata?: Record<string, unknown> | null
 }
 
@@ -46,6 +53,7 @@ export class ConversationStatsRepository extends BaseRepository {
       fromAssignee: p.fromAssignee ?? null,
       toAssignee: p.toAssignee ?? null,
       channel: p.channel ?? null,
+      inboxId: p.inboxId ?? null,
       metadata: p.metadata ?? null,
     }))
     await db
@@ -55,14 +63,15 @@ export class ConversationStatsRepository extends BaseRepository {
   }
 
   async getHandoffsByDay(
-    props: TimeRangeQuery,
+    props: FilteredTimeRangeQuery,
   ): Promise<ConversationHandoffStats[]> {
     const { workspaceId, from, to, timezone } = props
+    const eventFilter = buildEventFilter(props)
 
     const query = shouldUseCagg(props)
       ? sql`
           SELECT
-            time_bucket('1 day', bucket AT TIME ZONE ${timezone} AT TIME ZONE 'UTC') AS bucket,
+            time_bucket('1 day', bucket AT TIME ZONE ${resolvedTimezone(timezone)} AT TIME ZONE 'UTC') AS bucket,
             CASE
               WHEN "eventType" = 'conversation_transferred_to_human' THEN 'to_human'
               WHEN "eventType" = 'conversation_transferred_to_bot' THEN 'to_bot'
@@ -78,14 +87,14 @@ export class ConversationStatsRepository extends BaseRepository {
         `
       : sql`
           SELECT
-            time_bucket('1 day', "occurredAt" AT TIME ZONE ${timezone} AT TIME ZONE 'UTC') AS bucket,
+            time_bucket('1 day', "occurredAt" AT TIME ZONE ${resolvedTimezone(timezone)} AT TIME ZONE 'UTC') AS bucket,
             CASE
               WHEN "eventType" = 'conversation_transferred_to_human' THEN 'to_human'
               WHEN "eventType" = 'conversation_transferred_to_bot' THEN 'to_bot'
             END AS direction,
             COUNT(*)::int AS count
           FROM "AnalyticsConversationEvent"
-          WHERE "workspaceId" = ${workspaceId}
+          WHERE "workspaceId" = ${workspaceId}${eventFilter}
             AND "occurredAt" >= ${from}
             AND "occurredAt" <= ${to}
             AND "eventType" IN ('conversation_transferred_to_human', 'conversation_transferred_to_bot')
@@ -93,7 +102,7 @@ export class ConversationStatsRepository extends BaseRepository {
           ORDER BY 1 ASC, 2 ASC
         `
 
-    const result = await db.execute(query)
+    const result = await db.execute<Record<string, unknown>>(query)
 
     return (
       result.rows as {
@@ -110,14 +119,15 @@ export class ConversationStatsRepository extends BaseRepository {
   }
 
   async getFollowUpsByDay(
-    props: TimeRangeQuery,
+    props: FilteredTimeRangeQuery,
   ): Promise<ConversationFollowUpStats[]> {
     const { workspaceId, from, to, timezone } = props
+    const eventFilter = buildEventFilter(props)
 
     const query = shouldUseCagg(props)
       ? sql`
           SELECT
-            time_bucket('1 day', bucket AT TIME ZONE ${timezone} AT TIME ZONE 'UTC') AS bucket,
+            time_bucket('1 day', bucket AT TIME ZONE ${resolvedTimezone(timezone)} AT TIME ZONE 'UTC') AS bucket,
             SUM(count)::int AS count
           FROM analytics_conversation_events_hourly
           WHERE "workspaceId" = ${workspaceId}
@@ -129,10 +139,10 @@ export class ConversationStatsRepository extends BaseRepository {
         `
       : sql`
           SELECT
-            time_bucket('1 day', "occurredAt" AT TIME ZONE ${timezone} AT TIME ZONE 'UTC') AS bucket,
+            time_bucket('1 day', "occurredAt" AT TIME ZONE ${resolvedTimezone(timezone)} AT TIME ZONE 'UTC') AS bucket,
             COUNT(*)::int AS count
           FROM "AnalyticsConversationEvent"
-          WHERE "workspaceId" = ${workspaceId}
+          WHERE "workspaceId" = ${workspaceId}${eventFilter}
             AND "occurredAt" >= ${from}
             AND "occurredAt" <= ${to}
             AND "eventType" = 'conversation_followed'
@@ -140,7 +150,7 @@ export class ConversationStatsRepository extends BaseRepository {
           ORDER BY 1 ASC
         `
 
-    const result = await db.execute(query)
+    const result = await db.execute<Record<string, unknown>>(query)
 
     return (
       result.rows as {
@@ -155,14 +165,15 @@ export class ConversationStatsRepository extends BaseRepository {
   }
 
   async getArchivedByDay(
-    props: TimeRangeQuery,
+    props: FilteredTimeRangeQuery,
   ): Promise<ConversationArchivedStats[]> {
     const { workspaceId, from, to, timezone } = props
+    const eventFilter = buildEventFilter(props)
 
     const query = shouldUseCagg(props)
       ? sql`
           SELECT
-            time_bucket('1 day', bucket AT TIME ZONE ${timezone} AT TIME ZONE 'UTC') AS bucket,
+            time_bucket('1 day', bucket AT TIME ZONE ${resolvedTimezone(timezone)} AT TIME ZONE 'UTC') AS bucket,
             SUM(count)::int AS count
           FROM analytics_conversation_events_hourly
           WHERE "workspaceId" = ${workspaceId}
@@ -174,10 +185,10 @@ export class ConversationStatsRepository extends BaseRepository {
         `
       : sql`
           SELECT
-            time_bucket('1 day', "occurredAt" AT TIME ZONE ${timezone} AT TIME ZONE 'UTC') AS bucket,
+            time_bucket('1 day', "occurredAt" AT TIME ZONE ${resolvedTimezone(timezone)} AT TIME ZONE 'UTC') AS bucket,
             COUNT(*)::int AS count
           FROM "AnalyticsConversationEvent"
-          WHERE "workspaceId" = ${workspaceId}
+          WHERE "workspaceId" = ${workspaceId}${eventFilter}
             AND "occurredAt" >= ${from}
             AND "occurredAt" <= ${to}
             AND "eventType" = 'conversation_archived'
@@ -185,7 +196,7 @@ export class ConversationStatsRepository extends BaseRepository {
           ORDER BY 1 ASC
         `
 
-    const result = await db.execute(query)
+    const result = await db.execute<Record<string, unknown>>(query)
 
     return (
       result.rows as {
@@ -200,14 +211,15 @@ export class ConversationStatsRepository extends BaseRepository {
   }
 
   async getAssignedByDay(
-    props: TimeRangeQuery,
+    props: FilteredTimeRangeQuery,
   ): Promise<ConversationAssignedStats[]> {
     const { workspaceId, from, to, timezone } = props
+    const eventFilter = buildEventFilter(props)
 
     const query = shouldUseCagg(props)
       ? sql`
           SELECT
-            time_bucket('1 day', bucket AT TIME ZONE ${timezone} AT TIME ZONE 'UTC') AS bucket,
+            time_bucket('1 day', bucket AT TIME ZONE ${resolvedTimezone(timezone)} AT TIME ZONE 'UTC') AS bucket,
             SUM(count)::int AS count
           FROM analytics_conversation_events_hourly
           WHERE "workspaceId" = ${workspaceId}
@@ -219,10 +231,10 @@ export class ConversationStatsRepository extends BaseRepository {
         `
       : sql`
           SELECT
-            time_bucket('1 day', "occurredAt" AT TIME ZONE ${timezone} AT TIME ZONE 'UTC') AS bucket,
+            time_bucket('1 day', "occurredAt" AT TIME ZONE ${resolvedTimezone(timezone)} AT TIME ZONE 'UTC') AS bucket,
             COUNT(*)::int AS count
           FROM "AnalyticsConversationEvent"
-          WHERE "workspaceId" = ${workspaceId}
+          WHERE "workspaceId" = ${workspaceId}${eventFilter}
             AND "occurredAt" >= ${from}
             AND "occurredAt" <= ${to}
             AND "eventType" = 'conversation_assigned'
@@ -230,7 +242,7 @@ export class ConversationStatsRepository extends BaseRepository {
           ORDER BY 1 ASC
         `
 
-    const result = await db.execute(query)
+    const result = await db.execute<Record<string, unknown>>(query)
 
     return (
       result.rows as {
@@ -245,9 +257,10 @@ export class ConversationStatsRepository extends BaseRepository {
   }
 
   async getAssignedByAdmin(
-    props: TimeRangeQuery,
+    props: FilteredTimeRangeQuery,
   ): Promise<ConversationAssignedByAdminStats[]> {
     const { workspaceId, from, to } = props
+    const eventFilter = buildEventFilter(props)
 
     const statsQuery = shouldUseCagg(props)
       ? sql`
@@ -268,7 +281,7 @@ export class ConversationStatsRepository extends BaseRepository {
             "toAssignee",
             COUNT(*)::int AS count
           FROM "AnalyticsConversationEvent"
-          WHERE "workspaceId" = ${workspaceId}
+          WHERE "workspaceId" = ${workspaceId}${eventFilter}
             AND "occurredAt" >= ${from}
             AND "occurredAt" <= ${to}
             AND "eventType" = 'conversation_assigned'
@@ -278,7 +291,7 @@ export class ConversationStatsRepository extends BaseRepository {
         `
 
     const [statsResult, members] = await Promise.all([
-      db.execute(statsQuery),
+      db.execute<Record<string, unknown>>(statsQuery),
       db.query.workspaceMemberModel.findMany({
         where: { workspaceId },
         with: {
@@ -305,17 +318,18 @@ export class ConversationStatsRepository extends BaseRepository {
   }
 
   async getUniqueConversationsByAdmin(
-    props: TimeRangeQuery,
+    props: FilteredTimeRangeQuery,
   ): Promise<UniqueConversationsByAdminStats[]> {
     const { workspaceId, from, to } = props
+    const eventFilter = buildEventFilter(props)
 
     const [statsResult, members] = await Promise.all([
-      db.execute(sql`
+      db.execute<Record<string, unknown>>(sql`
         SELECT
           "toAssignee",
           COUNT(DISTINCT "conversationId")::int AS count
         FROM "AnalyticsConversationEvent"
-        WHERE "workspaceId" = ${workspaceId}
+        WHERE "workspaceId" = ${workspaceId}${eventFilter}
           AND "occurredAt" >= ${from}
           AND "occurredAt" <= ${to}
           AND "eventType" = 'conversation_assigned'

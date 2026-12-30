@@ -101,9 +101,10 @@ export function buildMessengerTemplateComponents(
   const components: MessengerTemplateComponent[] = []
 
   if (params.header && params.header.length > 0) {
-    // Messenger utility image headers are fixed at template creation via
-    // header_handle — no image parameter is sent at send-time. Only text
-    // placeholders within the header require a parameter here.
+    // The image of a Messenger utility IMAGE header is fixed at template
+    // creation via header_handle — no image parameter is sent at send-time.
+    // Text placeholders in the header (TEXT or IMAGE format) still require a
+    // parameter here, or Meta rejects the send with (#100 - 1893029).
     const headerParameters: MessengerTemplateComponentParameter[] =
       params.header
         .filter((param) => param.type === "text")
@@ -184,8 +185,19 @@ function buildButtonParameters(
   const { flowId = "", flowVersionId, metadata } = flowContext ?? {}
   const broadcastId = extractMetadata("broadcastId", metadata)
   const sequenceStepId = extractMetadata("sequenceStepId", metadata)
+  // The third button encoder in this package, after `send-button.ts` and
+  // `send-quick-reply.ts`. A `sendMessengerTemplateMessage` step inside a
+  // comment automation's flow reply reaches here (see the `commentAnchor`
+  // branch in `outgoing-message/index.ts`), so it needs the same attribution or
+  // its taps report nothing.
+  const commentAutomationId = extractMetadata("commentAutomationId", metadata)
 
   for (const button of flowContext?.flowButtons ?? []) {
+    // An Open Mini App button is one of the template's URL buttons, already
+    // placed above from its URL param; it takes no postback slot.
+    if (button.buttonType === buttonTypes.enum.openMiniApp) {
+      continue
+    }
     while (usedIndexes.has(nextPostbackIndex)) {
       nextPostbackIndex += 1
     }
@@ -196,6 +208,7 @@ function buildButtonParameters(
             flowId: button.beforeStep.flowId,
             broadcastId,
             sequenceStepId,
+            commentAutomationId,
           })
         : encodeButtonPayload({
             flowId,
@@ -203,6 +216,7 @@ function buildButtonParameters(
             buttonId: button.id,
             broadcastId,
             sequenceStepId,
+            commentAutomationId,
           })
 
     indexedParameters.push({

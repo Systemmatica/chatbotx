@@ -1,4 +1,3 @@
-import { relationsFilterToSQL } from "drizzle-orm"
 import { PgDialect } from "drizzle-orm/pg-core"
 import { describe, expect, test } from "vitest"
 import { operatorTypes } from "../src/partials"
@@ -8,6 +7,7 @@ import {
   contactFilterHasPredicate,
 } from "../src/queries/contact-filter"
 import { parseFlowNodeValue } from "../src/queries/contact-filter/flow-position"
+import { relationsFilterToSQL } from "../src/relations-filter"
 import { contactInboxModel, contactModel } from "../src/schema"
 
 const render = (

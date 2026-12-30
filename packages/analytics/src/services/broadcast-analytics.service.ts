@@ -1,4 +1,4 @@
-import { db, sql } from "@chatbotx.io/database/client"
+import type { OccurrenceBucketGranularity } from "@chatbotx.io/database/partials"
 import { channelTypes } from "@chatbotx.io/database/partials"
 import {
   BROADCAST_PAYLOAD_TYPE,
@@ -31,17 +31,11 @@ async function processBroadcastEvents(
   const broadcastIds = [...new Set(items.map((i) => i.broadcastId))]
   const contactInboxIds = [...new Set(items.map((i) => i.contactInboxId))]
 
-  const unreadBroadcasts = await db.query.contactsOnBroadcastsModel.findMany({
-    where: {
-      broadcastId: { in: broadcastIds },
-      contactInboxId: { in: contactInboxIds },
-      isRead: false,
-    },
-    columns: {
-      broadcastId: true,
-      contactInboxId: true,
-    },
-  })
+  const unreadBroadcasts =
+    await broadcastStatsRepository.getUnreadBroadcastsForContactInboxes({
+      broadcastIds,
+      contactInboxIds,
+    })
 
   if (unreadBroadcasts.length === 0) {
     return
@@ -69,20 +63,7 @@ async function processBroadcastEvents(
     return
   }
 
-  const cases = updateItems.map(
-    (item) =>
-      sql`WHEN "broadcastId" = ${item.broadcastId} AND "contactInboxId" = ${item.contactInboxId} THEN ${item.timestamp}`,
-  )
-
-  const tuples = updateItems.map(
-    (i) => sql`(${i.broadcastId}, ${i.contactInboxId})`,
-  )
-
-  await db.execute(sql`
-    UPDATE "ContactOnBroadcast"
-    SET ${sql.identifier(updateField)} = CASE ${sql.join(cases, sql` `)} ELSE ${sql.identifier(updateField)} END
-    WHERE ("broadcastId", "contactInboxId") IN (${sql.join(tuples, sql`, `)})
-  `)
+  await broadcastStatsRepository.updateOccurredAtBulk(updateItems, updateField)
 }
 
 export class BroadcastAnalyticsService {
@@ -100,6 +81,16 @@ export class BroadcastAnalyticsService {
     return broadcastStatsRepository.getBatchStats(input)
   }
 
+  getStatsByOccurrenceBucket(input: {
+    workspaceId: string
+    parentBroadcastId: string
+    granularity: OccurrenceBucketGranularity
+    timezone: string
+    buckets: string[]
+  }): Promise<Record<string, BroadcastStats>> {
+    return broadcastStatsRepository.getStatsByOccurrenceBucket(input)
+  }
+
   getContacts(input: {
     workspaceId: string
     broadcastId: string
@@ -109,11 +100,13 @@ export class BroadcastAnalyticsService {
   }): Promise<{
     contactInboxIds: string[]
     contactEventMap: Map<string, ContactEventData>
+    total: number
   }> {
     return broadcastStatsRepository.getContacts(input)
   }
 
   getContactIdsPage(input: {
+    workspaceId: string
     broadcastId: string
     eventType: BroadcastEventType
     cursor: string | null
@@ -148,8 +141,13 @@ export class BroadcastAnalyticsService {
   }
 
   async onFailed(payloads: MessageFailedPayload[]) {
+    // An attempt the emitter will retry is not the recipient's outcome yet: a
+    // `failedAt` written now would count it as finished, so finalization could
+    // close the broadcast before the retry runs. Only an explicit `willRetry`
+    // defers it — emitters with no retry of their own leave it unset.
     const broadcastPayloads = payloads.filter(
-      (p) => p.metadata?.type === BROADCAST_PAYLOAD_TYPE,
+      (p) =>
+        p.metadata?.type === BROADCAST_PAYLOAD_TYPE && p.willRetry !== true,
     )
     if (broadcastPayloads.length === 0) {
       return
@@ -213,16 +211,9 @@ export class BroadcastAnalyticsService {
       )
 
       const unreadBroadcasts =
-        await db.query.contactsOnBroadcastsModel.findMany({
-          where: {
-            contactInboxId: { in: contactInboxIds },
-            isRead: false,
-          },
-          with: {
-            broadcast: { columns: { id: true, workspaceId: true } },
-          },
-          columns: { broadcastId: true, contactId: true, contactInboxId: true },
-        })
+        await broadcastStatsRepository.getUnreadBroadcastsWithWorkspace(
+          contactInboxIds,
+        )
 
       const filtered = unreadBroadcasts.filter(
         (b) => b.broadcast.workspaceId === workspaceId,

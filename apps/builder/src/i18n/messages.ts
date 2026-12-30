@@ -1,4 +1,5 @@
 import ar from "../../messages/ar.json"
+import az from "../../messages/az.json"
 import da from "../../messages/da.json"
 import de from "../../messages/de.json"
 import en from "../../messages/en.json"
@@ -21,8 +22,34 @@ import zhCN from "../../messages/zh-CN.json"
 import zhTW from "../../messages/zh-TW.json"
 import type { Locale } from "./config"
 
+type Messages = Record<string, unknown>
+
+const isNamespace = (value: unknown): value is Messages =>
+  typeof value === "object" && value !== null && !Array.isArray(value)
+
+/**
+ * Fills the keys a locale does not translate yet with English. The server-side
+ * `getMessageFallback` does not reach client components, which would otherwise
+ * show raw keys.
+ */
+const withEnglishFallback = (
+  base: Messages,
+  translated: Messages,
+): Messages => {
+  const merged: Messages = { ...base }
+  for (const [key, value] of Object.entries(translated)) {
+    const fallback = merged[key]
+    merged[key] =
+      isNamespace(fallback) && isNamespace(value)
+        ? withEnglishFallback(fallback, value)
+        : value
+  }
+  return merged
+}
+
 export const messagesByLocale: Record<Locale, Record<string, unknown>> = {
   ar,
+  az,
   da,
   de,
   en,
@@ -37,7 +64,7 @@ export const messagesByLocale: Record<Locale, Record<string, unknown>> = {
   "pt-BR": ptBR,
   "pt-PT": ptPT,
   ro,
-  ru,
+  ru: withEnglishFallback(en, ru),
   sv,
   tr,
   vi,

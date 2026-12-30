@@ -1,23 +1,33 @@
 import {
   type Context,
   contentTypes,
+  getMediaStoragePrefix,
   guessFileTypeFromMimeType,
   type IncomingAttachment,
   type IncomingContact,
+  type IncomingFileType,
   type IncomingMessage,
   type MessageContactShareEntity,
   messageTypes,
   type ReceivedMessageResult,
 } from "@chatbotx.io/sdk"
 import { createId } from "@chatbotx.io/utils"
-import { downloadTelegramFile } from "../../apis/bot"
+import type { ImageOptimizeProfile } from "@chatbotx.io/utils/image-optimize"
+import {
+  storeIncomingImage,
+  toStoredMediaFields,
+} from "@chatbotx.io/utils/store-incoming-image"
+import { getTelegramFileUrl } from "../../apis/bot"
 import { TelegramException } from "../../exception"
+import { toTelegramChannelConversationId } from "../../lib/business-route"
+import { redactTelegramToken } from "../../lib/http-client"
 import { logger } from "../../lib/logger"
 import type {
   TelegramAuthValue,
   TelegramContact,
   TelegramMessage,
   TelegramPhotoSize,
+  TelegramSticker,
   TelegramUpdate,
 } from "../../schema"
 import { telegramUpdateSchema } from "../../schema"
@@ -56,6 +66,14 @@ const buildContactShare = (
   vcard: contact.vcard,
 })
 
+// A venue also carries a `location`, so it is listed first.
+const UNSUPPORTED_MESSAGE_KINDS = [
+  "venue",
+  "location",
+  "poll",
+  "dice",
+] as const satisfies ReadonlyArray<keyof TelegramMessage>
+
 export const receiveMessage = async ({
   ctx,
   data,
@@ -73,20 +91,32 @@ export const receiveMessage = async ({
     return receiveCallbackQuery(update)
   }
 
-  if (!update.message) {
+  const message = update.message ?? update.business_message
+  if (!message) {
     throw new TelegramException("No message or callback_query in update")
   }
 
-  return await getMessageResult(ctx, update.message)
+  return await getMessageResult(ctx, message)
 }
 
 const getMessageResult = async (
   ctx: Context<TelegramAuthValue>,
   message: TelegramMessage,
 ): Promise<ReceivedMessageResult> => {
-  const contactId = String(message.from?.id ?? message.chat.id)
+  // In a business account's chat (Telegram Business) the contact is always
+  // the chat, and a message `from` someone else is the owner writing in a
+  // Telegram app: stored as an outgoing agent message (see
+  // `classifyTelegramBusinessMessage`).
+  const isBusiness = Boolean(message.business_connection_id)
+  const isOwnerEcho = isBusiness && message.from?.id !== message.chat.id
+  const contactId = isBusiness
+    ? String(message.chat.id)
+    : String(message.from?.id ?? message.chat.id)
 
   const attachments = await getMessageAttachments(ctx, message)
+  const unsupportedKind = UNSUPPORTED_MESSAGE_KINDS.find(
+    (kind) => message[kind],
+  )
 
   const contactShare = message.contact
     ? buildContactShare(message.contact, message.from?.id)
@@ -94,29 +124,47 @@ const getMessageResult = async (
 
   const incomingMessage: IncomingMessage = {
     sourceId: String(message.message_id),
-    messageType: messageTypes.enum.incoming,
+    messageType: isOwnerEcho
+      ? messageTypes.enum.outgoing
+      : messageTypes.enum.incoming,
     text: message.text ?? message.caption,
     contentType: contentTypes.enum.text,
+    contentAttributes: unsupportedKind
+      ? { type: "unsupported_content", channelContentType: unsupportedKind }
+      : contactShare,
     attachments,
-    ...(contactShare ? { contentAttributes: contactShare } : {}),
   }
 
-  const contact: IncomingContact = {
-    sourceId: contactId,
-    firstName: message.from?.first_name,
-    lastName: message.from?.last_name,
-    locale: message.from?.language_code,
-    // Only the sender's OWN shared contact ever seeds `Contact.phoneNumber`
-    // — see `buildContactShare`'s doc for why a mismatched/unprovable
-    // `user_id` must never be treated as the sender's own number.
-    ...(contactShare?.ownContact
-      ? { phoneNumber: contactShare.phoneNumber }
-      : {}),
-  }
+  const contact: IncomingContact = isOwnerEcho
+    ? {
+        sourceId: contactId,
+        firstName: message.chat.first_name,
+        lastName: message.chat.last_name,
+        channelConversationId: toTelegramChannelConversationId(
+          message.business_connection_id,
+        ),
+      }
+    : {
+        sourceId: contactId,
+        firstName: message.from?.first_name,
+        lastName: message.from?.last_name,
+        locale: message.from?.language_code,
+        // Only the sender's OWN shared contact ever seeds
+        // `Contact.phoneNumber` — see `buildContactShare`'s doc for why a
+        // mismatched/unprovable `user_id` must never be treated as theirs.
+        ...(contactShare?.ownContact
+          ? { phoneNumber: contactShare.phoneNumber }
+          : {}),
+        // Replies go back where the contact last wrote: the business account
+        // or the bot itself (see `lib/business-route.ts`).
+        channelConversationId: toTelegramChannelConversationId(
+          message.business_connection_id,
+        ),
+      }
 
   // Calculate ref from /start command
   let ref: string | null = null
-  if (message.text?.startsWith("/start")) {
+  if (!isOwnerEcho && message.text?.startsWith("/start")) {
     ref = message.text.split(" ")[1]
   }
 
@@ -154,6 +202,15 @@ const receiveCallbackQuery = (
     firstName: callbackQuery.from.first_name,
     lastName: callbackQuery.from.last_name,
     locale: callbackQuery.from.language_code,
+    // A tap on a button the business account sent keeps replies on that
+    // account; a tap on one the bot sent moves them back to the bot.
+    ...(callbackQuery.message
+      ? {
+          channelConversationId: toTelegramChannelConversationId(
+            callbackQuery.message.business_connection_id,
+          ),
+        }
+      : {}),
   }
 
   return {
@@ -178,19 +235,42 @@ const getMessageAttachments = async (
         ctx,
         largestPhoto.file_id,
         "image/jpeg",
+        { width: largestPhoto.width, height: largestPhoto.height },
+        undefined,
+        "media",
       )
       if (attachment) {
-        attachments.push(attachment)
+        attachments.push({ ...attachment, isPhotoMessage: true })
       }
     }
   }
 
-  if (message.document) {
+  // `animation` comes with `document` set to the same file for backward
+  // compatibility, so only one of them is downloaded.
+  if (message.animation) {
+    const attachment = await downloadAndUploadFile(
+      ctx,
+      message.animation.file_id,
+      message.animation.mime_type ?? "video/mp4",
+      undefined,
+      "gif",
+    )
+    if (attachment) {
+      attachments.push(attachment)
+    }
+  } else if (message.document) {
     const attachment = await downloadAndUploadFile(
       ctx,
       message.document.file_id,
       message.document.mime_type ?? "application/octet-stream",
     )
+    if (attachment) {
+      attachments.push(attachment)
+    }
+  }
+
+  if (message.sticker) {
+    const attachment = await getStickerAttachment(ctx, message.sticker)
     if (attachment) {
       attachments.push(attachment)
     }
@@ -248,35 +328,78 @@ const getMessageAttachments = async (
   return attachments
 }
 
+const getStickerAttachment = (
+  ctx: Context<TelegramAuthValue>,
+  sticker: TelegramSticker,
+): Promise<IncomingAttachment | null> => {
+  if (sticker.is_video) {
+    return downloadAndUploadFile(
+      ctx,
+      sticker.file_id,
+      "video/webm",
+      undefined,
+      "gif",
+    )
+  }
+  if (sticker.is_animated) {
+    if (!sticker.thumbnail) {
+      return Promise.resolve(null)
+    }
+    return downloadAndUploadFile(ctx, sticker.thumbnail.file_id, "image/webp", {
+      width: sticker.thumbnail.width,
+      height: sticker.thumbnail.height,
+    })
+  }
+  return downloadAndUploadFile(ctx, sticker.file_id, "image/webp", {
+    width: sticker.width,
+    height: sticker.height,
+  })
+}
+
 const downloadAndUploadFile = async (
   ctx: Context<TelegramAuthValue>,
   fileId: string,
   mimeType: string,
+  dimensions?: { width: number; height: number },
+  fileType: IncomingFileType = guessFileTypeFromMimeType(mimeType),
+  // Only a photo message is re-encoded; a document or sticker keeps its bytes.
+  profile: ImageOptimizeProfile = "original",
 ): Promise<IncomingAttachment | null> => {
   try {
-    const file = await downloadTelegramFile(ctx.auth, fileId)
-    if (!file) {
+    const fileUrl = await getTelegramFileUrl(ctx.auth, fileId)
+    if (!fileUrl) {
       return null
     }
 
-    const { bytes } = file
-    const originPath = `${ctx.storagePrefix}/${createId()}`
+    const response = await fetch(fileUrl)
+    if (!(response.ok && response.body)) {
+      throw new TelegramException(
+        `Failed to download attachment (status ${response.status} ${response.statusText}): ${redactTelegramToken(fileUrl)}`,
+      )
+    }
 
-    await ctx.uploader?.putObject(originPath, Buffer.from(bytes), {
-      ACL: "public-read",
-      ContentType: mimeType,
+    const stored = await storeIncomingImage({
+      uploader: ctx.uploader,
+      key: `${getMediaStoragePrefix(ctx)}/${createId()}`,
+      bytes: await response.arrayBuffer(),
+      mimeType,
+      profile,
+      acl: "public-read",
     })
 
     return {
       sourceId: createId(),
-      originPath,
-      fileType: guessFileTypeFromMimeType(mimeType),
-      mimeType,
-      size: bytes.byteLength,
+      fileType,
+      // Telegram's own dimensions stand in when the bytes could not be read.
+      ...dimensions,
+      ...toStoredMediaFields(stored),
     }
   } catch (error) {
-    logger.error(error, "downloadAndUploadFile error")
-    return null
+    logger.error(
+      { err: error, fileId, mimeType },
+      "downloadAndUploadFile error",
+    )
+    throw error
   }
 }
 

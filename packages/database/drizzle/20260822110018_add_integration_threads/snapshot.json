@@ -1,0 +1,1291 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "bc6aab6e-6e5d-4ae0-972a-a5948238be8d",
+  "prevIds": [
+    "fc03e7b3-a5c3-45b5-be17-44336073f39f"
+  ],
+  "footprints": [
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "public",
+        "IntegrationApi"
+      ],
+      "writes": [
+        "s|tbl|public.IntegrationApi",
+        "n|tbl|public.IntegrationApi",
+        "e|tbl|public.IntegrationApi",
+        "n|rel|public.IntegrationApi",
+        "n|type|public.IntegrationApi",
+        "n|rel|public.IntegrationApi_pkey"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "public",
+        "IntegrationThreads"
+      ],
+      "writes": [
+        "s|tbl|public.IntegrationThreads",
+        "n|tbl|public.IntegrationThreads",
+        "e|tbl|public.IntegrationThreads",
+        "n|rel|public.IntegrationThreads",
+        "n|type|public.IntegrationThreads",
+        "n|rel|public.IntegrationThreads_pkey"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "drop_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "AdsConversionEvent"
+      ],
+      "writes": [
+        "s|fk|public.AdsConversionEvent.AdsConversionEvent_yeTDEtvJMs4H_fkey",
+        "n|fk|public.AdsConversionEvent.AdsConversionEvent_yeTDEtvJMs4H_fkey",
+        "e|fk|public.AdsConversionEvent.AdsConversionEvent_yeTDEtvJMs4H_fkey",
+        "n|con|public.AdsConversionEvent.AdsConversionEvent_yeTDEtvJMs4H_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.AdsConversionEvent",
+        "n|sch|public",
+        "e|col|public.AdsConversionEvent.integrationMessengerId"
+      ]
+    },
+    {
+      "statementType": "drop_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "AdsConversionEvent"
+      ],
+      "writes": [
+        "s|fk|public.AdsConversionEvent.AdsConversionEvent_1X1qUqZpm24x_fkey",
+        "n|fk|public.AdsConversionEvent.AdsConversionEvent_1X1qUqZpm24x_fkey",
+        "e|fk|public.AdsConversionEvent.AdsConversionEvent_1X1qUqZpm24x_fkey",
+        "n|con|public.AdsConversionEvent.AdsConversionEvent_1X1qUqZpm24x_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.AdsConversionEvent",
+        "n|sch|public",
+        "e|col|public.AdsConversionEvent.integrationInstagramId"
+      ]
+    },
+    {
+      "statementType": "drop_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "AdsConversionRule"
+      ],
+      "writes": [
+        "s|fk|public.AdsConversionRule.AdsConversionRule_3zzAptVRRuZD_fkey",
+        "n|fk|public.AdsConversionRule.AdsConversionRule_3zzAptVRRuZD_fkey",
+        "e|fk|public.AdsConversionRule.AdsConversionRule_3zzAptVRRuZD_fkey",
+        "n|con|public.AdsConversionRule.AdsConversionRule_3zzAptVRRuZD_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.AdsConversionRule",
+        "n|sch|public",
+        "e|col|public.AdsConversionRule.integrationMessengerId"
+      ]
+    },
+    {
+      "statementType": "drop_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "AdsConversionRule"
+      ],
+      "writes": [
+        "s|fk|public.AdsConversionRule.AdsConversionRule_HUibBtSUZbML_fkey",
+        "n|fk|public.AdsConversionRule.AdsConversionRule_HUibBtSUZbML_fkey",
+        "e|fk|public.AdsConversionRule.AdsConversionRule_HUibBtSUZbML_fkey",
+        "n|con|public.AdsConversionRule.AdsConversionRule_HUibBtSUZbML_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.AdsConversionRule",
+        "n|sch|public",
+        "e|col|public.AdsConversionRule.integrationInstagramId"
+      ]
+    },
+    {
+      "statementType": "drop_check",
+      "statementTarget": [
+        "table",
+        "public",
+        "AdsConversionEvent"
+      ],
+      "writes": [
+        "s|ck|public.AdsConversionEvent.AdsConversionEvent_channel_integration_check",
+        "n|ck|public.AdsConversionEvent.AdsConversionEvent_channel_integration_check",
+        "e|ck|public.AdsConversionEvent.AdsConversionEvent_channel_integration_check",
+        "n|con|public.AdsConversionEvent.AdsConversionEvent_channel_integration_check"
+      ],
+      "reads": [
+        "n|tbl|public.AdsConversionEvent",
+        "n|sch|public",
+        "e|col|public.AdsConversionEvent.channel",
+        "e|col|public.AdsConversionEvent.integrationWhatsappId",
+        "e|col|public.AdsConversionEvent.ctwaClid",
+        "e|col|public.AdsConversionEvent.wabaId",
+        "e|col|public.AdsConversionEvent.integrationMessengerId",
+        "e|col|public.AdsConversionEvent.integrationInstagramId"
+      ]
+    },
+    {
+      "statementType": "drop_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "AdsConversionEvent",
+        "AdsConversionEvent_ws_whatsapp_source_sourceEventId_key"
+      ],
+      "writes": [
+        "s|idx|public.AdsConversionEvent_ws_whatsapp_source_sourceEventId_key",
+        "n|idx|public.AdsConversionEvent_ws_whatsapp_source_sourceEventId_key",
+        "e|idx|public.AdsConversionEvent_ws_whatsapp_source_sourceEventId_key",
+        "n|rel|public.AdsConversionEvent_ws_whatsapp_source_sourceEventId_key"
+      ],
+      "reads": [
+        "e|tbl|public.AdsConversionEvent",
+        "n|sch|public",
+        "e|col|public.AdsConversionEvent.workspaceId",
+        "e|col|public.AdsConversionEvent.integrationWhatsappId",
+        "e|col|public.AdsConversionEvent.source",
+        "e|col|public.AdsConversionEvent.sourceEventId"
+      ],
+      "sharedWrites": []
+    },
+    {
+      "statementType": "drop_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "AdsConversionEvent",
+        "AdsConversionEvent_ws_messenger_source_sourceEventId_key"
+      ],
+      "writes": [
+        "s|idx|public.AdsConversionEvent_ws_messenger_source_sourceEventId_key",
+        "n|idx|public.AdsConversionEvent_ws_messenger_source_sourceEventId_key",
+        "e|idx|public.AdsConversionEvent_ws_messenger_source_sourceEventId_key",
+        "n|rel|public.AdsConversionEvent_ws_messenger_source_sourceEventId_key"
+      ],
+      "reads": [
+        "e|tbl|public.AdsConversionEvent",
+        "n|sch|public",
+        "e|col|public.AdsConversionEvent.workspaceId",
+        "e|col|public.AdsConversionEvent.integrationMessengerId",
+        "e|col|public.AdsConversionEvent.source",
+        "e|col|public.AdsConversionEvent.sourceEventId"
+      ],
+      "sharedWrites": []
+    },
+    {
+      "statementType": "drop_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "AdsConversionEvent",
+        "AdsConversionEvent_ws_instagram_source_sourceEventId_key"
+      ],
+      "writes": [
+        "s|idx|public.AdsConversionEvent_ws_instagram_source_sourceEventId_key",
+        "n|idx|public.AdsConversionEvent_ws_instagram_source_sourceEventId_key",
+        "e|idx|public.AdsConversionEvent_ws_instagram_source_sourceEventId_key",
+        "n|rel|public.AdsConversionEvent_ws_instagram_source_sourceEventId_key"
+      ],
+      "reads": [
+        "e|tbl|public.AdsConversionEvent",
+        "n|sch|public",
+        "e|col|public.AdsConversionEvent.workspaceId",
+        "e|col|public.AdsConversionEvent.integrationInstagramId",
+        "e|col|public.AdsConversionEvent.source",
+        "e|col|public.AdsConversionEvent.sourceEventId"
+      ],
+      "sharedWrites": []
+    },
+    {
+      "statementType": "drop_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "ContactInbox",
+        "ContactInbox_referral_adId_idx"
+      ],
+      "writes": [
+        "s|idx|public.ContactInbox_referral_adId_idx",
+        "n|idx|public.ContactInbox_referral_adId_idx",
+        "e|idx|public.ContactInbox_referral_adId_idx",
+        "n|rel|public.ContactInbox_referral_adId_idx"
+      ],
+      "reads": [
+        "e|tbl|public.ContactInbox",
+        "n|sch|public"
+      ],
+      "sharedWrites": []
+    },
+    {
+      "statementType": "recreate_enum",
+      "statementTarget": [
+        "enum",
+        "public",
+        "adsConversionChannel"
+      ],
+      "writes": [
+        "s|enum|public.adsConversionChannel",
+        "n|enum|public.adsConversionChannel",
+        "e|enum|public.adsConversionChannel",
+        "n|type|public.adsConversionChannel",
+        "s|colprop|public.AdsConversionRule.channel.type",
+        "s|colprop|public.AdsConversionRule.channel.default"
+      ],
+      "reads": [
+        "n|sch|public",
+        "n|tbl|public.AdsConversionRule",
+        "n|sch|public",
+        "n|col|public.AdsConversionRule.channel"
+      ],
+      "sqlHash": "e73236e9a2c0eb20"
+    },
+    {
+      "statementType": "drop_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "AdsConversionEvent",
+        "channel"
+      ],
+      "writes": [
+        "s|col|public.AdsConversionEvent.channel",
+        "n|col|public.AdsConversionEvent.channel",
+        "e|col|public.AdsConversionEvent.channel"
+      ],
+      "reads": [
+        "n|tbl|public.AdsConversionEvent",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "drop_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "AdsConversionEvent",
+        "integrationMessengerId"
+      ],
+      "writes": [
+        "s|col|public.AdsConversionEvent.integrationMessengerId",
+        "n|col|public.AdsConversionEvent.integrationMessengerId",
+        "e|col|public.AdsConversionEvent.integrationMessengerId"
+      ],
+      "reads": [
+        "n|tbl|public.AdsConversionEvent",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "drop_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "AdsConversionEvent",
+        "integrationInstagramId"
+      ],
+      "writes": [
+        "s|col|public.AdsConversionEvent.integrationInstagramId",
+        "n|col|public.AdsConversionEvent.integrationInstagramId",
+        "e|col|public.AdsConversionEvent.integrationInstagramId"
+      ],
+      "reads": [
+        "n|tbl|public.AdsConversionEvent",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "drop_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "AdsConversionRule",
+        "integrationMessengerId"
+      ],
+      "writes": [
+        "s|col|public.AdsConversionRule.integrationMessengerId",
+        "n|col|public.AdsConversionRule.integrationMessengerId",
+        "e|col|public.AdsConversionRule.integrationMessengerId"
+      ],
+      "reads": [
+        "n|tbl|public.AdsConversionRule",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "drop_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "AdsConversionRule",
+        "integrationInstagramId"
+      ],
+      "writes": [
+        "s|col|public.AdsConversionRule.integrationInstagramId",
+        "n|col|public.AdsConversionRule.integrationInstagramId",
+        "e|col|public.AdsConversionRule.integrationInstagramId"
+      ],
+      "reads": [
+        "n|tbl|public.AdsConversionRule",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "alter_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "AdsConversionEvent",
+        "integrationWhatsappId"
+      ],
+      "writes": [
+        "s|colprop|public.AdsConversionEvent.integrationWhatsappId.notNull"
+      ],
+      "reads": [
+        "n|tbl|public.AdsConversionEvent",
+        "n|sch|public",
+        "n|col|public.AdsConversionEvent.integrationWhatsappId"
+      ],
+      "sqlHash": "a56bdf582905ad88"
+    },
+    {
+      "statementType": "alter_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "AdsConversionEvent",
+        "wabaId"
+      ],
+      "writes": [
+        "s|colprop|public.AdsConversionEvent.wabaId.notNull"
+      ],
+      "reads": [
+        "n|tbl|public.AdsConversionEvent",
+        "n|sch|public",
+        "n|col|public.AdsConversionEvent.wabaId"
+      ],
+      "sqlHash": "1a63d564355183e2"
+    },
+    {
+      "statementType": "alter_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "AdsConversionEvent",
+        "ctwaClid"
+      ],
+      "writes": [
+        "s|colprop|public.AdsConversionEvent.ctwaClid.notNull"
+      ],
+      "reads": [
+        "n|tbl|public.AdsConversionEvent",
+        "n|sch|public",
+        "n|col|public.AdsConversionEvent.ctwaClid"
+      ],
+      "sqlHash": "496950709daf14ff"
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "IntegrationApi",
+        "IntegrationApi_workspaceId_idx"
+      ],
+      "writes": [
+        "s|idx|public.IntegrationApi_workspaceId_idx",
+        "n|idx|public.IntegrationApi_workspaceId_idx",
+        "e|idx|public.IntegrationApi_workspaceId_idx",
+        "n|rel|public.IntegrationApi_workspaceId_idx"
+      ],
+      "reads": [
+        "n|tbl|public.IntegrationApi",
+        "n|sch|public",
+        "n|col|public.IntegrationApi.workspaceId"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "IntegrationApi",
+        "IntegrationApi_inboxId_key"
+      ],
+      "writes": [
+        "s|idx|public.IntegrationApi_inboxId_key",
+        "n|idx|public.IntegrationApi_inboxId_key",
+        "e|idx|public.IntegrationApi_inboxId_key",
+        "n|rel|public.IntegrationApi_inboxId_key"
+      ],
+      "reads": [
+        "n|tbl|public.IntegrationApi",
+        "n|sch|public",
+        "n|col|public.IntegrationApi.inboxId"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "IntegrationApi",
+        "IntegrationApi_tokenHash_key"
+      ],
+      "writes": [
+        "s|idx|public.IntegrationApi_tokenHash_key",
+        "n|idx|public.IntegrationApi_tokenHash_key",
+        "e|idx|public.IntegrationApi_tokenHash_key",
+        "n|rel|public.IntegrationApi_tokenHash_key"
+      ],
+      "reads": [
+        "n|tbl|public.IntegrationApi",
+        "n|sch|public",
+        "n|col|public.IntegrationApi.tokenHash"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "IntegrationThreads",
+        "IntegrationThreads_workspaceId_idx"
+      ],
+      "writes": [
+        "s|idx|public.IntegrationThreads_workspaceId_idx",
+        "n|idx|public.IntegrationThreads_workspaceId_idx",
+        "e|idx|public.IntegrationThreads_workspaceId_idx",
+        "n|rel|public.IntegrationThreads_workspaceId_idx"
+      ],
+      "reads": [
+        "n|tbl|public.IntegrationThreads",
+        "n|sch|public",
+        "n|col|public.IntegrationThreads.workspaceId"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "IntegrationThreads",
+        "IntegrationThreads_inboxId_key"
+      ],
+      "writes": [
+        "s|idx|public.IntegrationThreads_inboxId_key",
+        "n|idx|public.IntegrationThreads_inboxId_key",
+        "e|idx|public.IntegrationThreads_inboxId_key",
+        "n|rel|public.IntegrationThreads_inboxId_key"
+      ],
+      "reads": [
+        "n|tbl|public.IntegrationThreads",
+        "n|sch|public",
+        "n|col|public.IntegrationThreads.inboxId"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "IntegrationThreads",
+        "IntegrationThreads_threadsUserId_key"
+      ],
+      "writes": [
+        "s|idx|public.IntegrationThreads_threadsUserId_key",
+        "n|idx|public.IntegrationThreads_threadsUserId_key",
+        "e|idx|public.IntegrationThreads_threadsUserId_key",
+        "n|rel|public.IntegrationThreads_threadsUserId_key"
+      ],
+      "reads": [
+        "n|tbl|public.IntegrationThreads",
+        "n|sch|public",
+        "n|col|public.IntegrationThreads.threadsUserId"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "IntegrationApi"
+      ],
+      "writes": [
+        "s|fk|public.IntegrationApi.IntegrationApi_workspaceId_Workspace_id_fkey",
+        "n|fk|public.IntegrationApi.IntegrationApi_workspaceId_Workspace_id_fkey",
+        "e|fk|public.IntegrationApi.IntegrationApi_workspaceId_Workspace_id_fkey",
+        "n|con|public.IntegrationApi.IntegrationApi_workspaceId_Workspace_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.IntegrationApi",
+        "n|sch|public",
+        "n|tbl|public.Workspace",
+        "n|sch|public",
+        "n|col|public.IntegrationApi.workspaceId",
+        "n|col|public.Workspace.id",
+        "e|uniqueness|public.Workspace.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "IntegrationApi"
+      ],
+      "writes": [
+        "s|fk|public.IntegrationApi.IntegrationApi_inboxId_Inbox_id_fkey",
+        "n|fk|public.IntegrationApi.IntegrationApi_inboxId_Inbox_id_fkey",
+        "e|fk|public.IntegrationApi.IntegrationApi_inboxId_Inbox_id_fkey",
+        "n|con|public.IntegrationApi.IntegrationApi_inboxId_Inbox_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.IntegrationApi",
+        "n|sch|public",
+        "n|tbl|public.Inbox",
+        "n|sch|public",
+        "n|col|public.IntegrationApi.inboxId",
+        "n|col|public.Inbox.id",
+        "e|uniqueness|public.Inbox.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "IntegrationThreads"
+      ],
+      "writes": [
+        "s|fk|public.IntegrationThreads.IntegrationThreads_workspaceId_Workspace_id_fkey",
+        "n|fk|public.IntegrationThreads.IntegrationThreads_workspaceId_Workspace_id_fkey",
+        "e|fk|public.IntegrationThreads.IntegrationThreads_workspaceId_Workspace_id_fkey",
+        "n|con|public.IntegrationThreads.IntegrationThreads_workspaceId_Workspace_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.IntegrationThreads",
+        "n|sch|public",
+        "n|tbl|public.Workspace",
+        "n|sch|public",
+        "n|col|public.IntegrationThreads.workspaceId",
+        "n|col|public.Workspace.id",
+        "e|uniqueness|public.Workspace.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "IntegrationThreads"
+      ],
+      "writes": [
+        "s|fk|public.IntegrationThreads.IntegrationThreads_inboxId_Inbox_id_fkey",
+        "n|fk|public.IntegrationThreads.IntegrationThreads_inboxId_Inbox_id_fkey",
+        "e|fk|public.IntegrationThreads.IntegrationThreads_inboxId_Inbox_id_fkey",
+        "n|con|public.IntegrationThreads.IntegrationThreads_inboxId_Inbox_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.IntegrationThreads",
+        "n|sch|public",
+        "n|tbl|public.Inbox",
+        "n|sch|public",
+        "n|col|public.IntegrationThreads.inboxId",
+        "n|col|public.Inbox.id",
+        "e|uniqueness|public.Inbox.id"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "name": "IntegrationApi",
+        "isRlsEnabled": false,
+        "entityType": "tables"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "name": "IntegrationThreads",
+        "isRlsEnabled": false,
+        "entityType": "tables"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "IntegrationApi",
+        "name": "id",
+        "type": "bigint",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "IntegrationApi",
+        "name": "createdAt",
+        "type": "timestamp(6) with time zone",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "now()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "IntegrationApi",
+        "name": "updatedAt",
+        "type": "timestamp(6) with time zone",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "now()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "IntegrationApi",
+        "name": "auth",
+        "type": "jsonb",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "IntegrationApi",
+        "name": "name",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "IntegrationApi",
+        "name": "tokenHash",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "IntegrationApi",
+        "name": "tokenPrefix",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "IntegrationApi",
+        "name": "callbackUrl",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "IntegrationApi",
+        "name": "enabled",
+        "type": "boolean",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "true",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "IntegrationApi",
+        "name": "workspaceId",
+        "type": "bigint",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "IntegrationApi",
+        "name": "inboxId",
+        "type": "bigint",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "IntegrationThreads",
+        "name": "id",
+        "type": "bigint",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "IntegrationThreads",
+        "name": "createdAt",
+        "type": "timestamp(6) with time zone",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "now()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "IntegrationThreads",
+        "name": "updatedAt",
+        "type": "timestamp(6) with time zone",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "now()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "IntegrationThreads",
+        "name": "auth",
+        "type": "jsonb",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "IntegrationThreads",
+        "name": "threadsUserId",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "IntegrationThreads",
+        "name": "username",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "IntegrationThreads",
+        "name": "name",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "IntegrationThreads",
+        "name": "workspaceId",
+        "type": "bigint",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "IntegrationThreads",
+        "name": "inboxId",
+        "type": "bigint",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "IntegrationApi",
+        "name": "IntegrationApi_workspaceId_idx",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "workspaceId",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "IntegrationApi",
+        "name": "IntegrationApi_inboxId_key",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "inboxId",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": true,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "IntegrationApi",
+        "name": "IntegrationApi_tokenHash_key",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "tokenHash",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": true,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "IntegrationThreads",
+        "name": "IntegrationThreads_workspaceId_idx",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "workspaceId",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "IntegrationThreads",
+        "name": "IntegrationThreads_inboxId_key",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "inboxId",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": true,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "IntegrationThreads",
+        "name": "IntegrationThreads_threadsUserId_key",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "threadsUserId",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": true,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "IntegrationApi",
+        "name": "IntegrationApi_workspaceId_Workspace_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "workspaceId"
+        ],
+        "schemaTo": "public",
+        "tableTo": "Workspace",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "CASCADE",
+        "onDelete": "CASCADE",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "IntegrationApi",
+        "name": "IntegrationApi_inboxId_Inbox_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "inboxId"
+        ],
+        "schemaTo": "public",
+        "tableTo": "Inbox",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "CASCADE",
+        "onDelete": "CASCADE",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "IntegrationThreads",
+        "name": "IntegrationThreads_workspaceId_Workspace_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "workspaceId"
+        ],
+        "schemaTo": "public",
+        "tableTo": "Workspace",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "CASCADE",
+        "onDelete": "CASCADE",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "IntegrationThreads",
+        "name": "IntegrationThreads_inboxId_Inbox_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "inboxId"
+        ],
+        "schemaTo": "public",
+        "tableTo": "Inbox",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "CASCADE",
+        "onDelete": "CASCADE",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "IntegrationApi",
+        "name": "IntegrationApi_pkey",
+        "columns": [
+          "id"
+        ],
+        "nameExplicit": false,
+        "entityType": "pks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "IntegrationThreads",
+        "name": "IntegrationThreads_pkey",
+        "columns": [
+          "id"
+        ],
+        "nameExplicit": false,
+        "entityType": "pks"
+      }
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"AdsConversionEvent\",\"channel\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"AdsConversionEvent\",\"integrationMessengerId\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"AdsConversionEvent\",\"integrationInstagramId\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"AdsConversionRule\",\"integrationMessengerId\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"AdsConversionRule\",\"integrationInstagramId\"]"
+    },
+    {
+      "op": "drop",
+      "key": "indexes\u0000[\"public\",\"AdsConversionEvent_ws_whatsapp_source_sourceEventId_key\"]"
+    },
+    {
+      "op": "drop",
+      "key": "indexes\u0000[\"public\",\"AdsConversionEvent_ws_messenger_source_sourceEventId_key\"]"
+    },
+    {
+      "op": "drop",
+      "key": "indexes\u0000[\"public\",\"AdsConversionEvent_ws_instagram_source_sourceEventId_key\"]"
+    },
+    {
+      "op": "drop",
+      "key": "indexes\u0000[\"public\",\"ContactInbox_referral_adId_idx\"]"
+    },
+    {
+      "op": "drop",
+      "key": "fks\u0000[\"public\",\"AdsConversionEvent\",\"AdsConversionEvent_yeTDEtvJMs4H_fkey\"]"
+    },
+    {
+      "op": "drop",
+      "key": "fks\u0000[\"public\",\"AdsConversionEvent\",\"AdsConversionEvent_1X1qUqZpm24x_fkey\"]"
+    },
+    {
+      "op": "drop",
+      "key": "fks\u0000[\"public\",\"AdsConversionRule\",\"AdsConversionRule_3zzAptVRRuZD_fkey\"]"
+    },
+    {
+      "op": "drop",
+      "key": "fks\u0000[\"public\",\"AdsConversionRule\",\"AdsConversionRule_HUibBtSUZbML_fkey\"]"
+    },
+    {
+      "op": "drop",
+      "key": "checks\u0000[\"public\",\"AdsConversionEvent\",\"AdsConversionEvent_channel_integration_check\"]"
+    },
+    {
+      "op": "alter",
+      "key": "enums\u0000[\"public\",\"adsConversionChannel\"]",
+      "set": {
+        "values": [
+          "whatsapp",
+          "facebook"
+        ]
+      }
+    },
+    {
+      "op": "alter",
+      "key": "columns\u0000[\"public\",\"AdsConversionEvent\",\"integrationWhatsappId\"]",
+      "set": {
+        "notNull": true
+      }
+    },
+    {
+      "op": "alter",
+      "key": "columns\u0000[\"public\",\"AdsConversionEvent\",\"wabaId\"]",
+      "set": {
+        "notNull": true
+      }
+    },
+    {
+      "op": "alter",
+      "key": "columns\u0000[\"public\",\"AdsConversionEvent\",\"ctwaClid\"]",
+      "set": {
+        "notNull": true
+      }
+    }
+  ]
+}

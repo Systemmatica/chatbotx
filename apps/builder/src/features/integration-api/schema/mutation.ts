@@ -1,3 +1,4 @@
+import { apiConnectConfigSchema } from "@chatbotx.io/business/integration-api/schema"
 import { zodBigintAsString } from "@chatbotx.io/utils"
 import { z } from "zod"
 
@@ -8,15 +9,13 @@ const optionalCallbackUrl = z
   .union([z.literal("").transform(() => null), z.url()])
   .nullish()
 
-export const createApiRequest = z.object({
-  name: z.string().min(1).max(40),
+export const createApiRequest = apiConnectConfigSchema.extend({
   workspaceId: zodBigintAsString().nullish(),
   callbackUrl: optionalCallbackUrl,
 })
 export type CreateApiRequest = z.infer<typeof createApiRequest>
 
-export const updateApiRequest = z.object({
-  name: z.string().min(1).max(40).optional(),
-  callbackUrl: optionalCallbackUrl,
-})
+export const updateApiRequest = apiConnectConfigSchema
+  .partial()
+  .extend({ callbackUrl: optionalCallbackUrl })
 export type UpdateApiRequest = z.infer<typeof updateApiRequest>

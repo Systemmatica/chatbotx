@@ -53,14 +53,21 @@ vi.mock("@chatbotx.io/database/client", () => {
     transaction: (cb: (tx: unknown) => unknown) => cb(dbMock),
   }
 
-  return { db: dbMock, and: vi.fn(), eq: vi.fn(), inArray: vi.fn() }
+  return {
+    db: dbMock,
+    and: vi.fn(),
+    eq: vi.fn(),
+    inArray: vi.fn(),
+    sql: (strings: TemplateStringsArray) => ({ sql: strings.join("") }),
+  }
 })
 
 vi.mock("@chatbotx.io/events", () => ({
   emitCustomFieldChanged: mocks.emitCustomFieldChanged,
 }))
 
-vi.mock("@chatbotx.io/redis", () => ({
+vi.mock("@chatbotx.io/redis", async (importOriginal) => ({
+  ...(await importOriginal<Record<string, unknown>>()),
   invalidateCacheByTags: mocks.invalidateCacheByTags,
 }))
 
@@ -114,6 +121,8 @@ describe("contactCustomFieldService.setValues — timezone resolution", () => {
       "booking_at",
       null,
       "2026-07-22T08:30:00.000Z",
+      undefined,
+      undefined,
     )
   })
 
@@ -181,6 +190,8 @@ describe("contactCustomFieldService.setValues — timezone resolution", () => {
       "birthday",
       null,
       "2026-07-22T00:00:00+07:00",
+      undefined,
+      undefined,
     )
   })
 })
@@ -234,6 +245,34 @@ describe("contactCustomFieldService.setValues — write/emit contract", () => {
     expect(mocks.emitCustomFieldChanged).not.toHaveBeenCalled()
   })
 
+  test("touchUnchanged refreshes updatedAt on an unchanged value without emitting", async () => {
+    mocks.customFieldFindMany.mockResolvedValue([
+      { id: "cf-loc", name: "last_location", type: "shortText" },
+    ])
+    mocks.contactCustomFieldFindMany.mockResolvedValue([
+      {
+        id: "v1",
+        contactId: "contact-1",
+        customFieldId: "cf-loc",
+        value: "10.77,106.70",
+      },
+    ])
+
+    await contactCustomFieldService.setValues({
+      workspaceId: "ws-1",
+      contactId: "contact-1",
+      fields: [{ customFieldId: "cf-loc", value: "10.77,106.70" }],
+      touchUnchanged: true,
+    })
+
+    expect(mocks.updateSet).toHaveBeenCalledOnce()
+    expect(mocks.updateSet).toHaveBeenCalledWith({
+      updatedAt: { sql: "CURRENT_TIMESTAMP" },
+    })
+    expect(mocks.insertValues).not.toHaveBeenCalled()
+    expect(mocks.emitCustomFieldChanged).not.toHaveBeenCalled()
+  })
+
   test("updates an existing value in place and emits old -> new", async () => {
     mocks.customFieldFindMany.mockResolvedValue([DATETIME_FIELD])
     mocks.contactCustomFieldFindMany.mockResolvedValue([
@@ -262,6 +301,8 @@ describe("contactCustomFieldService.setValues — write/emit contract", () => {
       "booking_at",
       "2020-01-01T00:00:00.000Z",
       "2026-07-22T08:30:00.000Z",
+      undefined,
+      undefined,
     )
   })
 
@@ -431,6 +472,50 @@ describe("contactCustomFieldService.setValueByKey — temporal forwarding", () =
   })
 })
 
+describe("contactCustomFieldService.setValueByKey — touchUnchanged forwarding", () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    mocks.customFieldFindFirst.mockResolvedValue({ id: "cf-loc" })
+    mocks.customFieldFindMany.mockResolvedValue([
+      { id: "cf-loc", name: "last_location", type: "shortText" },
+    ])
+    mocks.contactCustomFieldFindMany.mockResolvedValue([
+      {
+        id: "v1",
+        contactId: "contact-1",
+        customFieldId: "cf-loc",
+        value: "10.77,106.70",
+      },
+    ])
+  })
+
+  test("touches the unchanged row when touchUnchanged is set", async () => {
+    await contactCustomFieldService.setValueByKey({
+      workspaceId: "ws-1",
+      contactId: "contact-1",
+      keyword: "cf-loc",
+      value: "10.77,106.70",
+      touchUnchanged: true,
+    })
+
+    expect(mocks.updateSet).toHaveBeenCalledWith({
+      updatedAt: { sql: "CURRENT_TIMESTAMP" },
+    })
+    expect(mocks.emitCustomFieldChanged).not.toHaveBeenCalled()
+  })
+
+  test("leaves the unchanged row alone by default", async () => {
+    await contactCustomFieldService.setValueByKey({
+      workspaceId: "ws-1",
+      contactId: "contact-1",
+      keyword: "cf-loc",
+      value: "10.77,106.70",
+    })
+
+    expect(mocks.updateSet).not.toHaveBeenCalled()
+  })
+})
+
 // setValuesInTransaction is the write-only half of the funnel: callers that own
 // an outer transaction persist inside it, then emit AFTER commit. It must never
 // emit or invalidate on its own — doing so pre-commit lets the trigger worker
@@ -523,6 +608,7 @@ describe("contactCustomFieldService.emitCustomFieldChanges — post-commit fan-o
           newValue: "2026-07-22T00:00:00+07:00",
         },
       ],
+      contactInboxId: "ci-1",
     })
 
     expect(mocks.emitCustomFieldChanged).toHaveBeenCalledTimes(2)
@@ -534,6 +620,8 @@ describe("contactCustomFieldService.emitCustomFieldChanges — post-commit fan-o
       "booking_at",
       "2020-01-01T00:00:00.000Z",
       "2026-07-22T08:30:00.000Z",
+      "ci-1",
+      undefined,
     )
     expect(mocks.emitCustomFieldChanged).toHaveBeenNthCalledWith(
       2,
@@ -543,6 +631,8 @@ describe("contactCustomFieldService.emitCustomFieldChanges — post-commit fan-o
       "birthday",
       null,
       "2026-07-22T00:00:00+07:00",
+      "ci-1",
+      undefined,
     )
     expect(mocks.invalidateCacheByTags).toHaveBeenCalledOnce()
   })

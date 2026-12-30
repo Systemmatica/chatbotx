@@ -5,19 +5,19 @@ import { InputField } from "@chatbotx.io/ui/components/form/input-field"
 import { SelectField } from "@chatbotx.io/ui/components/form/select-field"
 import { Button } from "@chatbotx.io/ui/components/ui/button"
 import { Form } from "@chatbotx.io/ui/components/ui/form"
-import { zodResolver } from "@hookform/resolvers/zod"
+import { CONTACT_INFO_IDENTITY_CHANNELS } from "@chatbotx.io/utils/contact-identifier"
 import { useHookFormAction } from "@next-safe-action/adapter-react-hook-form/hooks"
 import { Loader2Icon } from "lucide-react"
 import { useTranslations } from "next-intl"
-import { useMemo, useState } from "react"
+import { useEffect, useMemo, useState } from "react"
 import { toast } from "sonner"
 import {
   allInboxConfigs,
+  useInboxList,
   useInboxOptionsByChannel,
 } from "@/features/inboxes/provider/inbox-hook"
-import { useInboxStore } from "@/features/inboxes/provider/inbox-store-context"
 import { createContactAction } from "./actions/create-contact.action"
-import { createContactRequest } from "./schemas/action"
+import { createContactResolver } from "./lib/create-contact-resolver"
 
 const isChannelType = (channelValue: string): channelValue is ChannelType =>
   channelTypes.options.includes(channelValue as ChannelType)
@@ -32,6 +32,8 @@ const userIdPlaceholderKey = (channel: ChannelType) => {
   switch (channel) {
     case channelTypes.enum.instagram:
       return "fields.userId.placeholders.instagram"
+    case channelTypes.enum.line:
+      return "fields.userId.placeholders.line"
     case channelTypes.enum.messenger:
       return "fields.userId.placeholders.messenger"
     case channelTypes.enum.telegram:
@@ -39,36 +41,55 @@ const userIdPlaceholderKey = (channel: ChannelType) => {
     case channelTypes.enum.tiktok:
       return "fields.userId.placeholders.tiktok"
     case channelTypes.enum.zalo:
+    case channelTypes.enum.zaloPersonal:
       return "fields.userId.placeholders.zalo"
     default:
       return
   }
 }
 
+/** The contact a successful create hands back to its caller. */
+export type CreatedContact = {
+  id: string
+  fullName?: string | null
+  avatar?: string | null
+}
+
 export function CreateContactForm({
   workspaceId,
+  canViewEmailAndPhone,
   onSubmmited,
   onCancelled,
 }: {
   workspaceId: string
-  onSubmmited?: () => void
+  /**
+   * Without it the phone and email inputs are left out, and so are the
+   * channels whose identity IS a phone or an email (voice, email); WhatsApp
+   * stays, by BSUID.
+   */
+  canViewEmailAndPhone: boolean
+  onSubmmited?: (contact: CreatedContact) => void
   onCancelled?: () => void
 }) {
   const t = useTranslations()
   const [channel, setChannel] = useState<ChannelType | undefined>(undefined)
-  const inboxes = useInboxStore((state) => state.inboxes)
+  const inboxes = useInboxList()
   const channelOptions = useMemo(
     () =>
       [...new Set(inboxes.map((inbox) => inbox.channel))]
         .filter(isChannelType)
         .filter(
-          (channelValue) => channelValue !== channelTypes.enum.omnichannel,
+          (channelValue) =>
+            channelValue !== channelTypes.enum.omnichannel &&
+            (canViewEmailAndPhone ||
+              channelValue === channelTypes.enum.whatsapp ||
+              !CONTACT_INFO_IDENTITY_CHANNELS.includes(channelValue)),
         )
         .map((channelValue) => ({
           value: channelValue,
           label: channelLabel(channelValue),
         })),
-    [inboxes],
+    [inboxes, canViewEmailAndPhone],
   )
   const inboxOptions = useInboxOptionsByChannel(channel)
   const isWhatsapp = channel === channelTypes.enum.whatsapp
@@ -86,17 +107,17 @@ export function CreateContactForm({
   const { form, handleSubmitWithAction, resetFormAndAction } =
     useHookFormAction(
       createContactAction.bind(null, workspaceId),
-      zodResolver(createContactRequest),
+      createContactResolver(canViewEmailAndPhone),
       {
         actionProps: {
-          onSuccess: () => {
+          onSuccess: ({ data }) => {
             resetFormAndAction()
             toast.success(
               t("messages.createdSuccess", {
                 feature: t("fields.contact.label"),
               }),
             )
-            onSubmmited?.()
+            onSubmmited?.(data)
           },
           onError: ({ error }) => {
             if (error.serverError) {
@@ -108,6 +129,7 @@ export function CreateContactForm({
           mode: "onChange",
           defaultValues: {
             phoneNumber: "",
+            sourceUserId: "",
             email: "",
             firstName: "",
             lastName: "",
@@ -119,6 +141,21 @@ export function CreateContactForm({
         errorMapProps: {},
       },
     )
+
+  // WhatsApp needs a phone OR a BSUID; the "need one" error sits on the phone
+  // field, so typing a BSUID must re-validate it or the stale error lingers.
+  // Without the phone input the error is on the BSUID input itself.
+  useEffect(() => {
+    if (!canViewEmailAndPhone) {
+      return
+    }
+    const subscription = form.watch((_values, { name }) => {
+      if (name === "sourceUserId" && form.getFieldState("phoneNumber").error) {
+        form.trigger("phoneNumber")
+      }
+    })
+    return () => subscription.unsubscribe()
+  }, [form, canViewEmailAndPhone])
 
   const genderLabels = [
     {
@@ -147,6 +184,8 @@ export function CreateContactForm({
           triggerValueChange={(value) => {
             setChannel(value && isChannelType(value) ? value : undefined)
             form.setValue("inboxId", "")
+            // A BSUID is WhatsApp-only; a hidden leftover would fail validation.
+            form.setValue("sourceUserId", "")
           }}
         />
 
@@ -167,19 +206,37 @@ export function CreateContactForm({
           />
         )}
 
-        <InputField
-          label={t("fields.phoneNumber.label")}
-          name="phoneNumber"
-          placeholder="090xxxxxxx"
-          required={isWhatsapp}
-        />
+        {canViewEmailAndPhone && (
+          <InputField
+            label={
+              isWhatsapp
+                ? `${t("fields.phoneNumber.label")} / ${t("fields.channelIdentity.whatsappId")}`
+                : t("fields.phoneNumber.label")
+            }
+            name="phoneNumber"
+            placeholder="090xxxxxxx"
+          />
+        )}
 
-        <InputField
-          label={t("fields.email.label")}
-          name="email"
-          placeholder="email@chatbotx.io"
-          required={isEmail}
-        />
+        {isWhatsapp && (
+          <InputField
+            description={t("fields.channelIdentity.hint.bsuid")}
+            descriptionType="tooltip"
+            label={t("fields.channelIdentity.bsuid")}
+            name="sourceUserId"
+            placeholder="US.13491208655302741918"
+            required={!canViewEmailAndPhone}
+          />
+        )}
+
+        {canViewEmailAndPhone && (
+          <InputField
+            label={t("fields.email.label")}
+            name="email"
+            placeholder="email@chatbotx.io"
+            required={isEmail}
+          />
+        )}
 
         <InputField
           label={t("fields.firstName.label")}

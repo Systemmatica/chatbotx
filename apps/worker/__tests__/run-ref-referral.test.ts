@@ -2,9 +2,25 @@ import { beforeEach, describe, expect, test, vi } from "vitest"
 
 const decodeRef = vi.fn()
 const encodeRef = vi.fn()
+// Tracking-link refs are not under test here.
+vi.mock("@chatbotx.io/business/ads-tracking-link", () => ({
+  adsTrackingLinkService: {},
+}))
 vi.mock("@chatbotx.io/business", () => ({
   decodeRef,
   encodeRef,
+}))
+
+// `ref.ts` imports this for its `minigame-share` branch. Left unmocked it
+// pulls the whole business barrel in and the suite fails to import at all.
+vi.mock("@chatbotx.io/business/leaderboard", () => ({
+  leaderboardScoringService: { creditReferral: vi.fn() },
+  leaderboardService: { findUnscoped: vi.fn() },
+}))
+
+vi.mock("@chatbotx.io/business/minigame", () => ({
+  minigameService: { findUnscoped: vi.fn() },
+  minigameContactService: { creditSharedLinkReferral: vi.fn() },
 }))
 
 const findOrFail = vi.fn()
@@ -12,11 +28,25 @@ vi.mock("@chatbotx.io/database/client", () => ({
   findOrFail,
 }))
 
-vi.mock("@chatbotx.io/database/schema", () => ({
-  flowModel: { id: "flowModel.id" },
-  flowVersionModel: { id: "flowVersionModel.id" },
-  reflinkModel: { id: "reflinkModel.id" },
-}))
+// `ref.ts` -> business/minigame -> ...-> contactService pulls in
+// `queries/contact-filter`, which touches many unrelated schema tables at
+// module scope. A Proxy sentinel satisfies vitest's "does this export
+// exist" check for any table name without listing the whole schema.
+vi.mock("@chatbotx.io/database/schema", () => {
+  const schema = { pick: vi.fn(() => schema) }
+  const overrides = {
+    createSelectSchema: vi.fn(() => schema),
+    integrationWebchatModel: {},
+    flowModel: { id: "flowModel.id" },
+    flowVersionModel: { id: "flowVersionModel.id" },
+    reflinkModel: { id: "reflinkModel.id" },
+  }
+  return new Proxy(overrides, {
+    get: (target, prop) =>
+      prop in target ? target[prop as keyof typeof target] : {},
+    has: () => true,
+  })
+})
 
 const emit = vi.fn()
 vi.mock("@chatbotx.io/event-bus", () => ({ emit }))
@@ -54,6 +84,12 @@ vi.mock("../src/lib/db", () => ({
       channel: "messenger",
     },
   })),
+}))
+
+// `runRef` hands test-link refs to this module; its own dependency chain is
+// covered by comment-automation-test-link.test.ts.
+vi.mock("../src/integration/handlers/comment-automation/test-link", () => ({
+  runCommentAutomationTestRef: vi.fn(),
 }))
 
 vi.mock("../src/lib/logger", () => ({
@@ -98,6 +134,7 @@ describe("runRef referral events", () => {
       "contact-1",
       "summer",
       "reflink-1",
+      "contact-inbox-1",
     )
     expect(emitContactReferredExistingContact).not.toHaveBeenCalled()
     expect(integrationQueueAdd).toHaveBeenCalledWith("sendFlow", {
@@ -123,6 +160,7 @@ describe("runRef referral events", () => {
       "contact-1",
       "summer",
       "reflink-1",
+      "contact-inbox-1",
     )
     expect(emitContactReferredANewContact).not.toHaveBeenCalled()
   })

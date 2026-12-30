@@ -1,0 +1,329 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "b9366974-bd35-488c-9c5f-11b5e9f7757c",
+  "prevIds": [
+    "a98816c0-6b42-4255-8969-2126521303c6"
+  ],
+  "footprints": [
+    {
+      "statementType": "drop_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "ContactOnBroadcast",
+        "ContactOnBroadcast_unsent_idx"
+      ],
+      "writes": [
+        "s|idx|public.ContactOnBroadcast_unsent_idx",
+        "n|idx|public.ContactOnBroadcast_unsent_idx",
+        "e|idx|public.ContactOnBroadcast_unsent_idx",
+        "n|rel|public.ContactOnBroadcast_unsent_idx"
+      ],
+      "reads": [
+        "e|tbl|public.ContactOnBroadcast",
+        "n|sch|public",
+        "e|col|public.ContactOnBroadcast.broadcastId"
+      ],
+      "sharedWrites": []
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "Broadcast",
+        "audienceRangeStart"
+      ],
+      "writes": [
+        "s|col|public.Broadcast.audienceRangeStart",
+        "n|col|public.Broadcast.audienceRangeStart",
+        "e|col|public.Broadcast.audienceRangeStart"
+      ],
+      "reads": [
+        "n|tbl|public.Broadcast",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "Broadcast",
+        "audienceRangeEnd"
+      ],
+      "writes": [
+        "s|col|public.Broadcast.audienceRangeEnd",
+        "n|col|public.Broadcast.audienceRangeEnd",
+        "e|col|public.Broadcast.audienceRangeEnd"
+      ],
+      "reads": [
+        "n|tbl|public.Broadcast",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "Broadcast",
+        "sendRatePerMinute"
+      ],
+      "writes": [
+        "s|col|public.Broadcast.sendRatePerMinute",
+        "n|col|public.Broadcast.sendRatePerMinute",
+        "e|col|public.Broadcast.sendRatePerMinute"
+      ],
+      "reads": [
+        "n|tbl|public.Broadcast",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "drop_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "AIAgent",
+        "actionPrompt"
+      ],
+      "writes": [
+        "s|col|public.AIAgent.actionPrompt",
+        "n|col|public.AIAgent.actionPrompt",
+        "e|col|public.AIAgent.actionPrompt"
+      ],
+      "reads": [
+        "n|tbl|public.AIAgent",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "drop_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "AIAgent",
+        "actionRules"
+      ],
+      "writes": [
+        "s|col|public.AIAgent.actionRules",
+        "n|col|public.AIAgent.actionRules",
+        "e|col|public.AIAgent.actionRules"
+      ],
+      "reads": [
+        "n|tbl|public.AIAgent",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "ContactInbox",
+        "ContactInbox_inboxId_id_idx"
+      ],
+      "writes": [
+        "s|idx|public.ContactInbox_inboxId_id_idx",
+        "n|idx|public.ContactInbox_inboxId_id_idx",
+        "e|idx|public.ContactInbox_inboxId_id_idx",
+        "n|rel|public.ContactInbox_inboxId_id_idx"
+      ],
+      "reads": [
+        "n|tbl|public.ContactInbox",
+        "n|sch|public",
+        "n|col|public.ContactInbox.inboxId",
+        "n|col|public.ContactInbox.id"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "ContactOnBroadcast",
+        "ContactOnBroadcast_unsent_order_idx"
+      ],
+      "writes": [
+        "s|idx|public.ContactOnBroadcast_unsent_order_idx",
+        "n|idx|public.ContactOnBroadcast_unsent_order_idx",
+        "e|idx|public.ContactOnBroadcast_unsent_order_idx",
+        "n|rel|public.ContactOnBroadcast_unsent_order_idx"
+      ],
+      "reads": [
+        "n|tbl|public.ContactOnBroadcast",
+        "n|sch|public",
+        "n|col|public.ContactOnBroadcast.broadcastId",
+        "n|col|public.ContactOnBroadcast.contactInboxId"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "Conversation",
+        "Conversation_contactId_idx"
+      ],
+      "writes": [
+        "s|idx|public.Conversation_contactId_idx",
+        "n|idx|public.Conversation_contactId_idx",
+        "e|idx|public.Conversation_contactId_idx",
+        "n|rel|public.Conversation_contactId_idx"
+      ],
+      "reads": [
+        "n|tbl|public.Conversation",
+        "n|sch|public",
+        "n|col|public.Conversation.contactId"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "Broadcast",
+        "name": "audienceRangeStart",
+        "type": "integer",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "Broadcast",
+        "name": "audienceRangeEnd",
+        "type": "integer",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "Broadcast",
+        "name": "sendRatePerMinute",
+        "type": "integer",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "ContactInbox",
+        "name": "ContactInbox_inboxId_id_idx",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "inboxId",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "ContactOnBroadcast",
+        "name": "ContactOnBroadcast_unsent_order_idx",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "broadcastId",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "contactInboxId",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": "\"sent\" = false AND \"failedAt\" IS NULL",
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "Conversation",
+        "name": "Conversation_contactId_idx",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "contactId",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"AIAgent\",\"actionPrompt\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"AIAgent\",\"actionRules\"]"
+    },
+    {
+      "op": "drop",
+      "key": "indexes\u0000[\"public\",\"ContactOnBroadcast_unsent_idx\"]"
+    }
+  ]
+}

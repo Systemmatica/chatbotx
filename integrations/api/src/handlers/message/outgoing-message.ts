@@ -1,4 +1,8 @@
-import { richTextToPlainText, stepTypes } from "@chatbotx.io/flow-config"
+import {
+  richTextToPlainText,
+  type StepType,
+  stepTypes,
+} from "@chatbotx.io/flow-config"
 import {
   contentTypes,
   type MessageHandlers,
@@ -7,11 +11,13 @@ import {
 } from "@chatbotx.io/sdk"
 import { z } from "zod"
 import { postSignedEnvelope } from "../../lib/delivery"
-import { logger } from "../../lib/logger"
 import type { ApiAuthValue } from "../../schema"
 
+// The public delivery-status route's payload. The status names no recipient of
+// its own, so the contact it was sent to is how the worker finds the conversation.
 const messageStatusPayloadSchema = z.object({
-  messageSourceId: z.string().min(1),
+  messageId: z.string().min(1),
+  contact: z.object({ sourceId: z.string().min(1) }),
   status: z.string(),
 })
 
@@ -25,7 +31,7 @@ export const sendMessage: MessageHandlers<ApiAuthValue>["sendMessage"] = async (
 
   if (!ctx.auth.callbackUrl) {
     // Inbound-only channels (no callback URL configured) are valid, not an error.
-    return { messageIds: [] }
+    return { messageIds: [], sentCount: 0 }
   }
 
   const response = await postSignedEnvelope({
@@ -48,14 +54,15 @@ export const sendMessage: MessageHandlers<ApiAuthValue>["sendMessage"] = async (
     },
   })
 
-  return { messageIds: response?.messageId ? [response.messageId] : [] }
+  return {
+    messageIds: response?.messageId ? [response.messageId] : [],
+    sentCount: 1,
+  }
 }
 
 /**
- * Full rich parity is the point of this channel — unlike webchat, which
- * no-ops `sendFlowStep` entirely, every flow step variant is mapped onto the
- * same envelope shape as `sendMessage`, with `contentAttributes` carrying the
- * rich payload. Unsupported step types degrade to their text content.
+ * Maps each supported flow step to the API envelope shape. Unsupported steps
+ * reject so channel delivery cannot record a false success.
  */
 export const sendFlowStep: MessageHandlers<ApiAuthValue>["sendFlowStep"] =
   async (props) => {
@@ -64,11 +71,14 @@ export const sendFlowStep: MessageHandlers<ApiAuthValue>["sendFlowStep"] =
       data: { contact, step, quickReplies },
     } = props
 
-    if (!ctx.auth.callbackUrl) {
-      return { messageIds: [] }
-    }
-
     const { text, contentAttributes } = mapFlowStepToEnvelope(step)
+
+    if (
+      !ctx.auth.callbackUrl ||
+      step.stepType === stepTypes.enum.removeReplyKeyboard
+    ) {
+      return { messageIds: [], sentCount: 0 }
+    }
 
     const response = await postSignedEnvelope({
       callbackUrl: ctx.auth.callbackUrl,
@@ -87,7 +97,10 @@ export const sendFlowStep: MessageHandlers<ApiAuthValue>["sendFlowStep"] =
       },
     })
 
-    return { messageIds: response?.messageId ? [response.messageId] : [] }
+    return {
+      messageIds: response?.messageId ? [response.messageId] : [],
+      sentCount: 1,
+    }
   }
 
 const fileTypeForStep = (
@@ -105,6 +118,20 @@ const fileTypeForStep = (
       return "file"
   }
 }
+
+export const handledFlowStepTypes = [
+  stepTypes.enum.sendText,
+  stepTypes.enum.sendImage,
+  stepTypes.enum.sendMultipleImages,
+  stepTypes.enum.sendCarousel,
+  stepTypes.enum.sendVideo,
+  stepTypes.enum.sendGif,
+  stepTypes.enum.sendAudio,
+  stepTypes.enum.sendFile,
+  stepTypes.enum.sendQuickReply,
+  stepTypes.enum.requestPhone,
+  stepTypes.enum.removeReplyKeyboard,
+] as const satisfies readonly StepType[]
 
 export const mapFlowStepToEnvelope = (
   step: SendFlowStepData,
@@ -129,8 +156,24 @@ export const mapFlowStepToEnvelope = (
           ],
         },
       }
+    case stepTypes.enum.sendMultipleImages:
+      return {
+        text: null,
+        contentAttributes: {
+          attachments: step.images.map((image) => ({
+            url: image.url,
+            fileType: "image" as const,
+          })),
+        },
+      }
     case stepTypes.enum.sendQuickReply:
       return { text: step.message }
+    case stepTypes.enum.requestPhone:
+      // No native contact-share mechanism: the prompt goes out as text.
+      return { text: step.message }
+    case stepTypes.enum.removeReplyKeyboard:
+      // No reply keyboard to remove; `sendFlowStep` sends nothing for it.
+      return { text: null }
     case stepTypes.enum.sendCarousel:
       return {
         text: null,
@@ -149,22 +192,7 @@ export const mapFlowStepToEnvelope = (
         },
       }
     default:
-      logger.warn(
-        { stepType: step.stepType },
-        "API channel: unsupported flow step type, degrading to text",
-      )
-      return {
-        text:
-          "text" in step && typeof step.text === "string"
-            ? richTextToPlainText(
-                step.text,
-                "version" in step &&
-                  (step.version === "v1" || step.version === "v2")
-                  ? step.version
-                  : undefined,
-              )
-            : null,
-      }
+      throw new Error(`Unsupported API flow step: ${step.stepType}`)
   }
 }
 
@@ -175,12 +203,12 @@ export const handleMessageStatus: NonNullable<
 
   return Promise.resolve({
     message: {
-      sourceId: validated.messageSourceId,
+      sourceId: validated.messageId,
       messageType: "outgoing",
       contentType: contentTypes.enum.text,
       contentAttributes: { deliveryStatus: validated.status },
     },
-    contact: { sourceId: "" },
+    contact: { sourceId: validated.contact.sourceId },
     postbackAction: null,
     quickReplyAction: null,
     ref: null,

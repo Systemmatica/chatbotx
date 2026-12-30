@@ -1,15 +1,15 @@
 "use client"
 
 import { Button } from "@chatbotx.io/ui/components/ui/button"
-import ky from "ky"
 import { Loader2Icon } from "lucide-react"
 import { useRouter } from "next/navigation"
 import { useTranslations } from "next-intl"
 import { useState } from "react"
 import { AppBreadcrumb } from "@/components/app-breadcrumb"
+import { client } from "@/lib/orpc/orpc"
 import { FlowHubTabs } from "../components/flow-hub-tabs"
 import { PinFlowButton } from "../components/pin-flow-button"
-import type { FlowResource } from "../schemas/resource"
+import type { FlowResource } from "../schema/resource"
 
 export function FlowAnalyticsHeader({ flow }: { flow: FlowResource }) {
   const t = useTranslations()
@@ -19,9 +19,10 @@ export function FlowAnalyticsHeader({ flow }: { flow: FlowResource }) {
   const handleDelete = async () => {
     setIsDeleting(true)
     try {
-      await ky.delete(
-        `/api/workspaces/${flow.workspaceId}/flows/${flow.id}/stats`,
-      )
+      await client.flowsAPI.privateResetFlowStatsAPI({
+        workspaceId: flow.workspaceId,
+        flowId: flow.id,
+      })
       router.push(`/space/${flow.workspaceId}/flows/${flow.id}`)
     } finally {
       setIsDeleting(false)

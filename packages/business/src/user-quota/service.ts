@@ -1,34 +1,60 @@
 import {
+  nextUsageReset,
+  startOfMinuteUtc,
+  toUsageAccount,
+  type UsageAccount,
+  usageMonth,
+} from "@chatbotx.io/analytics/mac-period"
+import {
   and,
   count,
   countDistinct,
   db,
   eq,
   gt,
-  lte,
+  inArray,
+  isNotNull,
+  isNull,
+  or,
+  type SQL,
   sql,
-  sum,
 } from "@chatbotx.io/database/client"
-import { planStatuses } from "@chatbotx.io/database/partials"
 import {
+  ACTIVE_CONNECTION_STATUSES,
+  planStatuses,
+} from "@chatbotx.io/database/partials"
+import { tenantRepository } from "@chatbotx.io/database/repositories/tenant"
+import { poolWorkspaceScope } from "@chatbotx.io/database/repositories/workspace"
+import { workspaceMacRepository } from "@chatbotx.io/database/repositories/workspace-mac"
+import {
+  connectionModel,
   contactModel,
-  inboxModel,
   ROOT_TENANT_ID,
   userQuotaModel,
-  workspaceMacModel,
   workspaceMemberModel,
   workspaceModel,
 } from "@chatbotx.io/database/schema"
 import type { UserQuotaModel } from "@chatbotx.io/database/types"
-import { cacheConnections, distributedStore } from "@chatbotx.io/redis"
+import {
+  cacheConnections,
+  distributedLock,
+  distributedStore,
+  isLockAcquisitionError,
+} from "@chatbotx.io/redis"
 import { USER_QUOTA_LABEL } from "@chatbotx.io/utils"
 import { BaseService } from "../base.service"
-import { isCloud } from "../keys"
 import { logger } from "../logger"
+import {
+  type QuotaLevelStore,
+  type QuotaRow,
+  readQuotaMetric,
+  type TeamMemberScope,
+} from "../quota-shared/level-store"
 import {
   LiveCounterStore,
   type QuotaMetric,
 } from "../quota-shared/live-counter-store"
+import { isBillingEnabled } from "../user/entitlements"
 
 export type { QuotaMetric } from "../quota-shared/live-counter-store"
 
@@ -54,6 +80,9 @@ const BOOTSTRAP_TRIAL_FALLBACK = {
   macLimit: 0,
   channelsLimit: 0,
   teamMembersLimit: 0,
+  // null = unlimited (schema: "null = unlimited for backwards compat"). A 0 would
+  // lock a reseller out of creating sub-accounts until the billing worker syncs.
+  subAccountsLimit: null,
   contactsLimit: 0,
   botMessagesLimit: 0,
   monthlyBotMessagesLimit: 0,
@@ -63,11 +92,13 @@ interface DefaultPlanSnapshot {
   botMessagesLimit: number | null
   channelsLimit: number | null
   contactsLimit: number | null
+  customAppCredentials?: boolean
   macLimit: number | null
   monthlyBotMessagesLimit: number | null
   planName: string
   saasMode: boolean
   ssoSaml: boolean
+  subAccountsLimit: number | null
   teamMembersLimit: number | null
   trialDays: number
   whiteLabel: boolean
@@ -82,6 +113,7 @@ type BootstrapPlanSnapshot = Pick<
   | "contactsLimit"
   | "macLimit"
   | "planName"
+  | "subAccountsLimit"
   | "teamMembersLimit"
   | "trialDays"
   | "workspacesLimit"
@@ -104,6 +136,76 @@ export interface AccessState {
   trialEndsAt: Date | null
 }
 
+/** Not a `quota:*` admission key: admission never takes this lock, nor the reverse. */
+const usageLockKey = (userId: string): string => `quota-usage:${userId}`
+/** Extended while the holder runs; a dead holder's lock ends before a recount gives up. */
+const USAGE_LOCK_TTL_SECONDS = 20
+/** Short: the scheduled sync repeats every reconcile, so one may be skipped. */
+const RECONCILE_LOCK_WAIT_SECONDS = 5
+/** Long: nothing else lowers `macUsed` before the next monthly reset. */
+const RECOUNT_LOCK_WAIT_SECONDS = 30
+
+/** Live-hash field stamping which usage month the monthly counters belong to. */
+const MAC_PERIOD_FIELD = "macPeriodStart"
+
+/**
+ * Overwrites both live monthly counters only while the hash still carries the
+ * stamp the caller read, so a slow run cannot erase a newer month's increments.
+ * KEYS: live hash. ARGV: stamp field, expected stamp, new stamp, mac,
+ * monthlyBotMessages.
+ */
+const REPLACE_LIVE_USAGE_LUA = `
+if redis.call("HGET", KEYS[1], ARGV[1]) ~= ARGV[2] then return 0 end
+redis.call("HSET", KEYS[1], ARGV[1], ARGV[3], "mac", ARGV[4], "monthlyBotMessages", ARGV[5])
+return 1
+`
+
+/**
+ * Stamps the usage month and returns the live MAC count in one step, only while
+ * the hash still carries the stamp the caller read: a count read before another
+ * worker's reset must not be adopted into the new month.
+ * KEYS: live hash. ARGV: stamp field, expected stamp ("" if none), new stamp.
+ */
+const ADOPT_LIVE_USAGE_LUA = `
+if (redis.call("HGET", KEYS[1], ARGV[1]) or "") ~= ARGV[2] then return false end
+redis.call("HSET", KEYS[1], ARGV[1], ARGV[3])
+return redis.call("HGET", KEYS[1], "mac")
+`
+
+/**
+ * Overwrites the live MAC counter alone, unless the hash carries another month's
+ * stamp (the sync then restores it from the DB).
+ * KEYS: live hash. ARGV: stamp field, expected stamp, mac.
+ */
+const ASSIGN_LIVE_MAC_LUA = `
+local stamp = redis.call("HGET", KEYS[1], ARGV[1])
+if stamp and stamp ~= ARGV[2] then return 0 end
+redis.call("HSET", KEYS[1], "mac", ARGV[3])
+return 1
+`
+
+/** What the monthly usage reset is decided from. */
+type UsageMarkers = UsageAccount & {
+  macUsed: number
+  monthlyBotMessagesUsed: number
+}
+
+/** Matches the row only while its usage month is still the one the caller read. */
+const sameUsageStart = (usageStart: Date | null): SQL =>
+  usageStart
+    ? eq(userQuotaModel.monthlyBotMessagesPeriodStart, usageStart)
+    : isNull(userQuotaModel.monthlyBotMessagesPeriodStart)
+
+/** Rows whose `botMessagesUsed` no longer counts: a plan without a lifetime cap. */
+const uncappedBotMessages = (): (SQL | undefined)[] => [
+  isNotNull(userQuotaModel.planStatus),
+  isNull(userQuotaModel.botMessagesLimit),
+  gt(userQuotaModel.botMessagesUsed, 0),
+]
+
+/** Scopes a user or pool level counts; the deployment scope is the deployment level's. */
+type UserTeamMemberScope = Exclude<TeamMemberScope, { deployment: true }>
+
 class UserQuotaService extends BaseService {
   /** Shared Redis-counter + row-cache + upsert mechanics (per-user scope). */
   private readonly store = new LiveCounterStore<UserQuotaModel>({
@@ -115,6 +217,7 @@ class UserQuotaService extends BaseService {
       workspaces: userQuotaModel.workspacesUsed,
       channels: userQuotaModel.channelsUsed,
       teamMembers: userQuotaModel.teamMembersUsed,
+      subAccounts: userQuotaModel.subAccountsUsed,
       contacts: userQuotaModel.contactsUsed,
       mac: userQuotaModel.macUsed,
       botMessages: userQuotaModel.botMessagesUsed,
@@ -143,6 +246,8 @@ class UserQuotaService extends BaseService {
         return quota.channelsUsed
       case "teamMembers":
         return quota.teamMembersUsed
+      case "subAccounts":
+        return quota.subAccountsUsed
       case "mac":
         return quota.macUsed
       case "botMessages":
@@ -157,6 +262,43 @@ class UserQuotaService extends BaseService {
   /** Invalidate the cached quota row (used by the reconcile worker after a sync). */
   async invalidate(userId: string): Promise<void> {
     await this.store.invalidate(userId)
+  }
+
+  /**
+   * Drop the live counters and cached row for a user that no longer exists, so
+   * the quota reconcile job stops walking a stale live key (its `UserQuota` row
+   * is already gone via `ON DELETE CASCADE`). Safe to call from a future user
+   * delete flow too.
+   */
+  async clearLiveCounters(userId: string): Promise<void> {
+    await this.store.clearLive(userId)
+  }
+
+  /** This user's quota row as a {@link QuotaLevelStore} for enforcement. */
+  forUser(userId: string): QuotaLevelStore {
+    return {
+      id: userId,
+      admit: (metric, quota) => this.admit(userId, metric, quota),
+      commitAdmission: (metric) => this.commitAdmission(userId, metric),
+      consume: (metric) => this.consume(userId, metric),
+      getQuota: () => this.getForUser(userId),
+      getRemainingSlots: (metric, preloadedQuota) =>
+        this.getRemainingSlots(userId, metric, preloadedQuota),
+      hasCapacity: (metric) => this.hasCapacity(userId, metric),
+      incrementBy: (metric, count) => this.incrementBy(userId, metric, count),
+      isLimitReached: (metric) => this.isLimitReached(userId, metric),
+      isTeamMemberLimitReached: (scope, additionalCount) => {
+        // The deployment scope belongs to the deployment level alone.
+        if ("deployment" in scope) {
+          return Promise.resolve(false)
+        }
+        return additionalCount === undefined
+          ? this.isTeamMemberLimitReached(scope, userId)
+          : this.isTeamMemberLimitReached(scope, userId, additionalCount)
+      },
+      releaseBy: (metric, count) => this.releaseBy(userId, metric, count),
+      revokeAdmission: (metric) => this.revokeAdmission(userId, metric),
+    }
   }
 
   async getForUser(userId: string): Promise<UserQuotaModel | null> {
@@ -186,6 +328,45 @@ class UserQuotaService extends BaseService {
     return null
   }
 
+  /** Read the published entitlement directly so an open configuration page
+   * cannot keep using a cached grant after the reseller loses it. */
+  async canConfigureResellerAi(userId: string): Promise<boolean> {
+    const quota = await db.query.userQuotaModel.findFirst({
+      where: { userId },
+      columns: { aiResale: true, planStatus: true, periodEnd: true },
+    })
+    if (!quota?.aiResale) {
+      return false
+    }
+    return (
+      quota.planStatus === planStatuses.enum.active ||
+      (quota.planStatus === planStatuses.enum.trial &&
+        (quota.periodEnd === null || quota.periodEnd.getTime() > Date.now()))
+    )
+  }
+
+  /** The billing-worker-published plan status, or `null` when never synced. */
+  async getPlanStatus(userId: string): Promise<string | null> {
+    const quota = await db.query.userQuotaModel.findFirst({
+      where: { userId },
+      columns: { planStatus: true },
+    })
+    return quota?.planStatus ?? null
+  }
+
+  async getPlanIdentity(
+    userId: string,
+  ): Promise<{ isOnTrial: boolean; planName: string | null }> {
+    const quota = await db.query.userQuotaModel.findFirst({
+      where: { userId },
+      columns: { planStatus: true, planName: true },
+    })
+    return {
+      isOnTrial: quota?.planStatus === planStatuses.enum.trial,
+      planName: quota?.planName ?? null,
+    }
+  }
+
   private async readDefaultPlanSnapshot(
     tenantId?: string | null,
   ): Promise<DefaultPlanSnapshot | null> {
@@ -205,6 +386,20 @@ class UserQuotaService extends BaseService {
   }
 
   /**
+   * Whether the tenant's owner has published a default plan. Unlike
+   * `readDefaultPlanSnapshot` this does NOT swallow store errors: a Redis outage
+   * must surface as a 5xx, not as a misleading "no default plan" rejection.
+   */
+  async hasTenantDefaultPlan(tenantId: string): Promise<boolean> {
+    const snapshot = await distributedStore.get<DefaultPlanSnapshot>(
+      tenantId === ROOT_TENANT_ID
+        ? DEFAULT_PLAN_ENTITLEMENT_KEY
+        : `${DEFAULT_PLAN_ENTITLEMENT_KEY}:${tenantId}`,
+    )
+    return snapshot !== null && snapshot !== undefined
+  }
+
+  /**
    * Stamp a real cloud sign-up quota row before the private quota-worker runs.
    * Idempotent by `UserQuota.userId`; the worker remains authoritative and may
    * overwrite this bootstrap row on its next `publishEntitlements` sync.
@@ -215,7 +410,7 @@ class UserQuotaService extends BaseService {
     tenantId?: string | null
     userId: string
   }): Promise<void> {
-    if (!isCloud()) {
+    if (!(await isBillingEnabled())) {
       return
     }
 
@@ -244,6 +439,11 @@ class UserQuotaService extends BaseService {
         workspacesLimit: snapshot.workspacesLimit,
         channelsLimit: snapshot.channelsLimit,
         teamMembersLimit: snapshot.teamMembersLimit,
+        // Only a tenant owner's row is ever consumed against; customers stay unlimited.
+        subAccountsLimit:
+          tenantId && tenantId !== ROOT_TENANT_ID
+            ? null
+            : (snapshot.subAccountsLimit ?? null),
         macLimit: snapshot.macLimit,
         botMessagesLimit: snapshot.botMessagesLimit,
         // Additive cross-repo field: an older snapshot omits it, which is
@@ -252,6 +452,7 @@ class UserQuotaService extends BaseService {
         whiteLabel: false,
         ssoSaml: false,
         saasMode: false,
+        customAppCredentials: false,
         planName: snapshot.planName,
         planStatus: isTrial
           ? planStatuses.enum.trial
@@ -279,9 +480,10 @@ class UserQuotaService extends BaseService {
    * global key directly. Returns null on Redis failure or when nothing is published
    * (pure OSS install) — the caller then leaves the user unconstrained.
    */
-  private async resolveDefaultPlanSnapshot(
-    userId: string,
-  ): Promise<DefaultPlanSnapshot | null> {
+  private async resolveDefaultPlanSnapshot(userId: string): Promise<{
+    snapshot: DefaultPlanSnapshot
+    tenantId: string | null
+  } | null> {
     let tenantId: string | null = null
     try {
       const user = await db.query.userModel.findFirst({
@@ -298,7 +500,8 @@ class UserQuotaService extends BaseService {
     }
 
     // Self-guarded (logs + returns null on its own Redis failure).
-    return this.readDefaultPlanSnapshot(tenantId)
+    const snapshot = await this.readDefaultPlanSnapshot(tenantId)
+    return snapshot ? { snapshot, tenantId } : null
   }
 
   /**
@@ -310,17 +513,19 @@ class UserQuotaService extends BaseService {
     userId: string,
     quota: UserQuotaModel | null,
   ): Promise<UserQuotaModel | null> {
-    // Default-plan snapshots are a cloud concept. Off-cloud, a shared or
-    // stale Redis carrying `entitlements:default-plan` must never impose
-    // cloud limits on a self-hosted install.
-    if (!isCloud()) {
+    // Default-plan snapshots are a billing concept. Without billing (community,
+    // or enterprise with no `billing` license feature), a shared or stale Redis
+    // carrying `entitlements:default-plan` must never impose plan limits.
+    if (!(await isBillingEnabled())) {
       return null
     }
 
-    const snapshot = await this.resolveDefaultPlanSnapshot(userId)
-    if (!snapshot) {
+    const resolved = await this.resolveDefaultPlanSnapshot(userId)
+    if (!resolved) {
       return null
     }
+    const { snapshot, tenantId } = resolved
+    const isCustomerTenant = Boolean(tenantId) && tenantId !== ROOT_TENANT_ID
 
     const now = new Date()
     const base: UserQuotaModel = quota ?? {
@@ -336,6 +541,8 @@ class UserQuotaService extends BaseService {
       channelsUsed: 0,
       teamMembersLimit: null,
       teamMembersUsed: 0,
+      subAccountsLimit: null,
+      subAccountsUsed: 0,
       macLimit: null,
       macUsed: 0,
       botMessagesLimit: null,
@@ -344,9 +551,16 @@ class UserQuotaService extends BaseService {
       monthlyBotMessagesUsed: 0,
       monthlyBotMessagesPeriodStart: null,
       botMessagesTopUpGranted: 0,
+      aiCreditLimit: 0,
+      aiCreditUsed: 0,
+      aiCreditPlanGranted: 0,
+      monthlyAiCreditsLimit: 0,
+      monthlyAiCreditsUsed: 0,
       whiteLabel: false,
       ssoSaml: false,
       saasMode: false,
+      aiResale: false,
+      customAppCredentials: false,
       planName: null,
       planStatus: null,
       selectedTrialPlanId: null,
@@ -367,6 +581,10 @@ class UserQuotaService extends BaseService {
         snapshot.monthlyBotMessagesLimit ??
         null,
       teamMembersLimit: base.teamMembersLimit ?? snapshot.teamMembersLimit,
+      // Only a tenant owner's row is consumed against; customer rows stay unlimited.
+      subAccountsLimit: isCustomerTenant
+        ? base.subAccountsLimit
+        : (base.subAccountsLimit ?? snapshot.subAccountsLimit ?? null),
       // Monthly-active-contacts cap (`Plan.limits.monthlyActiveContacts`) maps to
       // `macLimit`, NOT `contactsLimit`; without this the free-tier overlay would
       // leave macLimit null (unlimited MAC) even when the default plan caps it.
@@ -374,6 +592,8 @@ class UserQuotaService extends BaseService {
       whiteLabel: base.whiteLabel || snapshot.whiteLabel,
       ssoSaml: base.ssoSaml || snapshot.ssoSaml,
       saasMode: base.saasMode || snapshot.saasMode,
+      customAppCredentials:
+        base.customAppCredentials || snapshot.customAppCredentials === true,
       planName: base.planName ?? snapshot.planName,
       // Secondary fail-open fallback: normally cloud sign-up stamps a real
       // bootstrap row first. If that stamp failed, or for legacy usage-only rows,
@@ -507,6 +727,7 @@ class UserQuotaService extends BaseService {
         whiteLabel: false,
         ssoSaml: false,
         saasMode: false,
+        aiResale: false,
         updatedAt: sql`CURRENT_TIMESTAMP`,
       })
       .where(eq(userQuotaModel.userId, userId))
@@ -549,7 +770,7 @@ class UserQuotaService extends BaseService {
     if (!quota) {
       return false
     }
-    const { limit } = this.readMetricValues(quota, metric)
+    const { limit } = readQuotaMetric(quota, metric)
     return limit !== null && liveCount >= limit
   }
 
@@ -557,14 +778,14 @@ class UserQuotaService extends BaseService {
    * Current distinct humans across an owner's workspaces or a reseller's
    * tenant. `teamMembers` is intentionally read from its source tables: its
    * counter is only a reconcile snapshot and can be stale between syncs.
+   * Platform support access is a synthetic membership resolved at read time
+   * from `Workspace.supportAccessUntil` — it never creates a `WorkspaceMember`
+   * row, so it's never counted here to begin with.
    */
   private async countDistinctTeamMembers(
-    scope: { ownerId: string } | { tenantId: string },
+    scope: UserTeamMemberScope,
   ): Promise<number> {
-    const where =
-      "ownerId" in scope
-        ? eq(workspaceModel.ownerId, scope.ownerId)
-        : eq(workspaceModel.tenantId, scope.tenantId)
+    const where = this.workspaceScopeWhere(scope)
     const rows = await db
       .select({ count: countDistinct(workspaceMemberModel.userId) })
       .from(workspaceMemberModel)
@@ -574,6 +795,28 @@ class UserQuotaService extends BaseService {
       )
       .where(where)
     return rows[0]?.count ?? 0
+  }
+
+  /**
+   * Workspace predicate for a quota scope. `pool` is a reseller owner's pool:
+   * their tenant's workspaces PLUS the root-tenant workspaces they own (made
+   * on the platform host), since one `UserQuota` row covers both.
+   */
+  private workspaceScopeWhere(scope: UserTeamMemberScope): SQL {
+    if ("pool" in scope) {
+      return poolWorkspaceScope(scope.pool.ownerId, scope.pool.tenantId)
+    }
+    return "ownerId" in scope
+      ? eq(workspaceModel.ownerId, scope.ownerId)
+      : eq(workspaceModel.tenantId, scope.tenantId)
+  }
+
+  /** Source-of-truth team-member count for a reseller owner's pool (tenant + owned root workspaces). */
+  countDistinctTeamMembersForPool(
+    ownerId: string,
+    tenantId: string,
+  ): Promise<number> {
+    return this.countDistinctTeamMembers({ pool: { ownerId, tenantId } })
   }
 
   /** Source-of-truth team-member count for the per-owner reconcile. */
@@ -589,10 +832,13 @@ class UserQuotaService extends BaseService {
   /**
    * Live at-limit check for `teamMembers`; the quota row still supplies the
    * plan limit while the distinct member count comes directly from the DB.
+   * `additionalCount` generalizes a single pending insert (the default) to a
+   * batch — e.g. an owner plus N members created together.
    */
   async isTeamMemberLimitReached(
-    scope: { ownerId: string } | { tenantId: string },
+    scope: UserTeamMemberScope,
     limitUserId: string,
+    additionalCount = 1,
   ): Promise<boolean> {
     const [quota, realCount] = await Promise.all([
       this.getForUser(limitUserId),
@@ -601,22 +847,23 @@ class UserQuotaService extends BaseService {
     if (!quota) {
       return false
     }
-    const { limit } = this.readMetricValues(quota, "teamMembers")
-    return limit !== null && realCount >= limit
+    const { limit } = readQuotaMetric(quota, "teamMembers")
+    return limit !== null && realCount + additionalCount > limit
   }
 
   async getRemainingSlots(
     userId: string,
     metric: QuotaMetric,
+    preloadedQuota?: QuotaRow | null,
   ): Promise<number | null> {
     const [quota, liveCount] = await Promise.all([
-      this.getForUser(userId),
+      preloadedQuota === undefined ? this.getForUser(userId) : preloadedQuota,
       this.store.getLiveCount(userId, metric),
     ])
     if (!quota) {
       return null
     }
-    const { limit } = this.readMetricValues(quota, metric)
+    const { limit } = readQuotaMetric(quota, metric)
     if (limit === null) {
       return null
     }
@@ -650,7 +897,17 @@ class UserQuotaService extends BaseService {
     metric: QuotaMetric,
     count: number,
   ): Promise<void> {
+    // Lifetime messages count only under a lifetime cap, so the unused part of
+    // a lifetime pack is the same after any plan change.
+    if (metric === "botMessages" && (await this.hasUncappedPlan(userId))) {
+      return
+    }
     await this.store.consume(userId, metric, count)
+  }
+
+  private async hasUncappedPlan(userId: string): Promise<boolean> {
+    const quota = await this.getForUser(userId)
+    return Boolean(quota?.planStatus) && quota?.botMessagesLimit === null
   }
 
   /** Configured limit for a metric (`null` = unlimited / no quota row). */
@@ -659,22 +916,34 @@ class UserQuotaService extends BaseService {
     if (!quota) {
       return null
     }
-    return this.readMetricValues(quota, metric).limit
+    return readQuotaMetric(quota, metric).limit
   }
 
   /**
    * Whether there is room to create one more of `metric`, based on the
-   * DB-synced `used` value (not the live Redis counter). This mirrors the
-   * historical `tryIncrement` gate and is used for the synchronous create
-   * paths (workspaces, channels, team members).
+   * DB-synced `used` value (not the live Redis counter). Used for the
+   * synchronous create paths (workspaces, channels, team members).
    */
   async hasCapacity(userId: string, metric: QuotaMetric): Promise<boolean> {
     const quota = await this.getForUser(userId)
     if (!quota) {
       return true
     }
-    const { limit, used } = this.readMetricValues(quota, metric)
+    const { limit, used } = readQuotaMetric(quota, metric)
     return limit === null || used < limit
+  }
+
+  /**
+   * Atomically admit one live unit using a quota row already loaded by the
+   * caller. A missing row is unlimited; no quota row is fetched here.
+   */
+  admit(
+    userId: string,
+    metric: QuotaMetric,
+    quota: QuotaRow | null,
+  ): Promise<number | null> {
+    const { limit } = readQuotaMetric(quota, metric)
+    return this.store.admit(userId, metric, limit)
   }
 
   /**
@@ -684,7 +953,18 @@ class UserQuotaService extends BaseService {
    * keeps the two stores in lockstep; the scheduled reconcile is only a backstop.
    */
   async consume(userId: string, metric: QuotaMetric): Promise<void> {
-    await this.store.consume(userId, metric, 1)
+    await this.incrementBy(userId, metric, 1)
+  }
+
+  /** Persist an admitted unit and invalidate the quota row cache. */
+  async commitAdmission(userId: string, metric: QuotaMetric): Promise<void> {
+    await this.store.upsertMetricBy(userId, metric, 1)
+    await this.store.invalidate(userId)
+  }
+
+  /** Best-effort release of one previously admitted live unit. */
+  async revokeAdmission(userId: string, metric: QuotaMetric): Promise<void> {
+    await this.store.decrementBy(userId, metric, 1)
   }
 
   async release(userId: string, metric: QuotaMetric): Promise<void> {
@@ -699,93 +979,129 @@ class UserQuotaService extends BaseService {
     await this.store.release(userId, metric, count)
   }
 
-  async tryIncrement(userId: string, metric: QuotaMetric): Promise<boolean> {
-    if (!(await this.hasCapacity(userId, metric))) {
-      return false
+  /**
+   * Shared `contacts ⋈ workspace` / `workspaces` / active-channel-`Connection`
+   * count block behind both `reconcileOwnerPoolUsage` (tenant-scoped `where`)
+   * and `reconcileUserSelfUsage` (owner-scoped `where`) — same three queries,
+   * differing only in which workspace predicate is applied.
+   *
+   * `channelsUsed` counts distinct `Connection` rows (`kind = "channel"` AND
+   * `status IN` {@link ACTIVE_CONNECTION_STATUSES}) joined to `workspace`,
+   * NOT raw `Inbox` rows: an `Inbox` can exist with no backing `Connection`
+   * at all (orphaned) or with one that's paused/needs_reauth/disconnected,
+   * and neither case should hold a channel-quota slot.
+   */
+  private async countWorkspaceScopedUsage(where: SQL): Promise<{
+    contactsUsed: number
+    workspacesUsed: number
+    channelsUsed: number
+  }> {
+    const [[contactsResult], [workspacesResult], [channelsResult]] =
+      await Promise.all([
+        db
+          .select({ count: count() })
+          .from(contactModel)
+          .innerJoin(
+            workspaceModel,
+            eq(contactModel.workspaceId, workspaceModel.id),
+          )
+          .where(where),
+
+        db.select({ count: count() }).from(workspaceModel).where(where),
+
+        db
+          .select({ count: countDistinct(connectionModel.id) })
+          .from(connectionModel)
+          .innerJoin(
+            workspaceModel,
+            eq(connectionModel.workspaceId, workspaceModel.id),
+          )
+          .where(
+            and(
+              where,
+              eq(connectionModel.kind, "channel"),
+              inArray(connectionModel.status, ACTIVE_CONNECTION_STATUSES),
+            ),
+          ),
+      ])
+
+    return {
+      contactsUsed: contactsResult?.count ?? 0,
+      workspacesUsed: workspacesResult?.count ?? 0,
+      channelsUsed: channelsResult?.count ?? 0,
     }
-    await this.consume(userId, metric)
-    return true
   }
 
   /**
    * Reconcile a reseller owner's `UserQuota.*Used` from the source-of-truth DB
-   * counts aggregated across EVERY workspace under their tenant — the owner's row
-   * is the pool (owner's own resources carry the reseller tenantId too, so the
-   * tenant aggregate already includes them; no separate own-count is added). The
+   * counts aggregated across EVERY workspace under their tenant PLUS the
+   * root-tenant workspaces the owner created on the platform host — the owner's
+   * row is the pool (see `poolWorkspaceScope`). The
    * recomputed counts are authoritative (already reflect deletions) and are
    * assigned directly so freeing pooled resources frees pooled quota.
    * `teamMembers` is `COUNT(DISTINCT userId)`; all other metrics are `COUNT(*)`.
    *
-   * `mac` is summed from the `WorkspaceMac` rollup for the CURRENT period only,
-   * so it resets naturally at period rollover (mirroring the contacts recount).
+   * `mac` is summed from the `WorkspaceMac` rollup of the current usage month
+   * and only ever raised; `sync-user-quota` restarts it when the month ends.
    * Only the `*Used` columns are written — limits / plan identity are owned by
-   * the billing layer. Replaces the dropped `tenantQuotaService.reconcileFromDb`.
+   * the billing layer. Not locked against a concurrent sign-up reserve/release:
+   * a racing recount can drift the counter by one until the next tick (same
+   * accepted drift as `channels`). Replaces the dropped `tenantQuotaService.reconcileFromDb`.
+   *
+   * Takes the usage lock (see {@link withUsageLock}). A tenant suspended by then
+   * is no pool: its owner gets their own counts instead.
    */
   async reconcileOwnerPoolUsage(
     ownerId: string,
     tenantId: string,
   ): Promise<void> {
+    await this.withUsageLock(ownerId, async (poolTenantId) => {
+      if (poolTenantId === tenantId) {
+        await this.writeOwnerPoolUsage(ownerId, tenantId)
+      } else if (poolTenantId === null) {
+        await this.reconcileUserSelfUsage(ownerId)
+        await this.store.invalidate(ownerId)
+      }
+    })
+  }
+
+  /** The caller holds the usage lock. */
+  private async writeOwnerPoolUsage(
+    ownerId: string,
+    tenantId: string,
+  ): Promise<void> {
     const client = await cacheConnections.useExisting()
+    // Read before calculating the ledger sum. The guarded upsert below then
+    // leaves a row whose usage month was reset meanwhile unchanged.
+    const markers = await this.getUsageMarkers(ownerId)
+    if (!markers) {
+      return
+    }
+    const { usageStart } = markers
+    const periodStart = usageStart ?? usageMonth(new Date(), markers).start
 
     const [
-      [contactsResult],
+      { contactsUsed, workspacesUsed, channelsUsed },
       teamMembersUsed,
-      [workspacesResult],
-      [channelsResult],
-      [macResult],
+      macUsed,
+      subAccountsUsed,
     ] = await Promise.all([
-      db
-        .select({ count: count() })
-        .from(contactModel)
-        .innerJoin(
-          workspaceModel,
-          eq(contactModel.workspaceId, workspaceModel.id),
-        )
-        .where(eq(workspaceModel.tenantId, tenantId)),
-
-      this.countDistinctTeamMembers({ tenantId }),
-
-      db
-        .select({ count: count() })
-        .from(workspaceModel)
-        .where(eq(workspaceModel.tenantId, tenantId)),
-
-      db
-        .select({ count: count() })
-        .from(inboxModel)
-        .innerJoin(
-          workspaceModel,
-          eq(inboxModel.workspaceId, workspaceModel.id),
-        )
-        .where(eq(workspaceModel.tenantId, tenantId)),
-
-      db
-        .select({ total: sum(workspaceMacModel.macCount) })
-        .from(workspaceMacModel)
-        .innerJoin(
-          workspaceModel,
-          eq(workspaceMacModel.workspaceId, workspaceModel.id),
-        )
-        .where(
-          and(
-            eq(workspaceModel.tenantId, tenantId),
-            lte(workspaceMacModel.periodStart, sql`now()`),
-            gt(workspaceMacModel.periodEnd, sql`now()`),
-          ),
-        ),
+      this.countWorkspaceScopedUsage(poolWorkspaceScope(ownerId, tenantId)),
+      this.countDistinctTeamMembers({ pool: { ownerId, tenantId } }),
+      this.sumUsageLedger({ userId: ownerId, tenantId, periodStart }),
+      // Self-heals leaked/released slots and seeds resellers that predate the
+      // sub-accounts limit. The owner's own tenant is root-free here.
+      tenantId === ROOT_TENANT_ID
+        ? Promise.resolve(0)
+        : tenantRepository.countSubAccounts({ tenantId, ownerId }),
     ])
-
-    const contactsUsed = contactsResult?.count ?? 0
-    const workspacesUsed = workspacesResult?.count ?? 0
-    const channelsUsed = channelsResult?.count ?? 0
-    // `sum()` returns a numeric string (or null when no rows match).
-    const macUsed = Number(macResult?.total ?? 0)
 
     await db
       .insert(userQuotaModel)
       .values({
         userId: ownerId,
         contactsUsed,
+        subAccountsUsed,
         teamMembersUsed,
         workspacesUsed,
         channelsUsed,
@@ -795,25 +1111,21 @@ class UserQuotaService extends BaseService {
       .onConflictDoUpdate({
         target: userQuotaModel.userId,
         set: {
-          // Authoritative current counts — assigned directly, NOT GREATEST — so
-          // deletions across the pool free quota. Only `*Used` is touched; the
-          // owner's limits / plan identity are written by the billing layer.
           contactsUsed,
           teamMembersUsed,
           workspacesUsed,
           channelsUsed,
-          macUsed,
+          subAccountsUsed,
+          macUsed: sql`CASE
+            WHEN ${sameUsageStart(usageStart)}
+            THEN GREATEST(${userQuotaModel.macUsed}, ${macUsed})
+            ELSE ${userQuotaModel.macUsed}
+          END`,
           syncedAt: new Date(),
           updatedAt: sql`CURRENT_TIMESTAMP`,
         },
       })
 
-    // Mirror the live counters to the same authoritative current counts.
-    // `macPeriodStart` is intentionally not written here: the DB query already
-    // filters for the current billing period (`periodStart ≤ now() < periodEnd`),
-    // so `macUsed` is period-correct without the stamp. Period resets are owned
-    // by the private quota-worker, which advances `periodStart` and zeroes
-    // `macUsed`; the next reconcile will pick up the new value from DB.
     await client.hset(
       this.store.liveKey(ownerId),
       "contacts",
@@ -824,56 +1136,581 @@ class UserQuotaService extends BaseService {
       String(workspacesUsed),
       "channels",
       String(channelsUsed),
-      "mac",
-      String(macUsed),
+      "subAccounts",
+      String(subAccountsUsed),
     )
+    if (usageStart) {
+      await this.raiseLiveMac({
+        userId: ownerId,
+        value: Math.max(macUsed, markers.macUsed),
+        periodIso: usageStart.toISOString(),
+      })
+    }
 
     await this.store.invalidate(ownerId)
   }
 
   /**
-   * Pure read of a metric's configured limit + DB-synced used value from a
-   * quota row (`null` row → unlimited/unused). Exposed for the level-aware
-   * usage-summary display in `QuotaEnforcementService`.
+   * Reconciles the quota row that owns a workspace teardown. Active reseller
+   * tenants pool usage on their owner; platform users reconcile only their own
+   * workspaces.
    */
-  metricValues(
-    quota: UserQuotaModel | null,
-    metric: QuotaMetric,
-  ): { limit: number | null; used: number } {
-    if (!quota) {
-      return { limit: null, used: 0 }
+  async reconcileOwnerAfterTeardown(
+    ownerId: string,
+    tenantId?: string,
+  ): Promise<void> {
+    const tenant =
+      tenantId && tenantId !== ROOT_TENANT_ID
+        ? await tenantRepository.findById(tenantId)
+        : await tenantRepository.findByOwner(ownerId)
+    const isActivePool = tenant?.status === "active"
+    // The pool's recount covers its owner. Writing their own counts first would
+    // leave those in the pool's row if the usage lock stays busy.
+    if (!(isActivePool && tenant.ownerId === ownerId)) {
+      await this.reconcileUserSelfUsage(ownerId)
     }
-    return this.readMetricValues(quota, metric)
+    if (!(isActivePool && tenant.ownerId)) {
+      return
+    }
+    try {
+      await this.reconcileOwnerPoolUsage(tenant.ownerId, tenant.id)
+    } catch (err) {
+      // The teardown is done and the sync recounts every active pool, so a busy
+      // lock must not fail it.
+      if (!isLockAcquisitionError(err, usageLockKey(tenant.ownerId))) {
+        throw err
+      }
+      logger.warn(
+        { err, ownerId: tenant.ownerId, tenantId: tenant.id },
+        "user-quota: usage lock busy, the pool recount waits for the next sync",
+      )
+    }
   }
 
-  private readMetricValues(
-    quota: UserQuotaModel,
-    metric: QuotaMetric,
-  ): { limit: number | null; used: number } {
-    switch (metric) {
-      case "workspaces":
-        return { limit: quota.workspacesLimit, used: quota.workspacesUsed }
-      case "channels":
-        return { limit: quota.channelsLimit, used: quota.channelsUsed }
-      case "teamMembers":
-        return { limit: quota.teamMembersLimit, used: quota.teamMembersUsed }
-      case "contacts":
-        return { limit: quota.contactsLimit, used: quota.contactsUsed }
-      case "mac":
-        return { limit: quota.macLimit, used: quota.macUsed }
-      case "botMessages":
-        return {
-          limit: quota.botMessagesLimit,
-          used: quota.botMessagesUsed,
-        }
-      case "monthlyBotMessages":
-        return {
-          limit: quota.monthlyBotMessagesLimit,
-          used: quota.monthlyBotMessagesUsed,
-        }
-      default:
-        return { limit: null, used: 0 }
+  /**
+   * `sync-user-quota.ts` reconcileUser (non-reseller path): re-grounds a
+   * plain user's own `UserQuota.*Used` from the source-of-truth DB counts —
+   * modeled directly on `reconcileOwnerPoolUsage` above (same `Promise.all`
+   * shape, same "assigned directly, NOT GREATEST" semantics so deletions
+   * free quota). Unlike the pool path, nothing here touches `mac` — the caller
+   * reconciles it with the usage month (see {@link getUsageMarkers}).
+   */
+  async reconcileUserSelfUsage(userId: string): Promise<void> {
+    const client = await cacheConnections.useExisting()
+
+    const [{ contactsUsed, workspacesUsed, channelsUsed }, teamMembersUsed] =
+      await Promise.all([
+        this.countWorkspaceScopedUsage(eq(workspaceModel.ownerId, userId)),
+        this.countDistinctTeamMembersForOwner(userId),
+      ])
+
+    await db
+      .insert(userQuotaModel)
+      .values({
+        userId,
+        contactsUsed,
+        teamMembersUsed,
+        workspacesUsed,
+        channelsUsed,
+        syncedAt: new Date(),
+      })
+      .onConflictDoUpdate({
+        target: userQuotaModel.userId,
+        set: {
+          // Authoritative current count from the source tables (already
+          // reflects deletions). Assigned directly — NOT GREATEST — so
+          // removing contacts, team members, workspaces, or channels frees
+          // quota.
+          contactsUsed,
+          teamMembersUsed,
+          workspacesUsed,
+          channelsUsed,
+          syncedAt: new Date(),
+          updatedAt: sql`CURRENT_TIMESTAMP`,
+        },
+      })
+
+    // Mirror the live counters to the same authoritative current counts.
+    // No `mac` field here — this path's mac reconcile is separate.
+    await client.hset(
+      this.store.liveKey(userId),
+      "contacts",
+      String(contactsUsed),
+      "teamMembers",
+      String(teamMembersUsed),
+      "workspaces",
+      String(workspacesUsed),
+      "channels",
+      String(channelsUsed),
+    )
+  }
+
+  /**
+   * Runs `fn` alone among the writers that set `macUsed` (row and live counter)
+   * from the ledger, so a sync cannot put back the pool's sum a recount just
+   * replaced. `fn` gets the tenant whose pool the user's row holds, `null` for
+   * their own usage; it must read the usage markers itself, inside the lock.
+   *
+   * Not re-entrant: `fn` must not call `reconcileOwnerPoolUsage`,
+   * `restartMonthlyUsage` or `recountOwnMac`. Rejects with a
+   * `LockAcquisitionError` when the lock stays busy for `waitSeconds`.
+   */
+  async withUsageLock<T>(
+    userId: string,
+    fn: (poolTenantId: string | null) => Promise<T>,
+    waitSeconds = RECONCILE_LOCK_WAIT_SECONDS,
+  ): Promise<T> {
+    return await distributedLock.runExclusive({
+      key: usageLockKey(userId),
+      timeoutInSeconds: USAGE_LOCK_TTL_SECONDS,
+      retryTimeoutInSeconds: waitSeconds,
+      fn: async () => {
+        // Not the cached tenant: that can still be active after a suspension.
+        const tenant = await tenantRepository.findByOwner(userId)
+        return await fn(tenant?.status === "active" ? tenant.id : null)
+      },
+    })
+  }
+
+  /** `null` when the user no longer exists. */
+  async getUsageMarkers(userId: string): Promise<UsageMarkers | null> {
+    const [quota, user] = await Promise.all([
+      db.query.userQuotaModel.findFirst({
+        where: { userId },
+        columns: {
+          macUsed: true,
+          monthlyBotMessagesUsed: true,
+          periodStart: true,
+          periodEnd: true,
+          monthlyBotMessagesPeriodStart: true,
+        },
+      }),
+      db.query.userModel.findFirst({
+        where: { id: userId },
+        columns: { createdAt: true },
+      }),
+    ])
+    if (!user) {
+      return null
     }
+
+    return {
+      ...toUsageAccount(
+        quota ?? { periodStart: null, periodEnd: null },
+        user.createdAt,
+      ),
+      macUsed: quota?.macUsed ?? 0,
+      monthlyBotMessagesUsed: quota?.monthlyBotMessagesUsed ?? 0,
+    }
+  }
+
+  /**
+   * MAC of the ledger rows of the usage month starting at `periodStart`: the
+   * tenant pool's when `tenantId` is set, else the user's own.
+   */
+  async sumUsageLedger(input: {
+    userId: string
+    tenantId: string | null
+    periodStart: Date
+  }): Promise<number> {
+    const { userId, tenantId } = input
+    // Stamps written before the monthly reset can carry seconds.
+    const periodStart = startOfMinuteUtc(input.periodStart)
+    return tenantId
+      ? await workspaceMacRepository.sumForTenant({
+          tenantId,
+          poolOwnerId: userId,
+          periodStart,
+        })
+      : await workspaceMacRepository.sumForOwner({
+          ownerId: userId,
+          periodStart,
+        })
+  }
+
+  /** The raw live MAC count and the usage month stamp on the live hash. */
+  async getLiveMacState(
+    userId: string,
+  ): Promise<{ mac: string | null; stamp: string | null }> {
+    const client = await cacheConnections.useExisting()
+    const [mac, stamp] = await client.hmget(
+      this.store.liveKey(userId),
+      "mac",
+      MAC_PERIOD_FIELD,
+    )
+    return { mac: mac ?? null, stamp: stamp ?? null }
+  }
+
+  /**
+   * Puts the usage month on a live hash, keeping its counts. Resolves the live
+   * MAC count, or `null` when there is none or the stamp is no longer
+   * `expectedStamp`.
+   */
+  async adoptLiveUsage(input: {
+    userId: string
+    expectedStamp: string | null
+    usageStart: Date
+  }): Promise<string | null> {
+    const client = await cacheConnections.useExisting()
+    const mac = await client.eval(
+      ADOPT_LIVE_USAGE_LUA,
+      1,
+      this.store.liveKey(input.userId),
+      MAC_PERIOD_FIELD,
+      input.expectedStamp ?? "",
+      input.usageStart.toISOString(),
+    )
+    return typeof mac === "string" ? mac : null
+  }
+
+  /**
+   * Raises `macUsed` without ever overwriting a concurrent usage reset.
+   * The conflict predicate pins the update to the caller's usage month.
+   */
+  async raiseMacUsed(input: {
+    userId: string
+    value: number
+    usageStart: Date
+  }): Promise<void> {
+    await db
+      .insert(userQuotaModel)
+      .values({
+        userId: input.userId,
+        macUsed: input.value,
+        monthlyBotMessagesPeriodStart: input.usageStart,
+        syncedAt: new Date(),
+      })
+      .onConflictDoUpdate({
+        target: userQuotaModel.userId,
+        setWhere: sameUsageStart(input.usageStart),
+        set: {
+          macUsed: sql`GREATEST(${userQuotaModel.macUsed}, ${input.value})`,
+          updatedAt: sql`CURRENT_TIMESTAMP`,
+        },
+      })
+  }
+
+  /**
+   * Raises the live MAC counter only when it is behind `value` and still
+   * belongs to `periodIso` (see `LiveCounterStore.raise`).
+   */
+  async raiseLiveMac(input: {
+    userId: string
+    value: number
+    periodIso: string
+  }): Promise<void> {
+    await this.store.raise(input.userId, {
+      field: "mac",
+      value: input.value,
+      periodField: MAC_PERIOD_FIELD,
+      periodIso: input.periodIso,
+    })
+  }
+
+  /**
+   * Stamps the first usage month of a row that never had one. The counters are
+   * kept: they hold usage from before the monthly reset covered this row.
+   */
+  async stampUsageMonth(userId: string, usageStart: Date): Promise<void> {
+    await db
+      .update(userQuotaModel)
+      .set({
+        monthlyBotMessagesPeriodStart: usageStart,
+        updatedAt: sql`CURRENT_TIMESTAMP`,
+      })
+      .where(and(eq(userQuotaModel.userId, userId), sameUsageStart(null)))
+  }
+
+  /**
+   * Restarts the monthly counters in one UPDATE guarded by the old stamp, so
+   * concurrent workers reset once. AI credit is counted in the DB only; the live
+   * MAC and bot-message counters are written after the UPDATE, and the
+   * old stamp is put on the live hash first, so a crash in between leaves a
+   * stamp that differs from the DB and the next sync restores the DB values.
+   * Resolves `false` when another worker reset first.
+   */
+  async resetUsageMonth(input: {
+    userId: string
+    /** `null` for a row that was never stamped. */
+    previousStart: Date | null
+    usageStart: Date
+    macUsed: number
+  }): Promise<boolean> {
+    const { userId, previousStart, usageStart, macUsed } = input
+    const previousStamp = previousStart?.toISOString() ?? ""
+    const client = await cacheConnections.useExisting()
+    await client.hsetnx(
+      this.store.liveKey(userId),
+      MAC_PERIOD_FIELD,
+      previousStamp,
+    )
+
+    const reset = await db
+      .update(userQuotaModel)
+      .set({
+        macUsed,
+        monthlyBotMessagesUsed: 0,
+        monthlyAiCreditsUsed: 0,
+        monthlyBotMessagesPeriodStart: usageStart,
+        updatedAt: sql`CURRENT_TIMESTAMP`,
+      })
+      .where(
+        and(eq(userQuotaModel.userId, userId), sameUsageStart(previousStart)),
+      )
+      .returning({ userId: userQuotaModel.userId })
+
+    if (reset.length === 0) {
+      return false
+    }
+
+    await this.replaceLiveUsage({
+      userId,
+      expectedStamp: previousStamp,
+      usageStart,
+      macUsed,
+      monthlyBotMessagesUsed: 0,
+    })
+    return true
+  }
+
+  /**
+   * Overwrites both live monthly counters with the given usage month's values,
+   * unless the live hash no longer carries `expectedStamp`.
+   */
+  async replaceLiveUsage(input: {
+    userId: string
+    expectedStamp: string
+    usageStart: Date
+    macUsed: number
+    monthlyBotMessagesUsed: number
+  }): Promise<void> {
+    const client = await cacheConnections.useExisting()
+    await client.eval(
+      REPLACE_LIVE_USAGE_LUA,
+      1,
+      this.store.liveKey(input.userId),
+      MAC_PERIOD_FIELD,
+      input.expectedStamp,
+      input.usageStart.toISOString(),
+      String(input.macUsed),
+      String(input.monthlyBotMessagesUsed),
+    )
+    await this.store.invalidate(input.userId)
+  }
+
+  /**
+   * When the monthly counters next restart if no new billing period is
+   * published first. `null` when the user no longer exists.
+   */
+  async getNextUsageReset(userId: string): Promise<Date | null> {
+    const markers = await this.getUsageMarkers(userId)
+    return markers ? nextUsageReset(new Date(), markers) : null
+  }
+
+  /**
+   * Restarts the monthly counters on the owner's current usage month whenever
+   * the stamp is not that month's start, also when the start is earlier than the
+   * stamp. Resolves `false` when there was nothing to restart.
+   */
+  async restartMonthlyUsage(userId: string): Promise<boolean> {
+    return await this.withUsageLock(
+      userId,
+      async (poolTenantId) => {
+        const markers = await this.getUsageMarkers(userId)
+        if (!markers) {
+          return false
+        }
+        const { usageStart } = markers
+        const monthStart = usageMonth(new Date(), markers).start
+        if (
+          usageStart &&
+          startOfMinuteUtc(usageStart).getTime() === monthStart.getTime()
+        ) {
+          return false
+        }
+
+        return await this.resetUsageMonth({
+          userId,
+          previousStart: usageStart,
+          usageStart: monthStart,
+          macUsed: await this.sumUsageLedger({
+            userId,
+            tenantId: poolTenantId,
+            periodStart: monthStart,
+          }),
+        })
+      },
+      RECOUNT_LOCK_WAIT_SECONDS,
+    )
+  }
+
+  /**
+   * Assigns `macUsed` the ledger sum of the owner's own workspaces for the month
+   * being counted, for an owner who stopped being a reseller pool. Apart from
+   * the monthly reset this is the only write that lowers `macUsed`. An owner who
+   * has neither a billing period nor a tenant has no ledger and keeps the count,
+   * as does a tenant owner without a period whose ledger rows sum to 0.
+   *
+   * A sync running after a recount of a still active tenant raises the count to
+   * the pool's sum again, so recount (again) once the tenant is suspended.
+   */
+  async recountOwnMac(userId: string): Promise<void> {
+    await this.withUsageLock(
+      userId,
+      () => this.assignOwnMac(userId),
+      RECOUNT_LOCK_WAIT_SECONDS,
+    )
+  }
+
+  /** The caller holds the usage lock. */
+  private async assignOwnMac(userId: string): Promise<void> {
+    const markers = await this.getUsageMarkers(userId)
+    if (!markers) {
+      return
+    }
+    const { usageStart, periodStart } = markers
+    // An ex-reseller on Free has no period, but their pool was counted.
+    const tenant = periodStart
+      ? null
+      : await tenantRepository.findByOwner(userId)
+    if (!(periodStart || tenant)) {
+      return
+    }
+    const month = usageStart ?? usageMonth(new Date(), markers).start
+    const macUsed = await this.sumUsageLedger({
+      userId,
+      tenantId: null,
+      periodStart: month,
+    })
+    // Without a period the owner's own workspaces write no rows, so 0 can mean
+    // there is no ledger at all. If the pool sums to 0 too, keep the count.
+    if (
+      macUsed === 0 &&
+      tenant &&
+      (await this.sumUsageLedger({
+        userId,
+        tenantId: tenant.id,
+        periodStart: month,
+      })) === 0
+    ) {
+      return
+    }
+
+    const updated = await db
+      .update(userQuotaModel)
+      .set({ macUsed, updatedAt: sql`CURRENT_TIMESTAMP` })
+      .where(and(eq(userQuotaModel.userId, userId), sameUsageStart(usageStart)))
+      .returning({ userId: userQuotaModel.userId })
+    // Reset meanwhile: the new month already counts from the ledger.
+    if (updated.length === 0) {
+      return
+    }
+
+    const client = await cacheConnections.useExisting()
+    await client.eval(
+      ASSIGN_LIVE_MAC_LUA,
+      1,
+      this.store.liveKey(userId),
+      MAC_PERIOD_FIELD,
+      usageStart?.toISOString() ?? "",
+      String(macUsed),
+    )
+    await this.store.invalidate(userId)
+  }
+
+  /**
+   * One page (ordered by id, after `afterUserId`) of the rows still holding a
+   * lifetime message count their plan does not cap.
+   */
+  async listUncappedBotMessageRows(input: {
+    afterUserId: string | null
+    limit: number
+  }): Promise<
+    {
+      userId: string
+      botMessagesUsed: number
+      botMessagesTopUpGranted: number
+    }[]
+  > {
+    const { userId, botMessagesUsed, botMessagesTopUpGranted } = userQuotaModel
+    return await db
+      .select({ userId, botMessagesUsed, botMessagesTopUpGranted })
+      .from(userQuotaModel)
+      .where(
+        and(
+          input.afterUserId ? gt(userId, input.afterUserId) : undefined,
+          ...uncappedBotMessages(),
+        ),
+      )
+      .orderBy(userId)
+      .limit(input.limit)
+  }
+
+  /**
+   * Zeroes `botMessagesUsed` on a row whose plan has no lifetime cap and that
+   * never received a message pack; how much of a pack was used before cannot be
+   * known. Resolves `false` when the row no longer qualifies.
+   */
+  async clearUncappedBotMessages(userId: string): Promise<boolean> {
+    // The live count is dropped, not set: the next read cold-seeds it from the
+    // row. Also dropped before the write, because a run that dies right after
+    // the write would not list this row again.
+    const client = await cacheConnections.useExisting()
+    const liveKey = this.store.liveKey(userId)
+    await client.hdel(liveKey, "botMessages")
+
+    const cleared = await db
+      .update(userQuotaModel)
+      .set({ botMessagesUsed: 0, updatedAt: sql`CURRENT_TIMESTAMP` })
+      .where(
+        and(
+          eq(userQuotaModel.userId, userId),
+          eq(userQuotaModel.botMessagesTopUpGranted, 0),
+          ...uncappedBotMessages(),
+        ),
+      )
+      .returning({ userId: userQuotaModel.userId })
+    if (cleared.length === 0) {
+      return false
+    }
+
+    await client.hdel(liveKey, "botMessages")
+    await this.store.invalidate(userId)
+    return true
+  }
+
+  /**
+   * One page (ordered by id, after `afterUserId`) of the users whose monthly
+   * counters may be due for a reset or were never stamped. Read from the DB
+   * because a blocked user may have no live key to walk. The conditions are a
+   * superset of the reset rule, which the caller still applies.
+   */
+  async listUsageResetDueUserIds(input: {
+    afterUserId: string | null
+    limit: number
+  }): Promise<string[]> {
+    const {
+      monthlyBotMessagesPeriodStart: stamp,
+      periodStart,
+      userId,
+    } = userQuotaModel
+    const rows = await db
+      .select({ userId })
+      .from(userQuotaModel)
+      .where(
+        and(
+          input.afterUserId ? gt(userId, input.afterUserId) : undefined,
+          or(
+            isNull(stamp),
+            sql`${stamp} + interval '1 month' <= now()`,
+            // A new billing period.
+            sql`date_trunc('minute', ${periodStart}) > ${stamp}`,
+          ),
+        ),
+      )
+      .orderBy(userId)
+      .limit(input.limit)
+    return rows.map((row) => row.userId)
   }
 }
 

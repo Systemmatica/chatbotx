@@ -1,14 +1,26 @@
 import {
+  isBillingEnabled,
   quotaEnforcementService,
   userQuotaService,
 } from "@chatbotx.io/business"
+import { ChatbotXException } from "@chatbotx.io/business/errors"
 import type { UserQuotaModel } from "@chatbotx.io/database/types"
-import { isCloud } from "@/env"
-import { resolveBlockReason, resolveTrialEndsAt } from "./quota-metrics"
+import { cache } from "react"
+import {
+  type BlockReason,
+  resolveBlockReason,
+  resolveTrialEndsAt,
+} from "./quota-metrics"
+
+const BLOCKED_WRITE_MESSAGES = {
+  status: "This workspace's plan/trial has expired",
+  pastDue: "Payment failed. Update your payment method to continue",
+  mac: "Contact limit reached for this plan",
+} as const satisfies Record<BlockReason, string>
 
 export interface WorkspaceBlockState {
   blocked: boolean
-  blockReason: "status" | "mac" | null
+  blockReason: BlockReason | null
   quota: UserQuotaModel | null
   trialEndsAt: string | null
 }
@@ -21,7 +33,7 @@ export interface WorkspaceBlockState {
 export async function resolveWorkspaceBlockState(
   ownerId: string,
 ): Promise<WorkspaceBlockState> {
-  if (!isCloud()) {
+  if (!(await isBillingEnabled())) {
     return {
       blocked: false,
       blockReason: null,
@@ -30,15 +42,15 @@ export async function resolveWorkspaceBlockState(
     }
   }
 
-  const [quota, atLimit] = await Promise.all([
+  const [quota, macAtLimit] = await Promise.all([
     userQuotaService.getForUser(ownerId),
-    quotaEnforcementService.getAtLimitMap(ownerId),
+    quotaEnforcementService.hasReachedLimit({ userId: ownerId, metric: "mac" }),
   ])
   const trialEndsAt = resolveTrialEndsAt(quota)
   const blockReason = resolveBlockReason(
     quota?.planStatus ?? null,
     trialEndsAt,
-    atLimit.mac,
+    macAtLimit,
   )
 
   return {
@@ -46,5 +58,27 @@ export async function resolveWorkspaceBlockState(
     blockReason,
     quota,
     trialEndsAt,
+  }
+}
+
+export const getWorkspaceBlockStateForRender = cache(resolveWorkspaceBlockState)
+
+/**
+ * Mutation-path parity with `workspaceActionClient`'s `getWorkspaceOwnerAccessState`
+ * gate (`apps/builder/src/lib/safe-action.ts`). `workspaceAuthorizedMidddleware`
+ * only checks membership + scheduled-deletion (read endpoints must stay readable
+ * when expired, AGENTS.md invariant #14), so every oRPC mutation handler must
+ * call this explicitly after that middleware runs.
+ */
+export async function assertWorkspaceNotBlocked(
+  ownerId: string,
+): Promise<void> {
+  const { blocked, blockReason } = await resolveWorkspaceBlockState(ownerId)
+  if (blocked) {
+    throw new ChatbotXException(
+      BLOCKED_WRITE_MESSAGES[blockReason ?? "status"],
+      "workspaceBlocked",
+      402,
+    )
   }
 }

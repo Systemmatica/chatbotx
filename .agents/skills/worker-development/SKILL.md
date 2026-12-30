@@ -1,237 +1,58 @@
 ---
 name: worker-development
 description: >-
-  Create and manage background workers, BullMQ queues, Kafka consumers, and
-  scheduled jobs. Use when adding new workers, creating queues, defining job
-  types, building scheduled tasks, or working with async processing.
+  Use when adding or changing a BullMQ queue, job type, consumer, or scheduled job
+  — job types in `packages/worker-config`, handlers in `apps/worker/src`. Covers
+  consumer registration, `withBlockedOwnerGuard` for workspace-scoped jobs, and
+  retries. Pair with `reliability-concurrency` for idempotency and locks.
 ---
 
 # Worker Development
 
 ## Architecture
 
-Workers run as separate Node processes in `apps/worker/`. They consume jobs from **BullMQ** queues (Redis-backed) or **Kafka** topics.
+Workers consume BullMQ jobs in `apps/worker/`. The image defaults to
+`worker standalone`, which starts core consumers, schedules, and sequence
+workers in one Node process to load the application graph once. `worker core`
+starts only core consumers for local development; `worker all` retains one
+process per entry and applies `WORKER_MAX_OLD_SPACE_MB` only when explicitly
+set. Consolidated and individually selected workers retain V8's normal heap
+limit. Use `worker <name>` to isolate a workload when needed.
+
+Every entry registers its closer with `src/lib/shutdown.ts`; never install a
+per-entry signal handler or call `process.exit()` from an entry. The shared
+coordinator drains all registered workers on `SIGINT`/`SIGTERM`; `worker
+standalone` and `worker core` default `WORKER_SHUTDOWN_TIMEOUT_MS` to 8 seconds,
+while other modes drain until complete unless that variable is set.
 
 **Shared config** lives in `packages/worker-config/` (`@chatbotx.io/worker-config`).
+Check `apps/worker/tsdown.config.ts` for the authoritative entry list.
 
-## Existing Workers
+## Workflow: new queue / job / consumer
 
-| Worker | Queue/Topic | Entry |
-|--------|------------|-------|
-| integration | `integration` | `src/integration/worker.ts` |
-| chat | `chat` | `src/chat/worker.ts` |
-| ai-agent | `aiAgent` | `src/ai-agent/worker.ts` |
-| default | `default` | `src/default/worker.ts` |
-| trigger | `trigger` | `src/trigger/worker.ts` |
-| webhook | `webhook` | `src/webhook/worker.ts` |
-| schedule | (cron) | `src/schedule/worker.ts` |
-| sequence-scheduler | Kafka | `src/sequence-scheduler/worker*.ts` |
+1. **Queue name** — add the member to the `queueNames` zod enum in `packages/worker-config/src/lib/types.ts`; refer to it as `queueNames.enum.myQueue`.
+2. **Job types and queue** — `packages/worker-config/src/queues/<name>/index.ts`, exported from `packages/worker-config/src/index.ts`. Samples: [queue-definition](references/queue-definition.md).
+3. **Worker** — copy `apps/worker/src/notification/worker.ts` to `apps/worker/src/<domain>/worker.ts`; use `createQueueWorker` + `runWorker`, never a hand-rolled `new Worker(…)`, `ensureBootstrapped()` or `failed` listeners. Change the queue, the `Job<MyQueueJobData>` type, the `switch (job.data.type)` body (with `default: return`), and the concurrency env var.
+4. **Register in three places** — import in `apps/worker/src/core.ts` (or `standalone.ts` for cron/sequence-like workers), add the tsdown entry, add it to the existing-workers table. Plus a dev script in `apps/worker/package.json`. Details: [worker-registration](references/worker-registration.md).
+5. **Producer** — `myQueue.add(...)` / `addBulk` from `@chatbotx.io/worker-config`. See [enqueue-and-job-ids](references/enqueue-and-job-ids.md).
+6. **Cron job** — four-edit flow (`ScheduleJobData`, handler, `case` in `src/schedule/worker.ts`, `upsertJobScheduler`). See [scheduled-jobs](references/scheduled-jobs.md).
 
-## Creating a New Queue
+The `heavy` queue is a workload-class queue (RAM/CPU/I/O/model-heavy jobs); see [existing-workers](references/existing-workers.md).
 
-### 1. Define Queue Name
+## Traps
 
-Add to `packages/worker-config/src/lib/types.ts`:
+- **Do not drop `withBlockedOwnerGuard`.** Every workspace-scoped processor must wrap its body in it (repo invariant 15) — a template without it is the single most common mistake here.
+- **`jobId` must NOT contain `:`** — BullMQ throws `Custom Id cannot contain :`. Use `-`/`_`; keep ids deterministic and whitespace-free (e.g. `schedule-prepare-broadcast-<id>`).
+- **Dedup jobs**: `removeOnComplete: { age, count }`, never `removeOnComplete: true`. **Re-driveable (cron) jobs**: `removeOnComplete: true` + `removeOnFail: true`.
+- **Never reuse an active job's `jobId`** for a self-requeue inside that same job — BullMQ drops the add. Drive continuation from a separate cron.
+- **Mocked `queue.add` does not validate `jobId`** — assert it contains no `:`, and prefer one integration test against real (or `ioredis-mock`) BullMQ.
+- **Unknown job action** is a no-op (`default: return`), not a throw.
+- **A worker not imported by an entry point never runs** under `worker standalone` — do all three registration steps.
+- **Cron handlers that mutate shared state** wrap their body in `distributedLock.runExclusive({ key, timeoutInSeconds, fn })`; the TTL must be shorter than the schedule cadence. When changing `purgeWorkspaces`, also read `workspace-purge`.
+- **Never `console`**; never a per-entry signal handler or `process.exit()`.
+- **Outbound webhook delivery** (`WebhookDelivery` rows, the `webhookDelivery` job on the `low` queue, sweeper, breaker, signing) has its own rules: read `outbound-webhooks` before touching it. Claims are fenced by `claimToken`, every row access carries `(id, createdAt)`, and a delivery job never trusts the queue for dedupe (the row is the source of truth).
 
-```typescript
-export const queueName = {
-  // ...existing
-  myQueue: "myQueue",
-} as const
-```
-
-### 2. Define Job Types
-
-Create `packages/worker-config/src/queues/<name>/index.ts`:
-
-```typescript
-import { Queue } from "bullmq"
-import { getRedisConnection, defaultJobOptions, fakeQueue } from "../../lib/connection"
-
-export enum MyQueueJobAction {
-  processItem = "processItem",
-  syncData = "syncData",
-}
-
-type ProcessItemJob = {
-  type: MyQueueJobAction.processItem
-  data: { itemId: string; workspaceId: string }
-}
-
-type SyncDataJob = {
-  type: MyQueueJobAction.syncData
-  data: { source: string }
-}
-
-export type MyQueueJobData = ProcessItemJob | SyncDataJob
-
-const NEXT_PHASE = process.env.NEXT_PHASE
-export const myQueue =
-  NEXT_PHASE === "phase-production-build"
-    ? fakeQueue
-    : new Queue(queueNames.enum.myQueue, {
-        connection: getRedisConnection(),
-        defaultJobOptions,
-      })
-```
-
-### 3. Export from Package
-
-Add to `packages/worker-config/src/index.ts`:
-
-```typescript
-export * from "./queues/<name>"
-```
-
-## Creating a New Worker
-
-Create `apps/worker/src/<domain>/worker.ts`:
-
-```typescript
-import { Worker, type Job } from "bullmq"
-import { queueNames } from "@chatbotx.io/worker-config"
-import {
-  getRedisConnection,
-  defaultWorkerOptions,
-} from "@chatbotx.io/worker-config"
-import type { MyQueueJobData } from "@chatbotx.io/worker-config"
-import { MyQueueJobAction } from "@chatbotx.io/worker-config"
-import { ensureBootstrapped } from "../lib/bootstrap"
-import { logger } from "@chatbotx.io/logger"
-
-const startMyWorker = async () => {
-  try {
-    await ensureBootstrapped()
-    logger.info("My worker bootstrapped successfully")
-  } catch (err) {
-    logger.error(err, "Failed to bootstrap my worker")
-    process.exit(1)
-  }
-
-  const worker = new Worker(
-    queueNames.enum.myQueue,
-    async (job: Job<MyQueueJobData>) => {
-      logger.info(job.data, "Worker received job")
-
-      switch (job.data.type) {
-        case MyQueueJobAction.processItem:
-          return await handleProcessItem(job.data.data)
-        case MyQueueJobAction.syncData:
-          return await handleSyncData(job.data.data)
-        default:
-          return
-      }
-    },
-    {
-      connection: getRedisConnection(),
-      ...defaultWorkerOptions,
-    },
-  )
-
-  worker.on("failed", (job, err) => {
-    logger.error({ err, jobId: job?.id }, "Job failed")
-  })
-
-  worker.on("completed", (job) => {
-    logger.info({ jobId: job.id }, "Job completed")
-  })
-}
-
-startMyWorker()
-```
-
-### Register Build Entry
-
-Add to `apps/worker/tsdown.config.ts`:
-
-```typescript
-entry: [
-  // ...existing
-  "src/<domain>/worker.ts",
-]
-```
-
-### Add Dev Script
-
-Add to `apps/worker/package.json`:
-
-```json
-{
-  "scripts": {
-    "worker:<domain>": "dotenv -e ../../.env -- tsx --watch src/<domain>/worker.ts"
-  }
-}
-```
-
-Include in the `dev` script's concurrently list if needed.
-
-## Enqueuing Jobs (Producer Side)
-
-From builder or other apps:
-
-```typescript
-import { myQueue, MyQueueJobAction } from "@chatbotx.io/worker-config"
-
-await myQueue.add("processItem", {
-  type: MyQueueJobAction.processItem,
-  data: { itemId: "123", workspaceId: "456" },
-})
-
-// Bulk enqueue
-await myQueue.addBulk([
-  {
-    name: "syncData",
-    data: { type: MyQueueJobAction.syncData, data: { source: "api" } },
-  },
-])
-```
-
-## Custom Job IDs & Deduplication
-
-A custom `jobId` deduplicates work: a second `add` with an existing `jobId` returns the existing job instead of creating a new one (while that job is still present in the queue).
-
-**CRITICAL — `jobId` must NOT contain `:`.** BullMQ uses `:` as its internal Redis key delimiter, so a custom id containing it throws at runtime: `Error: Custom Id cannot contain :`. Build ids from `-`/`_` plus the entity ids:
-
-```typescript
-// ✅ correct
-const jobId = `broadcast-send-contact-${broadcastId}-${contactId}-${type}`
-// ❌ runtime crash: "Custom Id cannot contain :"
-const jobId = `bcast:${broadcastId}:${contactId}:${type}`
-```
-
-Keep ids deterministic (so retries / re-picks collapse onto the same job) and free of whitespace. The repo convention is `-`-separated (e.g. `schedule-prepare-broadcast-<id>`).
-
-### Retention vs re-drive — two opposite `removeOnComplete` policies
-
-- **Dedup job** (one-shot per entity, e.g. per-contact send): use `removeOnComplete: { age, count }` (TTL retention) so the id survives long enough to dedup concurrent / retry / crash-window re-adds. **Never `removeOnComplete: true`** — it removes the id immediately and reopens the duplicate window.
-- **Re-driveable job** (a cron re-adds the same id every tick): use `removeOnComplete: true` + `removeOnFail: true` so the id frees after each run and the next tick can re-add it. Retention here would dedup the next tick away and stall the entity.
-
-Never reuse an active job's `jobId` for a self-requeue created *inside* that same job — BullMQ drops the add (id already active) and the chain dies. Drive continuation from a separate cron instead.
-
-### Testing job IDs (mock pitfall)
-
-Unit tests usually mock `queue.add` as `vi.fn()`, which accepts **any** args — it does **not** validate the `jobId` like real BullMQ. A wrong id format (e.g. containing `:`) passes a self-consistent unit test (code and test agree on the bad string) but crashes at runtime. Always assert the produced `jobId` against the constraint:
-
-```typescript
-const jobIds = addSpy.mock.calls.map((c) => c[2].jobId)
-for (const jobId of jobIds) expect(jobId).not.toContain(":")
-```
-
-For at least one enqueue path, prefer an integration test against real (or `ioredis-mock`) BullMQ to catch library-level input validation that mocks miss.
-
-## Scheduled Jobs (Cron)
-
-Scheduled work follows four touchpoints:
-
-1. Add a `ScheduleJobData` const, its inferred type, and the union entry in
-   `packages/worker-config`.
-2. Register the cadence with `upsertJobScheduler` in `register-schedules.ts`.
-3. Import the handler and add its `case` in `schedule/worker.ts`.
-4. Implement the handler in `schedule/handlers/<name>.ts`.
-
-Handlers that mutate shared state must wrap their body in
-`distributedLock.runExclusive({ key, timeoutInSeconds, fn })`. The TTL must be
-shorter than the schedule cadence so concurrent worker replicas cannot overlap.
+### Blocked-owner guard
 
 Every workspace-scoped processor should resolve its workspace with
 `resolveWorkspaceId` and gate execution with `withBlockedOwnerGuard` (or the
@@ -239,18 +60,6 @@ worker helper built on it). A blocked owner is a safe-return no-op: return
 without throwing so BullMQ acknowledges the job without retry/DLQ. Jobs that
 cannot be attributed to a workspace remain deliberately fail-open. System,
 quota, and tenancy lifecycle jobs are excluded from this gate.
-
-### Adding a schedule handler
-
-Use this four-edit flow, shown by the `purgeWorkspaces` handler:
-
-1. Add the `ScheduleJobData` key, payload type, and union member in
-   `packages/worker-config/src/queues/schedule/index.ts`.
-2. Add `handlers/purge-workspaces.ts` (or the new handler name).
-3. Add the corresponding `case` in `src/schedule/worker.ts`.
-4. Register it with `upsertJobScheduler` in `handlers/register-schedules.ts`.
-
-### Blocked-owner guard
 
 Every new workspace-scoped worker or consumer must wrap its processor with
 `withBlockedOwnerGuard`. A blocked owner must use a bare `return`, never throw:
@@ -260,21 +69,11 @@ before its job runs. `resolveWorkspaceId` uses a direct workspace fast path,
 then nested workspace data and integration identifiers, with payload fallbacks
 such as `conversationId` and `importId`.
 
-The guard excludes system/quota/tenancy work: `sendAuditLog`, `sendErrorLog`,
-and schedule cron jobs, except the two broadcast handlers that operate on
-workspace-owned broadcast work. Observability jobs stay unguarded so blocked
+The guard excludes system/quota/tenancy work: `sendAuditLog`, the
+`error-log:recorded` event-bus listener, and schedule cron jobs, except the
+broadcast handlers that operate on workspace-owned broadcast work (`prepareBroadcast`, `processBroadcastContacts` and
+`materializeRecurringBroadcasts`, which advances the series with a `skipped/blockedOwner` ledger row instead of a bare `return`). Observability jobs stay unguarded so blocked
 jobs can still report failures.
-
-## Kafka (Sequence Scheduler Pattern)
-
-For high-throughput scenarios, the project uses Kafka:
-
-- **Producer**: `createProducer` from `@chatbotx.io/kafka`
-- **Consumer**: `createConsumer` from `@chatbotx.io/kafka`
-- Topics defined as constants
-- JSON serialization for payloads
-
-Only used for sequence dispatch currently. Prefer BullMQ for standard job queues.
 
 ## Worker Imports
 
@@ -289,30 +88,25 @@ Only used for sequence dispatch currently. Prefer BullMQ for standard job queues
 
 ## Logging
 
-Import the child logger from `../../lib/logger` inside `apps/worker`, or `@chatbotx.io/logger` for shared packages.
-
-**Always use `err` (not `error`) as the key for Error objects.**
-
-pino's built-in serializer is keyed on `err`. Using any other key (e.g. `error`) skips serialization, so the stack trace and error message are lost from structured logs.
-
-```typescript
-// ✅ correct — stack trace preserved
-logger.error({ err: error, conversationId }, "Failed to emit analytics event")
-
-// ❌ wrong — object serialized as [Object] with no stack trace
-logger.error({ error, conversationId }, "Failed to emit analytics event")
-```
-
-For fire-and-forget `.catch()` handlers on analytics/event-bus emissions, always log the error rather than swallowing it:
-
-```typescript
-emit("analytics:dashboard", payload).catch((err) => {
-  logger.error({ err, conversationId }, "[handler] Failed to emit analytics event")
-})
-```
+Import `logger` from `apps/worker/src/lib/logger.ts` (a `getChildLogger("worker")` child);
+never use `console`. Log errors as `{ err, jobId: job?.id }` — the key is `err`, not `error`
+(repo invariant 20 in `AGENTS.md`).
 
 ## Environment
 
 - Workers load env via `dotenv -e ../../.env` (root `.env` file)
 - Redis URL configured in `packages/worker-config/src/keys.ts`
 - `fakeQueue` stubs are used during Next.js production build to avoid Redis requirement
+
+## Verification
+
+- `pnpm lint` and `pnpm --filter worker check-types` (plus `@chatbotx.io/worker-config` if touched).
+- Unit-test the processor and assert produced `jobId`s.
+
+## References
+
+- [references/existing-workers.md](references/existing-workers.md) — table of current workers/queues/entries; read to find the right host worker or the `heavy` queue rules.
+- [references/queue-definition.md](references/queue-definition.md) — `queueNames` enum, job-type/queue code sample, package export; read when creating a queue.
+- [references/worker-registration.md](references/worker-registration.md) — worker template steps, three-place registration, tsdown entry, dev script.
+- [references/enqueue-and-job-ids.md](references/enqueue-and-job-ids.md) — producer samples, custom job id/dedup rules, retention policies, job-id test pitfalls.
+- [references/scheduled-jobs.md](references/scheduled-jobs.md) — cron lock rule, four-edit schedule-handler flow, sequence scheduling internals.

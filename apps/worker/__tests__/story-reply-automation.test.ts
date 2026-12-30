@@ -1,3 +1,4 @@
+import type { AIJobProcessStoryReplyAutomation } from "@chatbotx.io/worker-config"
 import { beforeEach, describe, expect, test, vi } from "vitest"
 
 // ---------------------------------------------------------------------------
@@ -37,7 +38,7 @@ const {
 vi.mock("@chatbotx.io/business", () => ({
   contactInboxService: { findBy: mockFindContactInboxBy },
   aiAgentService: { findBy: mockAiAgentFindBy },
-  fbCommentAutomationService: { isWithinSchedule: mockIsWithinSchedule },
+  commentAutomationService: { isWithinSchedule: mockIsWithinSchedule },
   igStoryAutomationService: {
     findActiveAutomations: mockFindActiveAutomations,
     incrementRepliesCount: mockIncrementRepliesCount,
@@ -80,9 +81,8 @@ vi.mock("../src/integration/handlers/automated-response/replies", () => ({
 // Import after mocks
 // ---------------------------------------------------------------------------
 
-const { processStoryReplyAutomation } = await import(
-  "../src/integration/handlers/story-reply-automation"
-)
+const { processStoryMentionAutomation, processStoryReplyAutomation } =
+  await import("../src/integration/handlers/story-reply-automation")
 
 // ---------------------------------------------------------------------------
 // Fixtures
@@ -100,7 +100,9 @@ function buildAutomation(reply: { type: string; value: string | null }) {
   }
 }
 
-function buildJobData(overrides: { message?: string } = {}) {
+function buildJobData(
+  overrides: { message?: string } = {},
+): AIJobProcessStoryReplyAutomation["data"] {
   return {
     workspaceId: "workspace-1",
     conversationId: "conversation-1",
@@ -130,6 +132,26 @@ beforeEach(() => {
 // Tests
 // ---------------------------------------------------------------------------
 
+describe("processStoryReplyAutomation account scope", () => {
+  test("loads only the automations of the account the story reply arrived on", async () => {
+    mockFindContactInboxBy.mockResolvedValue({
+      id: "contact-inbox-1",
+      contactId: "contact-1",
+      inboxId: "inbox-7",
+    })
+    mockFindActiveAutomations.mockResolvedValue([])
+
+    await processStoryReplyAutomation(buildJobData())
+
+    expect(mockFindActiveAutomations).toHaveBeenCalledWith({
+      workspaceId: "workspace-1",
+      channelType: "instagram",
+      trigger: "storyReply",
+      inboxId: "inbox-7",
+    })
+  })
+})
+
 describe("processStoryReplyAutomation text reply variable resolution", () => {
   test("resolves {{variable}} tokens through contactVariableService before sending the story reply", async () => {
     mockFindActiveAutomations.mockResolvedValue([
@@ -137,7 +159,7 @@ describe("processStoryReplyAutomation text reply variable resolution", () => {
     ])
     mockContactVariableReplaceAll.mockResolvedValue("Hi Jane")
 
-    await processStoryReplyAutomation(buildJobData() as any)
+    await processStoryReplyAutomation(buildJobData())
 
     expect(mockContactVariableGetAll).toHaveBeenCalledWith({
       contactId: "contact-1",
@@ -163,7 +185,7 @@ describe("processStoryReplyAutomation text reply variable resolution", () => {
       buildAutomation({ type: "text", value: "Thanks for the reply!" }),
     ])
 
-    await processStoryReplyAutomation(buildJobData() as any)
+    await processStoryReplyAutomation(buildJobData())
 
     expect(mockChatQueueAdd).toHaveBeenCalledWith(
       "sendChatMessage",
@@ -179,7 +201,7 @@ describe("processStoryReplyAutomation text reply variable resolution", () => {
     ])
     mockContactVariableReplaceAll.mockRejectedValue(new Error("db down"))
 
-    await processStoryReplyAutomation(buildJobData() as any)
+    await processStoryReplyAutomation(buildJobData())
 
     expect(mockChatQueueAdd).toHaveBeenCalledWith(
       "sendChatMessage",
@@ -188,5 +210,134 @@ describe("processStoryReplyAutomation text reply variable resolution", () => {
       }),
     )
     expect(mockIncrementRepliesCount).toHaveBeenCalledWith("automation-1")
+  })
+})
+
+describe("processStoryReplyAutomation keyword matching", () => {
+  test("an include keyword matches a reply regardless of accents", async () => {
+    mockFindActiveAutomations.mockResolvedValue([
+      {
+        ...buildAutomation({ type: "text", value: "Thanks!" }),
+        includeKeywords: { type: "contain", value: ["café"] },
+      },
+    ])
+
+    await processStoryReplyAutomation(
+      buildJobData({ message: "Quiero un CAFE" }),
+    )
+
+    expect(mockChatQueueAdd).toHaveBeenCalledWith(
+      "sendChatMessage",
+      expect.objectContaining({
+        data: expect.objectContaining({ text: "Thanks!" }),
+      }),
+    )
+  })
+})
+
+describe("processStoryMentionAutomation", () => {
+  const mentionJobData = {
+    workspaceId: "workspace-1",
+    conversationId: "conversation-1",
+    contactInboxId: "contact-inbox-1",
+    messageId: MESSAGE_ID,
+    channelType: "instagram" as const,
+  }
+
+  test("loads only story mention automations for the channel", async () => {
+    mockFindActiveAutomations.mockResolvedValue([])
+
+    mockFindContactInboxBy.mockResolvedValueOnce({
+      id: "contact-inbox-1",
+      contactId: "contact-1",
+      inboxId: "inbox-9",
+    })
+
+    await processStoryMentionAutomation(mentionJobData)
+
+    expect(mockFindActiveAutomations).toHaveBeenCalledWith({
+      workspaceId: "workspace-1",
+      channelType: "instagram",
+      trigger: "storyMention",
+      inboxId: "inbox-9",
+    })
+  })
+
+  test("replies without applying story or keyword filters", async () => {
+    mockFindActiveAutomations.mockResolvedValue([
+      {
+        ...buildAutomation({ type: "text", value: "Thanks for the mention!" }),
+        story: { type: "storyIds", value: ["another-story"] },
+        includeKeywords: { type: "equal", value: ["never"] },
+      },
+    ])
+
+    await processStoryMentionAutomation(mentionJobData)
+
+    expect(mockChatQueueAdd).toHaveBeenCalledWith(
+      "sendChatMessage",
+      expect.objectContaining({
+        data: expect.objectContaining({ text: "Thanks for the mention!" }),
+      }),
+    )
+    expect(mockIncrementRepliesCount).toHaveBeenCalledWith("automation-1")
+  })
+
+  test("starts the chosen flow", async () => {
+    mockFindActiveAutomations.mockResolvedValue([
+      buildAutomation({ type: "flow", value: "flow-1" }),
+    ])
+
+    await processStoryMentionAutomation(mentionJobData)
+
+    expect(mockIntegrationQueueAdd).toHaveBeenCalledWith("sendFlow", {
+      type: "sendFlow",
+      data: {
+        conversationId: "conversation-1",
+        contactInboxId: "contact-inbox-1",
+        flowId: "flow-1",
+        origin: "webhook",
+      },
+    })
+  })
+
+  test("tells the AI agent that the contact mentioned the account", async () => {
+    mockFindActiveAutomations.mockResolvedValue([
+      buildAutomation({ type: "AIAgent", value: "agent-1" }),
+    ])
+    mockAiAgentFindBy.mockResolvedValue({ id: "agent-1" })
+    mockGenerateAIReplyText.mockResolvedValue({ text: "Thank you!" })
+
+    await processStoryMentionAutomation(mentionJobData)
+
+    expect(mockGenerateAIReplyText).toHaveBeenCalledWith(
+      expect.objectContaining({
+        messages: [
+          {
+            role: "user",
+            content:
+              "The contact mentioned your account in their Instagram story.",
+          },
+        ],
+      }),
+    )
+    expect(mockChatQueueAdd).toHaveBeenCalledWith(
+      "sendChatMessage",
+      expect.objectContaining({
+        data: expect.objectContaining({ text: "Thank you!" }),
+      }),
+    )
+  })
+
+  test("skips automations outside their schedule", async () => {
+    mockFindActiveAutomations.mockResolvedValue([
+      buildAutomation({ type: "text", value: "Thanks!" }),
+    ])
+    mockIsWithinSchedule.mockReturnValue(false)
+
+    await processStoryMentionAutomation(mentionJobData)
+
+    expect(mockChatQueueAdd).not.toHaveBeenCalled()
+    expect(mockIncrementRepliesCount).not.toHaveBeenCalled()
   })
 })

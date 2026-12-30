@@ -1,6 +1,7 @@
 import {
   ChannelError,
   ChannelErrorCategory,
+  ChannelErrorReason,
   UNKNOWN_ERROR,
 } from "@chatbotx.io/sdk"
 import {
@@ -157,6 +158,13 @@ function defaultHttpStatus(category: ChannelErrorCategory): number {
   }
 }
 
+// Account-level send blocks. Source: Zalo ZNS error codes. -248 is deliberately
+// absent: the docs do not say whether the account or one message is blocked.
+const ACCOUNT_SEND_BLOCK_REASONS: ReadonlyMap<number, ChannelErrorReason> =
+  new Map([
+    [-1351, ChannelErrorReason.ACCOUNT_POLICY_BLOCKED], // OA blocked for violation detection
+  ])
+
 function mapZaloCode(fields: ChannelErrorSource): ChannelError {
   const numCode = typeof fields.code === "number" ? fields.code : undefined
   const category = categorize(numCode)
@@ -165,15 +173,32 @@ function mapZaloCode(fields: ChannelErrorSource): ChannelError {
     httpStatusCode: fields.httpStatusCode ?? defaultHttpStatus(category),
     subCode: fields.subCode,
     type: fields.type,
+    reason:
+      numCode === undefined
+        ? undefined
+        : ACCOUNT_SEND_BLOCK_REASONS.get(numCode),
   })
 }
 
-// === Revoked / invalidated access token detection ===
-// Zalo OA does not expose a deterministic revoked-token error code — invalid
-// access tokens raise code -124 (AUTH_FAILED). Reconnect is driven by OA admin.
-// Always returns false.
-export function isRevokedTokenError(_error: unknown): boolean {
-  return false
+// Zalo signals invalid, expired, or revoked access tokens with API code -124.
+// Connection verification cannot distinguish them; refresh before probing so a
+// merely expired token does not transition the connection to needs_reauth.
+export function isRevokedTokenError(error: unknown): boolean {
+  const code =
+    error instanceof ZaloException ? error.code : parseOriginError(error).code
+  return code === -124
+}
+
+/**
+ * Zalo refuses ZNS for the Official Account itself (not registered for ZNS,
+ * no ZBS account, blocked, template type not allowed): retrying or another
+ * template will not help until the OA gets the permission.
+ */
+export function isZnsPermissionDeniedError(error: unknown): boolean {
+  const code =
+    error instanceof ZaloException ? error.code : parseOriginError(error).code
+  const numCode = typeof code === "number" ? code : Number(code)
+  return Number.isFinite(numCode) && PERMISSION_DENIED_CODES.has(numCode)
 }
 
 export function mapToChannelError(rawError: unknown): ChannelError {

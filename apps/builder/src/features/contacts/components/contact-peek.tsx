@@ -22,6 +22,7 @@ import { useCallback, useEffect, useRef, useState } from "react"
 import { OutreachPanel } from "@/features/outreach/components/outreach-panel"
 import { OutreachSummary } from "@/features/outreach/components/outreach-summary"
 import { useOutreach } from "@/features/outreach/hooks/use-outreach"
+import { ChatStoreProvider } from "../../chat/store/chat-store-provider"
 import { ContactPanel } from "../contact-inbox-panel"
 import { useContactPeek } from "../hooks/use-contact-peek"
 import {
@@ -29,7 +30,7 @@ import {
   isTypingTarget,
   type PeekDirection,
 } from "../lib/peek-navigation"
-import type { GetContactResponse } from "../schemas/query"
+import type { GetContactResponse } from "../schema/query"
 import { ContactRecentMessages } from "./contact-recent-messages"
 
 const WIDTH_KEY = "contact-peek:width"
@@ -82,6 +83,7 @@ type ContactPeekProps = {
   contactIds: readonly string[]
   /** Where "Open chat" leads (the flow hub's chats tab on a flow board). */
   chatHref: (conversationId: string) => string
+  canViewEmailAndPhone?: boolean
 }
 
 /**
@@ -92,6 +94,7 @@ export function ContactPeek({
   workspaceId,
   contactIds,
   chatHref,
+  canViewEmailAndPhone = true,
 }: ContactPeekProps) {
   const t = useTranslations()
   const { contactId, openContact, closeContact } = useContactPeek()
@@ -272,12 +275,15 @@ export function ContactPeek({
                 {t("contactPeek.reference")}
               </summary>
               <div className="border-t p-3">
-                <ContactPanel
-                  contactId={contactId}
-                  key={contactId}
-                  onContactLoaded={setContact}
-                  workspaceId={workspaceId}
-                />
+                <ChatStoreProvider key={contactId ?? "none"}>
+                  <ContactPanel
+                    canViewEmailAndPhone={canViewEmailAndPhone}
+                    contactId={contactId}
+                    key={contactId}
+                    onContactLoaded={setContact}
+                    workspaceId={workspaceId}
+                  />
+                </ChatStoreProvider>
               </div>
             </details>
           </div>
@@ -289,12 +295,15 @@ export function ContactPeek({
             )}
           >
             <div className="min-w-0">
-              <ContactPanel
-                contactId={contactId}
-                key={contactId ?? "none"}
-                onContactLoaded={setContact}
-                workspaceId={workspaceId}
-              />
+              <ChatStoreProvider key={contactId ?? "none"}>
+                <ContactPanel
+                  canViewEmailAndPhone={canViewEmailAndPhone}
+                  contactId={contactId}
+                  key={contactId ?? "none"}
+                  onContactLoaded={setContact}
+                  workspaceId={workspaceId}
+                />
+              </ChatStoreProvider>
             </div>
             <div
               className={cn("min-w-0", expanded ? "" : "mt-4 border-t pt-4")}

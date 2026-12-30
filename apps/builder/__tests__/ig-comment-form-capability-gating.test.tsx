@@ -17,13 +17,41 @@ vi.mock("@/features/flows/provider/flow-hook", () => ({
   useFlowSelectOptions: () => [],
 }))
 
-vi.mock("@/features/ai-agents/provider/ai-agent-store-context", () => ({
-  useAIAgentStore: () => [],
+vi.mock("@/features/ai-agents/hooks/use-ai-agents", () => ({
+  useAIAgentSelectOptions: () => ({ options: [], isError: false }),
+}))
+
+vi.mock("@/features/custom-fields/provider/custom-field-hook", () => ({
+  useCustomFieldSelectOptions: () => [],
+}))
+
+vi.mock("@/hooks/routing", () => ({
+  useWorkspaceId: () => "ws-1",
 }))
 
 // The rich-text body isn't under test here (only capability gating is);
 // mounting the real Tiptap/ProseMirror editor needs DOM APIs jsdom lacks
 // (e.g. Range.getClientRects, elementFromPoint).
+vi.mock(
+  "@/features/shared/comment-automation/automation-account-field",
+  () => ({
+    AutomationAccountField: () => null,
+    useAccountChoiceMissing: () => false,
+  }),
+)
+
+vi.mock("@/features/shared/comment-automation/ai-moderation-field", () => ({
+  AIModerationField: () => <div data-testid="ai-moderation-field" />,
+}))
+
+vi.mock(
+  "@/features/ig-comments/provider/ig-comment-posts-store-context",
+  () => ({
+    useIgCommentPostsStore: (selector: (store: { posts: [] }) => unknown) =>
+      selector({ posts: [] }),
+  }),
+)
+
 vi.mock("@/components/tiptap/tiptap-editor-field", () => ({
   TiptapEditorField: ({ name }: { name: string }) => (
     <div data-testid={`tiptap-${name}`} />
@@ -40,6 +68,9 @@ vi.mock("@chatbotx.io/ui/components/ui/form", async () => {
     }: {
       render: (props: { field: Record<string, unknown> }) => React.ReactNode
     }) => render({ field: {} }),
+    FormDescription: ({ children }: { children: React.ReactNode }) => (
+      <p>{children}</p>
+    ),
     FormItem: ({ children }: { children: React.ReactNode }) => (
       <div>{children}</div>
     ),
@@ -68,6 +99,7 @@ const BASE_VALUES: CreateIgCommentRequest = {
   publicReply: { type: "none", value: null },
   includeKeywords: { type: "all", value: [] },
   excludeKeywords: [],
+  excludeKeywordsType: "contain",
   options: {
     replyToNewContactsOnly: false,
     replyOncePerUserPerPost: false,
@@ -89,9 +121,22 @@ const BASE_VALUES: CreateIgCommentRequest = {
   replyAfter: { type: "immediately", value: 0 },
 }
 
-function Harness({ variant }: { variant: IgCommentVariant }) {
+function Harness({
+  variant,
+  isLive = false,
+  likeStored = false,
+}: {
+  variant: IgCommentVariant
+  isLive?: boolean
+  likeStored?: boolean
+}) {
   const form = useForm<CreateIgCommentRequest>({
-    defaultValues: { ...BASE_VALUES, type: variant },
+    defaultValues: {
+      ...BASE_VALUES,
+      options: { ...BASE_VALUES.options, likeUserComment: likeStored },
+      type: variant,
+      post: isLive ? { type: "live", value: [] } : BASE_VALUES.post,
+    },
   })
 
   return (
@@ -112,12 +157,18 @@ describe("IgCommentForm capability gating", () => {
   let container: HTMLDivElement
   let root: Root
 
-  const renderVariant = (variant: IgCommentVariant) => {
+  const renderVariant = (
+    variant: IgCommentVariant,
+    isLive = false,
+    likeStored = false,
+  ) => {
     container = document.createElement("div")
     document.body.append(container)
     root = createRoot(container)
     act(() => {
-      root.render(<Harness variant={variant} />)
+      root.render(
+        <Harness isLive={isLive} likeStored={likeStored} variant={variant} />,
+      )
     })
   }
 
@@ -136,11 +187,22 @@ describe("IgCommentForm capability gating", () => {
     )
   })
 
-  test("instagramFacebook: shows the like-comment option", () => {
+  test("instagramFacebook: never offers the like-comment option either", () => {
     renderVariant("instagramFacebook")
 
-    expect(container.textContent).toContain(
+    expect(container.textContent).not.toContain(
       "instagramCommentAutomation.options.likeUserComment",
+    )
+  })
+
+  test.each([
+    "instagram",
+    "instagramFacebook",
+  ] as const)("%s: a rule saved with like on shows it as unavailable", (variant) => {
+    renderVariant(variant, false, true)
+
+    expect(container.textContent).toContain(
+      "instagramCommentAutomation.options.likeUserCommentUnavailable",
     )
   })
 
@@ -165,5 +227,42 @@ describe("IgCommentForm capability gating", () => {
     expect(container.textContent).not.toContain(
       "instagramCommentAutomation.hideComments.hasVideo",
     )
+  })
+
+  test("offers emoji hiding but never GIF (Instagram exposes no attachment data)", () => {
+    renderVariant("instagram")
+    expect(container.textContent).toContain(
+      "commentAutomation.hideComments.hasEmoji",
+    )
+    expect(container.textContent).not.toContain(
+      "commentAutomation.hideComments.hasGif",
+    )
+  })
+
+  // Instagram Live is private-reply-only and only while broadcasting, so the
+  // form shows the private reply and nothing Meta would reject.
+  test.each([
+    "instagram",
+    "instagramFacebook",
+  ] as const)("%s Live: only the private reply and the supported filters", (variant) => {
+    renderVariant(variant, true)
+    const text = container.textContent ?? ""
+
+    expect(text).toContain("commentAutomation.card.reply")
+    expect(text).toContain("instagramCommentAutomation.liveReplyNote")
+    expect(text).toContain("instagramCommentAutomation.privateReply")
+    expect(text).toContain("instagramCommentAutomation.card.filters")
+
+    expect(text).not.toContain("instagramCommentAutomation.card.targeting")
+    expect(text).not.toContain("instagramCommentAutomation.trackCommentsOn")
+    expect(text).not.toContain("instagramCommentAutomation.publicReply")
+    expect(text).not.toContain(
+      "instagramCommentAutomation.options.likeUserComment",
+    )
+    expect(text).not.toContain(
+      "instagramCommentAutomation.options.ignoreCommentReplies",
+    )
+    expect(text).not.toContain("instagramCommentAutomation.card.replyTiming")
+    expect(text).not.toContain("instagramCommentAutomation.card.hideComments")
   })
 })

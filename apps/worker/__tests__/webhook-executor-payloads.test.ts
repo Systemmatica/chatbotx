@@ -1,36 +1,45 @@
+import { createHmac } from "node:crypto"
 import { triggerEventTypes } from "@chatbotx.io/database/partials"
 import type { MatchableEventType } from "@chatbotx.io/events"
 import { beforeEach, describe, expect, test, vi } from "vitest"
 import type { WebhookWithConditions } from "../src/webhook/types"
 
-const { assertPublicUrl, contactFindById, listCustomFields, tagFindFirst } =
-  vi.hoisted(() => ({
-    assertPublicUrl: vi.fn().mockResolvedValue(undefined),
-    contactFindById: vi.fn(),
-    listCustomFields: vi.fn(),
-    tagFindFirst: vi.fn(),
-  }))
+const {
+  checkSsrfSafety,
+  loadForDelivery,
+  pinnedPost,
+  contactFindById,
+  listCustomFields,
+  findNameByIdForWorkspace,
+} = vi.hoisted(() => ({
+  checkSsrfSafety: vi.fn(),
+  loadForDelivery: vi.fn(),
+  pinnedPost: vi.fn(),
+  contactFindById: vi.fn(),
+  listCustomFields: vi.fn(),
+  findNameByIdForWorkspace: vi.fn(),
+}))
 
+vi.mock("@chatbotx.io/business/net/ssrf-guard", () => ({ checkSsrfSafety }))
+vi.mock("@chatbotx.io/business/net/pinned-fetch", async (original) => ({
+  ...(await original<object>()),
+  pinnedPost,
+}))
+vi.mock("@chatbotx.io/business/webhook/signing-secret", async (original) => ({
+  ...(await original<object>()),
+  webhookSigningSecretService: { loadForDelivery },
+}))
 vi.mock("@chatbotx.io/business", () => ({
-  assertPublicUrl,
   contactCustomFieldService: { listWithDefinitions: listCustomFields },
   contactService: { findById: contactFindById },
+  tagService: { findNameByIdForWorkspace },
 }))
 
-vi.mock("@chatbotx.io/database/client", () => ({
-  db: {
-    query: {
-      tagModel: {
-        findFirst: tagFindFirst,
-      },
-    },
-  },
-}))
-
+const loggerWarn = vi.hoisted(() => vi.fn())
 vi.mock("../src/lib/logger", () => ({
   logger: {
     error: vi.fn(),
-    warn: vi.fn(),
+    warn: loggerWarn,
   },
 }))
 
@@ -44,14 +53,14 @@ const { buildWebhookPayload } = await import(
 const timestamp = new Date("2026-07-11T10:00:00.000Z")
 const webhook = {
   id: "webhook-1",
+  workspaceId: "workspace-1",
   url: "https://example.com/webhook",
 } as WebhookWithConditions
 
-type TagQuery = { where: { id: string; workspaceId?: string } }
-
 // Tag ids are globally unique, so an id-only lookup resolves a row from any
-// workspace. These rows let the mock mimic SQL semantics — a `where` without
-// `workspaceId` matches across workspaces — instead of hiding the difference.
+// workspace. This mock mimics the real repository's SQL semantics — a lookup
+// scoped to a `workspaceId` that doesn't own the row resolves to nothing —
+// instead of hiding the difference.
 const tagRows = [
   { id: "tag-1", workspaceId: "workspace-1", name: "VIP" },
   {
@@ -145,6 +154,22 @@ const payloadCases = [
     expectedPayload: basePayload("contact_unsubscribed"),
   },
   {
+    eventType: triggerEventTypes.enum.contactBlockedBot,
+    metadata: { channel: "telegram" },
+    expectedPayload: {
+      ...basePayload("contact_blocked_bot"),
+      channel: "telegram",
+    },
+  },
+  {
+    eventType: triggerEventTypes.enum.contactUnblockedBot,
+    metadata: { channel: "telegram" },
+    expectedPayload: {
+      ...basePayload("contact_unblocked_bot"),
+      channel: "telegram",
+    },
+  },
+  {
     eventType: triggerEventTypes.enum.archived,
     metadata: { conversationId: "conversation-1" },
     expectedPayload: {
@@ -229,15 +254,125 @@ const payloadCases = [
       sourceId: "custom-field-1",
     },
   },
+  {
+    eventType: triggerEventTypes.enum.shoppingCartSent,
+    metadata: {
+      channel: "whatsapp",
+      conversationId: "conversation-1",
+      messageId: "message-1",
+      catalogId: "catalog-1",
+      note: "after 5pm",
+      contactInboxId: "contact-inbox-internal",
+      products: [
+        {
+          catalogReference: {
+            source: "metaCatalog",
+            catalogId: "catalog-1",
+            retailerId: "sku-1",
+          },
+          product: {
+            productId: "product-1",
+            name: "Shoe",
+            imageUrl: null,
+            price: 10,
+            currency: "USD",
+          },
+          quantity: 2,
+          itemPrice: 10,
+          currency: "USD",
+        },
+        {
+          catalogReference: {
+            source: "metaCatalog",
+            catalogId: "catalog-1",
+            retailerId: "sku-unknown",
+          },
+          product: null,
+          quantity: 1,
+          itemPrice: 3,
+          currency: "USD",
+        },
+      ],
+    },
+    expectedPayload: {
+      ...basePayload("shopping_cart_sent"),
+      channel: "whatsapp",
+      conversation_id: "conversation-1",
+      message_id: "message-1",
+      catalog_id: "catalog-1",
+      note: "after 5pm",
+      products: [
+        {
+          product_id: "product-1",
+          retailer_id: "sku-1",
+          name: "Shoe",
+          quantity: 2,
+          item_price: 10,
+          currency: "USD",
+        },
+        {
+          product_id: null,
+          retailer_id: "sku-unknown",
+          name: null,
+          quantity: 1,
+          item_price: 3,
+          currency: "USD",
+        },
+      ],
+    },
+  },
+  {
+    eventType: triggerEventTypes.enum.userAskedAboutProduct,
+    metadata: {
+      channel: "whatsapp",
+      conversationId: "conversation-1",
+      messageId: "message-1",
+      catalogId: "catalog-1",
+      contactInboxId: "contact-inbox-internal",
+      product: {
+        catalogReference: {
+          source: "metaCatalog",
+          catalogId: "catalog-1",
+          retailerId: "sku-unknown",
+        },
+        product: null,
+      },
+    },
+    expectedPayload: {
+      ...basePayload("user_asked_about_product"),
+      channel: "whatsapp",
+      conversation_id: "conversation-1",
+      message_id: "message-1",
+      catalog_id: "catalog-1",
+      product: { product_id: null, retailer_id: "sku-unknown", name: null },
+    },
+  },
 ] satisfies PayloadCase[]
 
-describe("WebhookExecutor payloads", () => {
-  const fetchMock = vi.fn()
+const SECRET = `whsec_${Buffer.from("0123456789abcdef0123456789abcdef").toString("base64")}`
 
+const sentRequest = () =>
+  pinnedPost.mock.calls[0][0] as {
+    addresses: string[]
+    body: string
+    headers: Record<string, string>
+    url: string
+  }
+
+describe("WebhookExecutor payloads", () => {
   beforeEach(() => {
     vi.clearAllMocks()
-    fetchMock.mockResolvedValue(new Response(null, { status: 200 }))
-    tagFindFirst.mockResolvedValue({ name: "VIP" })
+    checkSsrfSafety.mockResolvedValue({
+      unsafe: false,
+      resolvedIps: ["93.184.216.34"],
+    })
+    loadForDelivery.mockResolvedValue({ secrets: [SECRET] })
+    pinnedPost.mockResolvedValue({
+      status: 200,
+      retryAfterSeconds: null,
+      location: null,
+    })
+    findNameByIdForWorkspace.mockResolvedValue("VIP")
     contactFindById.mockResolvedValue({
       id: "contact-1",
       fullName: "Ada Lovelace",
@@ -247,7 +382,6 @@ describe("WebhookExecutor payloads", () => {
       email: "ada@example.com",
     })
     listCustomFields.mockResolvedValue([{ name: "plan", value: "Pro" }])
-    vi.stubGlobal("fetch", fetchMock)
   })
 
   test.each(payloadCases)("sends the current payload for $eventType", async ({
@@ -266,23 +400,22 @@ describe("WebhookExecutor payloads", () => {
     })
     await executor.execute({ webhook, payload })
 
-    const [, init] = fetchMock.mock.calls[0] as [string, RequestInit]
-    expect(JSON.parse(String(init.body))).toEqual(expectedPayload)
+    expect(JSON.parse(sentRequest().body)).toEqual(expectedPayload)
   })
 
   // The tag id arrives as event metadata, so it must never be trusted to belong
   // to the workspace the webhook is registered under. An id-only lookup would
   // put another tenant's tag name in this workspace's outbound payload.
   test("does not leak a tag that belongs to another workspace", async () => {
-    tagFindFirst.mockImplementation((query: TagQuery) =>
-      Promise.resolve(
-        tagRows.find(
-          (row) =>
-            row.id === query.where.id &&
-            (query.where.workspaceId === undefined ||
-              row.workspaceId === query.where.workspaceId),
-        ),
-      ),
+    findNameByIdForWorkspace.mockImplementation(
+      (query: { workspaceId: string; id: string }) => {
+        const row = tagRows.find(
+          (candidate) =>
+            candidate.id === query.id &&
+            candidate.workspaceId === query.workspaceId,
+        )
+        return Promise.resolve(row?.name ?? null)
+      },
     )
 
     const payload = await buildWebhookPayload({
@@ -319,8 +452,7 @@ describe("WebhookExecutor payloads", () => {
     })
     await executor.execute({ webhook, payload })
 
-    const [, init] = fetchMock.mock.calls[0] as [string, RequestInit]
-    expect(JSON.parse(String(init.body))).toEqual({
+    expect(JSON.parse(sentRequest().body)).toEqual({
       ...basePayload("new_contact"),
       name: "Ada",
       first_name: null,
@@ -330,5 +462,144 @@ describe("WebhookExecutor payloads", () => {
       custom_fields: {},
     })
     expect(listCustomFields).not.toHaveBeenCalled()
+  })
+})
+
+describe("WebhookExecutor transport", () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    checkSsrfSafety.mockResolvedValue({
+      unsafe: false,
+      resolvedIps: ["93.184.216.34"],
+    })
+    loadForDelivery.mockResolvedValue({ secrets: [SECRET] })
+    pinnedPost.mockResolvedValue({
+      status: 200,
+      retryAfterSeconds: null,
+      location: null,
+    })
+  })
+
+  const payload = { event: "new_contact" }
+
+  test("signs the body it sends and uses the neutral User-Agent", async () => {
+    await new WebhookExecutor().execute({ webhook, payload })
+
+    const request = sentRequest()
+    const { headers } = request
+    expect(headers["user-agent"]).toBe("Webhook/1.0")
+    const signed = `${headers["webhook-id"]}.${headers["webhook-timestamp"]}.${request.body}`
+    const expected = createHmac(
+      "sha256",
+      Buffer.from(SECRET.slice(6), "base64"),
+    )
+      .update(signed)
+      .digest("base64")
+    expect(headers["webhook-signature"]).toBe(`v1,${expected}`)
+  })
+
+  test("connects to the validated address, not a second lookup", async () => {
+    await new WebhookExecutor().execute({ webhook, payload })
+
+    expect(sentRequest().addresses).toEqual(["93.184.216.34"])
+  })
+
+  test("a non-2xx answer is the end: no retry", async () => {
+    pinnedPost.mockResolvedValue({
+      status: 500,
+      retryAfterSeconds: null,
+      location: null,
+    })
+
+    await new WebhookExecutor().execute({ webhook, payload })
+
+    expect(pinnedPost).toHaveBeenCalledTimes(1)
+  })
+
+  test("loads the signing secret once per execute, not per retry", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout"] })
+    pinnedPost
+      .mockRejectedValueOnce(
+        Object.assign(new Error("fetch failed"), {
+          cause: { code: "UND_ERR_CONNECT_TIMEOUT" },
+        }),
+      )
+      .mockResolvedValueOnce({
+        status: 200,
+        retryAfterSeconds: null,
+        location: null,
+      })
+
+    const done = new WebhookExecutor().execute({ webhook, payload })
+    await vi.waitFor(() => expect(pinnedPost).toHaveBeenCalledTimes(1))
+    await vi.advanceTimersByTimeAsync(2000)
+    await done
+    vi.useRealTimers()
+
+    expect(pinnedPost).toHaveBeenCalledTimes(2)
+    expect(loadForDelivery).toHaveBeenCalledTimes(1)
+  })
+
+  test("a disabled webhook is not delivered", async () => {
+    loadForDelivery.mockResolvedValue({
+      secrets: [SECRET],
+      disabledAt: new Date(),
+    })
+
+    await new WebhookExecutor().execute({ webhook, payload })
+
+    expect(pinnedPost).not.toHaveBeenCalled()
+  })
+
+  test("a redirect is not followed and only the target origin is logged", async () => {
+    pinnedPost.mockResolvedValue({
+      status: 301,
+      retryAfterSeconds: null,
+      location: "https://user:pw@elsewhere.test/hook?token=secret",
+    })
+
+    await new WebhookExecutor().execute({ webhook, payload })
+
+    expect(pinnedPost).toHaveBeenCalledTimes(1)
+    expect(loggerWarn).toHaveBeenCalledWith(
+      expect.objectContaining({ redirectOrigin: "https://elsewhere.test" }),
+      expect.any(String),
+    )
+    expect(JSON.stringify(loggerWarn.mock.calls)).not.toContain("secret")
+  })
+
+  test("a private address is never contacted", async () => {
+    checkSsrfSafety.mockResolvedValue({ unsafe: true })
+
+    await new WebhookExecutor().execute({ webhook, payload })
+
+    expect(pinnedPost).not.toHaveBeenCalled()
+  })
+
+  test("a refused connection is retried with the same webhook-id", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout"] })
+    pinnedPost
+      .mockRejectedValueOnce(
+        Object.assign(new Error("fetch failed"), {
+          cause: { code: "ECONNREFUSED" },
+        }),
+      )
+      .mockResolvedValueOnce({
+        status: 200,
+        retryAfterSeconds: null,
+        location: null,
+      })
+
+    const done = new WebhookExecutor().execute({ webhook, payload })
+    await vi.waitFor(() => expect(pinnedPost).toHaveBeenCalledTimes(1))
+    await vi.advanceTimersByTimeAsync(2000)
+    await done
+    vi.useRealTimers()
+
+    expect(pinnedPost).toHaveBeenCalledTimes(2)
+    const ids = pinnedPost.mock.calls.map(
+      ([request]) => request.headers["webhook-id"],
+    )
+    expect(ids[0]).toBe(ids[1])
   })
 })

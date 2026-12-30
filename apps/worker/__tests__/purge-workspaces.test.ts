@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, test, vi } from "vitest"
 
 const purgeDueScheduled = vi.fn()
+const teardownForPurge = vi.fn()
 const runExclusive = vi.fn(async ({ fn }: { fn: () => Promise<unknown> }) =>
   fn(),
 )
@@ -10,17 +11,34 @@ const warn = vi.fn()
 
 vi.mock("@chatbotx.io/business", () => ({
   workspaceService: { purgeDueScheduled },
+  paymentProviderService: { teardownForPurge },
 }))
-vi.mock("@chatbotx.io/redis", () => ({
-  distributedLock: { runExclusive },
-  distributedStore: { exists: lockExists },
-}))
+vi.mock("@chatbotx.io/redis", async (importOriginal) => {
+  const actual = await importOriginal()
+  return {
+    ...actual,
+    distributedLock: { runExclusive },
+    distributedStore: { exists: lockExists },
+  }
+})
 vi.mock("@chatbotx.io/logger", () => ({
   getChildLogger: () => ({ info, warn }),
 }))
 vi.mock("../src/services/integrations", () => ({
   allIntegrations: ["integration"],
 }))
+// Real AsyncLocalStorage context, isolated from the audit dispatcher's
+// Snowflake id generator — this handler only needs the wrapped call to run.
+vi.mock("@chatbotx.io/business/audit", async () => {
+  const { AsyncLocalStorage } = await import("node:async_hooks")
+  const storage = new AsyncLocalStorage<Record<string, unknown>>()
+  return {
+    SYSTEM_ACTOR: "system",
+    withAuditContext: (actor: Record<string, unknown>, fn: () => unknown) =>
+      storage.run(actor, fn),
+    getAuditActor: () => storage.getStore(),
+  }
+})
 
 const { purgeWorkspaces } = await import(
   "../src/schedule/handlers/purge-workspaces"
@@ -48,7 +66,17 @@ describe("purgeWorkspaces", () => {
     )
     expect(purgeDueScheduled).toHaveBeenCalledWith({
       integrations: ["integration"],
+      teardownPaymentProviders: expect.any(Function),
     })
+  })
+
+  test("lets go of each purged workspace's payment providers", async () => {
+    await purgeWorkspaces()
+    const [{ teardownPaymentProviders }] = purgeDueScheduled.mock.calls[0] as [
+      { teardownPaymentProviders: (workspaceId: string) => Promise<void> },
+    ]
+    await teardownPaymentProviders("w1")
+    expect(teardownForPurge).toHaveBeenCalledWith("w1")
   })
 
   test("logs only when workspaces were deleted", async () => {

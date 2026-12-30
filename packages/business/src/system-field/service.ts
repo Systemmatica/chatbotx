@@ -22,20 +22,33 @@ import { normalizeGender } from "@chatbotx.io/sdk"
 import { BaseService } from "../base.service"
 import { contactService } from "../contact/service"
 import { contactCustomFieldService } from "../contact-custom-field/service"
-import {
-  contactInboxService,
-  getContactInboxSinceTime,
-} from "../contact-inbox/service"
+import { contactInboxService } from "../contact-inbox/service"
 import { conversationService } from "../conversation/service"
 import { logger } from "../logger"
+import {
+  type EnsureAvatarMirrored,
+  isStoredObjectPath,
+  resolveContactAvatarUrl,
+} from "../media"
 import { messageService } from "../message/service"
 import { resolveTenantSettings } from "../platform/settings"
+import { publishContactTagsChanged } from "../tag/realtime"
 import { tagService } from "../tag/service"
 import { toPublicStorageUrl } from "../utils"
 import { workspaceService } from "../workspace/service"
 
 export type MePrivacyParams = MeLinkParams & {
   hash: string | null | undefined
+}
+
+export type MeAvatarOptions = {
+  /**
+   * Stores (and compresses) a contact's picture that was not downloaded yet,
+   * so the page gets its final URL. Injected by the app: this layer cannot
+   * reach the channels. Without it a pending picture resolves to the media
+   * proxy URL.
+   */
+  ensureAvatarMirrored?: EnsureAvatarMirrored
 }
 
 export type MePrivacyData = {
@@ -157,6 +170,7 @@ class SystemFieldService extends BaseService {
 
   async getMePrivacyData(
     params: MePrivacyParams,
+    options: MeAvatarOptions = {},
   ): Promise<MePrivacyData | null> {
     const context = await this.loadVerifiedMeContext(params)
     if (!context) {
@@ -175,9 +189,14 @@ class SystemFieldService extends BaseService {
     return {
       contact: {
         id: context.contact.id,
-        avatarUrl: toPublicStorageUrl(
-          context.contact.avatar,
-          settings.storageUrl,
+        avatarUrl: await resolveContactAvatarUrl(
+          {
+            workspaceId: context.payload.workspaceId,
+            contact: context.contact,
+            contactInbox: context.contactInbox,
+          },
+          (key) => toPublicStorageUrl(key, settings.storageUrl),
+          options.ensureAvatarMirrored,
         ),
         email: context.contact.email,
         firstName: context.contact.firstName,
@@ -200,17 +219,29 @@ class SystemFieldService extends BaseService {
     }
   }
 
-  async buildMeExport(params: MePrivacyParams): Promise<MeExportData | null> {
+  async buildMeExport(
+    params: MePrivacyParams,
+    options: MeAvatarOptions = {},
+  ): Promise<MeExportData | null> {
     const context = await this.loadVerifiedMeContext(params)
     if (!context) {
       return null
     }
 
-    const messagesPromise = messageService.listIncomingTextsByContactInbox({
-      contactInboxId: context.contactInbox.id,
-      sinceTime: getContactInboxSinceTime(context.contactInbox),
-      workspaceId: context.payload.workspaceId,
-    })
+    // Every conversation of the contact (direct messages and comment threads):
+    // their floors tell the message reads where history starts.
+    const messagesPromise = conversationService
+      .listIdsByContactId({
+        workspaceId: context.payload.workspaceId,
+        contactId: context.payload.contactId,
+      })
+      .then((conversationIds) =>
+        messageService.listIncomingTextsByContactInbox({
+          contactInboxId: context.contactInbox.id,
+          conversationIds,
+          workspaceId: context.payload.workspaceId,
+        }),
+      )
 
     const [messages, settings, workspace] = await Promise.all([
       messagesPromise,
@@ -229,9 +260,14 @@ class SystemFieldService extends BaseService {
         locale: context.contact.locale,
         timezone: context.contact.timezone,
         gender: resolveGenderLabel(workspace.language, context.contact.gender),
-        profile_pic: toPublicStorageUrl(
-          context.contact.avatar,
-          settings.storageUrl,
+        profile_pic: await resolveContactAvatarUrl(
+          {
+            workspaceId: context.payload.workspaceId,
+            contact: context.contact,
+            contactInbox: context.contactInbox,
+          },
+          (key) => toPublicStorageUrl(key, settings.storageUrl),
+          options.ensureAvatarMirrored,
         ),
       },
       messages,
@@ -245,17 +281,20 @@ class SystemFieldService extends BaseService {
       return
     }
 
-    const deleteSinceTime = getContactInboxSinceTime(context.contactInbox)
-
     const { attachmentPaths } =
       await messageService.hardDeleteAllByContactInbox({
         contactInboxId: context.contactInbox.id,
-        sinceTime: deleteSinceTime,
+        conversationIds: await conversationService.listIdsByContactId({
+          workspaceId: context.payload.workspaceId,
+          contactId: context.payload.contactId,
+        }),
         workspaceId: context.payload.workspaceId,
       })
 
     const deleteResults = await Promise.allSettled(
-      attachmentPaths.map((path) => uploader.deleteObject(path)),
+      attachmentPaths
+        .filter(isStoredObjectPath)
+        .map((path) => uploader.deleteObject(path)),
     )
     for (const result of deleteResults) {
       if (result.status === "rejected") {
@@ -268,18 +307,20 @@ class SystemFieldService extends BaseService {
 
     // Synchronous v1 is bounded to one contact-inbox; move to BullMQ if this
     // path needs to erase very large histories.
+    let removedTags = false
     await db.transaction(async (tx) => {
       // Clearing phone/email intentionally does not emit contactInfoUpdated. If
       // that semantic changes, emit after this transaction commits.
-      await contactService.update(
+      await contactService.updateWithInfo(
         {
           workspaceId: context.payload.workspaceId,
           id: context.payload.contactId,
         },
         { phoneNumber: null, email: null },
+        "erased",
         tx,
       )
-      await tagService.detachAllFromContact({
+      removedTags = await tagService.detachAllFromContact({
         workspaceId: context.payload.workspaceId,
         contactId: context.payload.contactId,
         tx,
@@ -291,6 +332,12 @@ class SystemFieldService extends BaseService {
       })
       await this.deleteById({ id: context.row.id, tx })
     })
+    if (removedTags) {
+      await publishContactTagsChanged({
+        workspaceId: context.payload.workspaceId,
+        contactIds: [context.payload.contactId],
+      })
+    }
   }
 
   private async loadVerifiedMeContext(

@@ -2,18 +2,29 @@ import {
   type RequestPhoneStepSchema,
   type SendCarouselStepSchema,
   type SendImageStepSchema,
+  type SendMultipleImagesStepSchema,
   type SendTextStepSchema,
+  type SendViewCatalogStepSchema,
   type SendWaTemplateMessageStepSchema,
+  type StepType,
   stepTypes,
+  type WhatsappCallButtonStepSchema,
   type WhatsappFlowStepSchema,
+  type WhatsappLocationStepSchema,
   type WhatsappOptionListStepSchema,
 } from "@chatbotx.io/flow-config"
 import {
+  assertManualSendWindowOpen,
   contentTypes,
+  getWhatsappCallPermissionRequest,
+  isMessageProductEntity,
+  isWhatsappNativeLocationRequest,
+  type MessageButtonTemplate,
   type MessageHandlers,
+  type MessageProductEntity,
   type OutgoingMessage,
 } from "@chatbotx.io/sdk"
-import { Audio, Document, Image, Text, Video } from "whatsapp-api-js/messages"
+import { Audio, Image, Text, Video } from "whatsapp-api-js/messages"
 import type {
   ClientMessage,
   ServerErrorResponse,
@@ -27,17 +38,81 @@ import {
   isBsuidRecipient,
   resolveRecipientParams,
 } from "../../../lib/recipient"
-import type { RawWhatsappMessage, WhatsappAuthValue } from "../../../schema"
+import type {
+  LocationRequestMessage,
+  RawWhatsappMessage,
+  WhatsappAuthValue,
+} from "../../../schema"
+import { clampText, messageLimits } from "../message-limits"
+import { whatsappDocumentMessage } from "./document-message"
+import { prepareOutboundMedia } from "./outbound-media"
 import { generateOutgoingMessages as convertFlowStepCarousel } from "./send-carousel"
-import { convertFlowStepImage } from "./send-image"
+import {
+  convertFlowStepImage,
+  convertFlowStepMultipleImages,
+} from "./send-image"
+import {
+  convertFlowStepSendProducts,
+  toWhatsappProductMessage,
+} from "./send-products"
 import { convertFlowStepText } from "./send-text"
+import { convertFlowStepViewCatalog } from "./send-view-catalog"
 import { convertFlowStepWaTemplate } from "./send-wa-template"
+import { convertFlowStepWhatsappCallButton } from "./whatsapp-call-button"
 import { convertFlowStepWhatsappFlow } from "./whatsapp-flow"
+import { convertFlowStepWhatsappLocation } from "./whatsapp-location"
 import { convertFlowStepWhatsappOptionList } from "./whatsapp-option-list"
+
+function buildLocationRequestMessage(bodyText: string): LocationRequestMessage {
+  return {
+    _type: "location_request",
+    type: "interactive",
+    interactive: {
+      type: "location_request_message",
+      body: { text: clampText(bodyText, messageLimits.bodyText) },
+      action: { name: "send_location" },
+    },
+  }
+}
 
 function* convertMessageToWhatsappMessage(
   message: OutgoingMessage,
-): Generator<ClientMessage | null> {
+  quickReplies?: MessageButtonTemplate[],
+): Generator<ClientMessage | RawWhatsappMessage | null> {
+  if (isWhatsappNativeLocationRequest(quickReplies)) {
+    const bodyText = message.text?.trim()
+    if (bodyText) {
+      yield buildLocationRequestMessage(bodyText)
+    }
+    return
+  }
+
+  // A permission-request message renders as Meta's call_permission_request
+  // interactive with the message text as its body — never as plain text.
+  if (
+    getWhatsappCallPermissionRequest(message.contentAttributes) &&
+    message.text
+  ) {
+    yield {
+      _type: "interactive_call_permission_request",
+      type: "interactive",
+      interactive: {
+        type: "call_permission_request",
+        body: { text: message.text },
+        action: { name: "call_permission_request" },
+      },
+    }
+    return
+  }
+
+  // A product message sent outside a flow (inbox, public API) carries its
+  // resolved products on the row; the text is only its preview, so it is never
+  // sent on its own.
+  if (isMessageProductEntity(message.contentAttributes)) {
+    yield toWhatsappProductMessage(message.contentAttributes.payload)
+    return
+  }
+
   if (message.contentType === contentTypes.enum.text) {
     if (message.text) {
       yield new Text(message.text)
@@ -55,7 +130,7 @@ function* convertMessageToWhatsappMessage(
           yield new Audio(attachment.url ?? "")
           continue
         default:
-          yield new Document(attachment.url ?? "")
+          yield whatsappDocumentMessage(attachment)
           continue
       }
     }
@@ -84,6 +159,16 @@ function* convertFlowStepToWhatsappMessage(
           MessageHandlers<
             WhatsappAuthValue,
             SendImageStepSchema
+          >["sendFlowStep"]
+        >[0],
+      )
+      break
+    case stepTypes.enum.sendMultipleImages:
+      yield* convertFlowStepMultipleImages(
+        props as Parameters<
+          MessageHandlers<
+            WhatsappAuthValue,
+            SendMultipleImagesStepSchema
           >["sendFlowStep"]
         >[0],
       )
@@ -118,12 +203,42 @@ function* convertFlowStepToWhatsappMessage(
         >[0],
       )
       break
+    case stepTypes.enum.sendViewCatalog:
+      yield* convertFlowStepViewCatalog(
+        props as Parameters<
+          MessageHandlers<
+            WhatsappAuthValue,
+            SendViewCatalogStepSchema
+          >["sendFlowStep"]
+        >[0],
+      )
+      break
     case stepTypes.enum.whatsappOptionList:
       yield* convertFlowStepWhatsappOptionList(
         props as Parameters<
           MessageHandlers<
             WhatsappAuthValue,
             WhatsappOptionListStepSchema
+          >["sendFlowStep"]
+        >[0],
+      )
+      break
+    case stepTypes.enum.whatsappCallButton:
+      yield* convertFlowStepWhatsappCallButton(
+        props as Parameters<
+          MessageHandlers<
+            WhatsappAuthValue,
+            WhatsappCallButtonStepSchema
+          >["sendFlowStep"]
+        >[0],
+      )
+      break
+    case stepTypes.enum.whatsappLocation:
+      yield* convertFlowStepWhatsappLocation(
+        props as Parameters<
+          MessageHandlers<
+            WhatsappAuthValue,
+            WhatsappLocationStepSchema
           >["sendFlowStep"]
         >[0],
       )
@@ -162,16 +277,27 @@ function* convertFlowStepToWhatsappMessage(
     case stepTypes.enum.removeReplyKeyboard:
       // No reply-keyboard concept on WhatsApp — deliberate no-op.
       break
-    default:
+    case stepTypes.enum.sendProducts:
+      yield* convertFlowStepSendProducts(props)
       break
+    default:
+      throw new Error(`Unsupported WhatsApp flow step: ${step.stepType}`)
   }
 }
 
-/** `whatsapp-api-js` models neither payload, so both are posted as-is. */
+/** `whatsapp-api-js` models none of these payloads, so they're posted as-is. */
 const isRawWhatsappMessage = (
   message: ClientMessage | RawWhatsappMessage,
 ): message is RawWhatsappMessage =>
-  message._type === "template" || message._type === "interactive_carousel"
+  message._type === "template" ||
+  message._type === "interactive_carousel" ||
+  message._type === "interactive_voice_call" ||
+  message._type === "interactive_call_permission_request" ||
+  message._type === "interactive_product" ||
+  message._type === "interactive_product_list" ||
+  message._type === "interactive_product_carousel" ||
+  message._type === "location" ||
+  message._type === "location_request"
 
 /**
  * Builds the Cloud API message-body fields (everything after
@@ -239,24 +365,74 @@ async function postRawMessage(props: {
   return await response.json()
 }
 
+export const handledFlowStepTypes = [
+  stepTypes.enum.sendText,
+  stepTypes.enum.sendImage,
+  stepTypes.enum.sendMultipleImages,
+  stepTypes.enum.sendCarousel,
+  stepTypes.enum.sendViewCatalog,
+  stepTypes.enum.sendWaTemplateMessage,
+  stepTypes.enum.whatsappOptionList,
+  stepTypes.enum.whatsappCallButton,
+  stepTypes.enum.whatsappFlow,
+  stepTypes.enum.sendProducts,
+  stepTypes.enum.whatsappLocation,
+  stepTypes.enum.requestPhone,
+  stepTypes.enum.removeReplyKeyboard,
+] as const satisfies readonly StepType[]
+
+/**
+ * Outgoing message entities (`contentAttributes.type`) `sendMessage` renders as
+ * more than text. A channel whose policy declares `productMessages` must list
+ * `product_message` here, or such a row would go out as plain text.
+ */
+export const handledOutgoingContentEntities = [
+  "product_message",
+] as const satisfies readonly MessageProductEntity["type"][]
+
+type SendMessageData = Parameters<
+  MessageHandlers<WhatsappAuthValue>["sendMessage"]
+>[0]["data"]
+
+function assertWhatsappManualSendWindowOpen(props: {
+  contact: SendMessageData["contact"]
+  sendFrom: SendMessageData["sendFrom"]
+}): void {
+  assertManualSendWindowOpen({
+    channel: "whatsapp",
+    sendFrom: props.sendFrom,
+    lastIncomingMessageAt: props.contact.lastIncomingMessageAt,
+    code: "whatsapp_messaging_window_closed",
+    message:
+      "Cannot send a free-form WhatsApp message more than 24 hours after the contact's last message; send a template instead",
+  })
+}
+
 export const sendMessage: MessageHandlers<WhatsappAuthValue>["sendMessage"] =
   async (props) => {
     const {
       ctx,
-      data: { contact, message },
+      data: { contact, message, quickReplies, sendFrom },
     } = props
+    // Last-line gate: the window can close while the job waits in the queue.
+    assertWhatsappManualSendWindowOpen({ contact, sendFrom })
     const whatsappClient = getWhatsappClient(ctx.auth)
     const messageIds: string[] = []
+    let sentCount = 0
     const recipientParams = resolveRecipientParams(contact)
     const isBsuidKeyedRecipient = isBsuidRecipient(recipientParams)
 
     try {
-      for (const whatsappMessage of convertMessageToWhatsappMessage(message)) {
+      for (const whatsappMessage of convertMessageToWhatsappMessage(
+        message,
+        quickReplies,
+      )) {
         if (!whatsappMessage) {
           logger.error(message, "Unable to parse outgoing message")
           continue
         }
 
+        await prepareOutboundMedia(whatsappMessage, ctx)
         logger.debug(
           {
             phoneId: ctx.auth.metadata.phoneNumber.id,
@@ -265,18 +441,22 @@ export const sendMessage: MessageHandlers<WhatsappAuthValue>["sendMessage"] =
           },
           "sendMessage: dispatching outgoing message",
         )
-        const sendResponse = isBsuidKeyedRecipient
-          ? await postRawMessage({
-              client: whatsappClient,
-              phoneNumberId: ctx.auth.metadata.phoneNumber.id,
-              recipientParams,
-              message: whatsappMessage,
-            })
-          : await whatsappClient.sendMessage(
-              ctx.auth.metadata.phoneNumber.id,
-              contact.sourceId,
-              whatsappMessage,
-            )
+        // Raw payloads (unmodeled by whatsapp-api-js) must bypass the lib
+        // sender for every recipient, not just BSUID-keyed ones — mirrors
+        // sendFlowStep below.
+        const sendResponse =
+          isRawWhatsappMessage(whatsappMessage) || isBsuidKeyedRecipient
+            ? await postRawMessage({
+                client: whatsappClient,
+                phoneNumberId: ctx.auth.metadata.phoneNumber.id,
+                recipientParams,
+                message: whatsappMessage,
+              })
+            : await whatsappClient.sendMessage(
+                ctx.auth.metadata.phoneNumber.id,
+                contact.sourceId,
+                whatsappMessage,
+              )
 
         const serverError = sendResponse as ServerErrorResponse
 
@@ -287,6 +467,8 @@ export const sendMessage: MessageHandlers<WhatsappAuthValue>["sendMessage"] =
           )
           throw mapToChannelError(serverError.error)
         }
+
+        sentCount += 1
 
         const messageId = (sendResponse as ServerSentMessageResponse)
           ?.messages?.[0]?.id
@@ -316,6 +498,7 @@ export const sendMessage: MessageHandlers<WhatsappAuthValue>["sendMessage"] =
     // as the Message row's sourceId (coexist echo dedup — see sendFlowStep).
     return {
       messageIds,
+      sentCount,
     }
   }
 
@@ -323,10 +506,14 @@ export const sendFlowStep: MessageHandlers<WhatsappAuthValue>["sendFlowStep"] =
   async (props) => {
     const {
       ctx,
-      data: { step, contact },
+      data: { step, contact, sendFrom },
     } = props
+    if (step.stepType !== stepTypes.enum.sendWaTemplateMessage) {
+      assertWhatsappManualSendWindowOpen({ contact, sendFrom })
+    }
     const whatsappClient = getWhatsappClient(ctx.auth)
     const messageIds: string[] = []
+    let sentCount = 0
     const recipientParams = resolveRecipientParams(contact)
     const isBsuidKeyedRecipient = isBsuidRecipient(recipientParams)
 
@@ -337,6 +524,7 @@ export const sendFlowStep: MessageHandlers<WhatsappAuthValue>["sendFlowStep"] =
           continue
         }
 
+        await prepareOutboundMedia(whatsappMessage, ctx)
         let sendResponse: ServerErrorResponse | ServerSentMessageResponse
 
         if (isRawWhatsappMessage(whatsappMessage) || isBsuidKeyedRecipient) {
@@ -367,6 +555,8 @@ export const sendFlowStep: MessageHandlers<WhatsappAuthValue>["sendFlowStep"] =
           throw mapToChannelError(serverError.error)
         }
 
+        sentCount += 1
+
         const messageId = (sendResponse as ServerSentMessageResponse)
           ?.messages?.[0]?.id
         if (messageId) {
@@ -390,5 +580,5 @@ export const sendFlowStep: MessageHandlers<WhatsappAuthValue>["sendFlowStep"] =
       throw mapToChannelError(error)
     }
 
-    return { messageIds }
+    return { messageIds, sentCount }
   }

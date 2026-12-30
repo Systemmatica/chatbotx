@@ -1,7 +1,6 @@
-import { contactViewService } from "@chatbotx.io/business"
+import { contactService, contactViewService } from "@chatbotx.io/business"
 import { ChatbotXException } from "@chatbotx.io/business/errors"
 import { requireContactPermissionScope } from "@/features/contacts/permissions"
-import { generateWhere } from "@/features/contacts/queries/list-contacts.queries"
 import { withWorkspaceIdSchema } from "@/features/workspaces/schema/resource"
 import { workspaceAuthorizedMidddleware } from "@/middlewares/auth"
 import { authorizedAPI } from "@/orpc"
@@ -158,7 +157,7 @@ export const contactViewsAuthenticatedAPI = {
       const { groupBy, ...listInput } = input
       const scope = await requireContactPermissionScope(input.workspaceId)
       // Same scoping and filter as the list (incl. assigned-only members).
-      const where = generateWhere(listInput, scope)
+      const where = contactService.buildListWhere({ ...listInput, scope })
       const data = await contactViewService.countGroups({
         workspaceId: input.workspaceId,
         where,

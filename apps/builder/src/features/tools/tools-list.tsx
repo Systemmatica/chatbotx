@@ -1,8 +1,18 @@
 "use client"
 
+import type {
+  HiddenFeature,
+  WorkspaceMemberPermissions,
+} from "@chatbotx.io/database/partials"
+import { Badge } from "@chatbotx.io/ui/components/ui/badge"
 import { Card, CardContent } from "@chatbotx.io/ui/components/ui/card"
 import { cn } from "@chatbotx.io/ui/lib/utils"
-import { SiFacebook, SiInstagram } from "@icons-pack/react-simple-icons"
+import {
+  SiFacebook,
+  SiInstagram,
+  SiThreads,
+  SiTiktok,
+} from "@icons-pack/react-simple-icons"
 import {
   BotIcon,
   CalendarIcon,
@@ -11,25 +21,60 @@ import {
   CopyIcon,
   Gamepad2Icon,
   ImagesIcon,
+  LayoutTemplateIcon,
   LinkIcon,
   MapIcon,
+  MegaphoneIcon,
   QrCodeIcon,
   TicketPercentIcon,
+  TrophyIcon,
   UserCheck2Icon,
   Wand2Icon,
+  WebhookIcon,
 } from "lucide-react"
 import { useRouter } from "next/navigation"
 import { useTranslations } from "next-intl"
 import { useCallback, useMemo } from "react"
+import { isAdsFeatureHidden } from "@/features/ads/lib/ads-menu"
+import { buildMessagingAdsToolPath } from "@/features/ads-campaign/lib/tool-path"
 import { useWorkspaceId } from "@/hooks/routing"
+import {
+  hasWorkspacePermission,
+  type WorkspacePermissionKey,
+} from "@/lib/auth/permission-routes"
 
-const TOOLS_CONFIG = [
+// Exported for tests (`__tests__/tools-list-config.test.ts`) only.
+export const TOOLS_CONFIG = [
   {
     id: "facebook-comment",
     labelKey: "facebookCommentAutomation.title",
     descriptionKey: "facebookCommentAutomation.description",
     icon: SiFacebook,
     getLink: (id: string) => `/space/${id}/fb-comments`,
+  },
+  {
+    id: "facebook-lead-ads",
+    labelKey: "facebookLeadAdsAutomation.title",
+    descriptionKey: "facebookLeadAdsAutomation.description",
+    icon: SiFacebook,
+    hiddenBy: "ads.meta" satisfies HiddenFeature,
+    getLink: (id: string) => `/space/${id}/ads/leads`,
+  },
+  {
+    id: "facebook-marketing-messages",
+    labelKey: "facebookMarketingMessages.title",
+    descriptionKey: "facebookMarketingMessages.description",
+    icon: SiFacebook,
+    getLink: (id: string) => `/space/${id}/fb-marketing-messages`,
+  },
+  {
+    id: "click-to-message-ads",
+    labelKey: "clickToMessageAds.title",
+    descriptionKey: "clickToMessageAds.description",
+    icon: MegaphoneIcon,
+    permission: "ads",
+    hiddenBy: "ads.meta" satisfies HiddenFeature,
+    getLink: (id: string) => buildMessagingAdsToolPath({ workspaceId: id }),
   },
   {
     id: "instagram-comment",
@@ -46,11 +91,18 @@ const TOOLS_CONFIG = [
     getLink: (id: string) => `/space/${id}/ig-stories`,
   },
   {
-    id: "facebook-lead-ads",
-    labelKey: "facebookLeadAdsAutomation.title",
-    descriptionKey: "facebookLeadAdsAutomation.description",
-    icon: SiFacebook,
-    getLink: (id: string) => `/space/${id}/fb-lead-ads`,
+    id: "threads-comment",
+    labelKey: "threadsCommentAutomation.title",
+    descriptionKey: "threadsCommentAutomation.description",
+    icon: SiThreads,
+    getLink: (id: string) => `/space/${id}/threads-comments`,
+  },
+  {
+    id: "tiktok-comment",
+    labelKey: "tiktokCommentAutomation.title",
+    descriptionKey: "tiktokCommentAutomation.description",
+    icon: SiTiktok,
+    getLink: (id: string) => `/space/${id}/tiktok-comments`,
   },
   {
     id: "reflinks",
@@ -85,6 +137,7 @@ const TOOLS_CONFIG = [
     labelKey: "templates.title",
     descriptionKey: "templates.description",
     icon: CopyIcon,
+    getLink: (id: string) => `/space/${id}/templates`,
   },
   {
     id: "appointment",
@@ -108,24 +161,6 @@ const TOOLS_CONFIG = [
     getLink: (id: string) => `/space/${id}/products`,
   },
   {
-    id: "places-near-me",
-    labelKey: "placesNearMe.title",
-    descriptionKey: "placesNearMe.description",
-    icon: MapIcon,
-  },
-  {
-    id: "poll-manager",
-    labelKey: "pollManager.title",
-    descriptionKey: "pollManager.description",
-    icon: UserCheck2Icon,
-  },
-  {
-    id: "bot-simulator",
-    labelKey: "botSimulator.title",
-    descriptionKey: "botSimulator.description",
-    icon: BotIcon,
-  },
-  {
     id: "coupons",
     labelKey: "coupons.title",
     descriptionKey: "coupons.description",
@@ -139,6 +174,20 @@ const TOOLS_CONFIG = [
     icon: Gamepad2Icon,
     getLink: (id: string) => `/space/${id}/minigames`,
   },
+  {
+    id: "leaderboards",
+    labelKey: "leaderboards.title",
+    descriptionKey: "leaderboards.description",
+    icon: TrophyIcon,
+    getLink: (id: string) => `/space/${id}/leaderboards`,
+  },
+  {
+    id: "mini-apps",
+    labelKey: "miniApps.title",
+    descriptionKey: "miniApps.description",
+    icon: LayoutTemplateIcon,
+    getLink: (id: string) => `/space/${id}/mini-apps`,
+  },
   // {
   //   id: "webhooks",
   //   labelKey: "webhooks.title",
@@ -146,32 +195,137 @@ const TOOLS_CONFIG = [
   //   icon: UsersIcon,
   //   getLink: (id: string) => `/space/${id}/webhooks`,
   // },
+  {
+    id: "bot-simulator",
+    labelKey: "botSimulator.title",
+    descriptionKey: "botSimulator.description",
+    icon: BotIcon,
+    getLink: (id: string) => `/space/${id}/bot-simulator`,
+  },
+  {
+    id: "decision-profiles",
+    labelKey: "decision.title",
+    descriptionKey: "decision.toolDescription",
+    icon: BotIcon,
+    permission: "superAdmin",
+    getLink: (id: string) => `/space/${id}/tools/decision-profiles`,
+  },
+  {
+    id: "inbound-webhooks",
+    labelKey: "inboundWebhooks.title",
+    descriptionKey: "inboundWebhooks.description",
+    icon: WebhookIcon,
+    permission: "superAdmin",
+    getLink: (id: string) => `/space/${id}/inbound-webhooks`,
+  },
+  {
+    id: "places-near-me",
+    labelKey: "placesNearMe.title",
+    descriptionKey: "placesNearMe.description",
+    icon: MapIcon,
+    getLink: (id: string) => `/space/${id}/places-near-me`,
+  },
+  {
+    id: "poll-manager",
+    labelKey: "pollManager.title",
+    descriptionKey: "pollManager.description",
+    icon: UserCheck2Icon,
+    getLink: (id: string) => `/space/${id}/polls`,
+  },
 ] as const
 
+type ToolsListProps = {
+  /**
+   * The current member's permissions — may be a partial object (the jsonb
+   * column defaults to `{}`), which `hasWorkspacePermission` treats as
+   * fail-closed, exactly like the sidebar's nav filtering (`app-sidebar.tsx`).
+   */
+  permissions: WorkspaceMemberPermissions
+  /**
+   * Whether the signed-in user is on the preview allowlist
+   * (`lib/workspace/preview-channels.ts`) and may see cards for channels still
+   * awaiting provider approval. Defaults to `false` so a call site that
+   * forgets to resolve it hides those cards rather than leaking them.
+   */
+  canSeePreviewTools?: boolean
+  /** White-label features the tenant hides (`Tenant.hiddenFeatures`); a card whose `hiddenBy` is hidden is not offered, since its page 404s. */
+  hiddenFeatures?: ReadonlySet<HiddenFeature>
+  /** Tool ids this instance hides (`HIDDEN_FEATURES`). */
+  envHiddenFeatures?: string[]
+}
+
+/**
+ * A config entry declares the permission that gates its card (`superAdmin` or
+ * `ads`); entries without one are visible to everyone who can open the Tools
+ * page. Reuses the app-wide `hasWorkspacePermission` check rather than a local
+ * visibility table so a future gated card only needs a `permission` field, and
+ * an unknown flag hides the card instead of leaking it.
+ */
+export function canShowTool(
+  permission: WorkspacePermissionKey | undefined,
+  permissions: WorkspaceMemberPermissions,
+): boolean {
+  return !permission || hasWorkspacePermission(permissions, permission)
+}
+
+/**
+ * A card flagged `previewOnly` belongs to a channel whose provider approval is
+ * still pending (today: Threads) — it stays hidden until the signed-in user is
+ * on the preview allowlist, independently of workspace permissions.
+ */
+export function canShowPreviewTool(
+  previewOnly: boolean,
+  canSeePreviewTools: boolean,
+): boolean {
+  return !previewOnly || canSeePreviewTools
+}
+
+const NO_HIDDEN_FEATURES: ReadonlySet<HiddenFeature> = new Set()
+const NO_ENV_HIDDEN_FEATURES: string[] = []
+
 export const ToolsList = ({
-  hiddenFeatures = [],
-}: {
-  hiddenFeatures?: string[]
-}) => {
+  permissions,
+  canSeePreviewTools = false,
+  hiddenFeatures = NO_HIDDEN_FEATURES,
+  envHiddenFeatures = NO_ENV_HIDDEN_FEATURES,
+}: ToolsListProps) => {
   const workspaceId = useWorkspaceId()
   const t = useTranslations()
   const router = useRouter()
 
   const tools = useMemo(
     () =>
-      TOOLS_CONFIG.filter((config) => !hiddenFeatures.includes(config.id)).map(
-        (config) => ({
-          id: config.id,
-          label: t(config.labelKey),
-          description: t(config.descriptionKey),
-          icon: config.icon,
-          link:
-            "getLink" in config && config.getLink
-              ? config.getLink(workspaceId.toString())
-              : undefined,
-        }),
-      ),
-    [t, workspaceId, hiddenFeatures],
+      TOOLS_CONFIG.filter((config) => {
+        const permission =
+          "permission" in config ? config.permission : undefined
+        const previewOnly =
+          "previewOnly" in config ? Boolean(config.previewOnly) : false
+        const hiddenBy = "hiddenBy" in config ? config.hiddenBy : undefined
+        return (
+          !envHiddenFeatures.includes(config.id) &&
+          canShowTool(permission, permissions) &&
+          canShowPreviewTool(previewOnly, canSeePreviewTools) &&
+          !(hiddenBy && isAdsFeatureHidden(hiddenFeatures, hiddenBy))
+        )
+      }).map((config) => ({
+        id: config.id,
+        label: t(config.labelKey),
+        description: t(config.descriptionKey),
+        icon: config.icon,
+        beta: "beta" in config ? Boolean(config.beta) : false,
+        link:
+          "getLink" in config && config.getLink
+            ? config.getLink(workspaceId.toString())
+            : undefined,
+      })),
+    [
+      t,
+      workspaceId,
+      permissions,
+      canSeePreviewTools,
+      hiddenFeatures,
+      envHiddenFeatures,
+    ],
   )
 
   const handleCardClick = useCallback(
@@ -220,7 +374,14 @@ export const ToolsList = ({
                 <tool.icon className="text-primary" size={30} />
               </div>
               <div className="text-center">
-                <h3 className="font-semibold">{tool.label}</h3>
+                <div className="flex flex-wrap items-center justify-center gap-2">
+                  <h3 className="font-semibold">{tool.label}</h3>
+                  {tool.beta ? (
+                    <Badge className="uppercase" variant="secondary">
+                      {t("tools.beta")}
+                    </Badge>
+                  ) : null}
+                </div>
                 <p className="text-muted-foreground text-sm">
                   {tool.description}
                 </p>

@@ -8,6 +8,8 @@ import { INTEGRATION_SETTINGS_REGISTRY } from "@/features/integrations/settings-
 
 type IntegrationsAccordionShellProps = {
   readonly children?: ReactNode
+  /** Rows the server decided this workspace must not see. */
+  readonly hiddenSlugs?: readonly string[]
   /** HIDDEN_FEATURES ids; a provider is hidden by `integration-<slug>`. */
   readonly hiddenFeatures?: readonly string[]
 }
@@ -15,6 +17,7 @@ type IntegrationsAccordionShellProps = {
 /** Integrations settings list — see `RouteAccordionShell` for navigation shape. */
 export function IntegrationsAccordionShell({
   children,
+  hiddenSlugs = [],
   hiddenFeatures = [],
 }: IntegrationsAccordionShellProps) {
   const t = useTranslations()
@@ -25,7 +28,10 @@ export function IntegrationsAccordionShell({
       basePath={`/space/${params.workspaceId}/settings/integrations`}
       items={INTEGRATION_SETTINGS_REGISTRY.filter(
         (integration) =>
-          !hiddenFeatures.includes(`integration-${integration.slug}`),
+          !(
+            hiddenSlugs.includes(integration.slug) ||
+            hiddenFeatures.includes(`integration-${integration.slug}`)
+          ),
       ).map((integration) => ({
         value: integration.slug,
         label: (
