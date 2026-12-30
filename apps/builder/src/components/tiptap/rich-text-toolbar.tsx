@@ -123,7 +123,6 @@ const LinkButton = ({
   return (
     <Popover onOpenChange={setOpen} open={open}>
       <PopoverTrigger
-        nativeButton={false}
         render={
           <Button
             aria-label="Link"

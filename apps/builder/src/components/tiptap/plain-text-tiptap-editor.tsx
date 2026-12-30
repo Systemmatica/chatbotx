@@ -6,6 +6,7 @@ import Placeholder from "@tiptap/extension-placeholder"
 import { DOMParser as ProseMirrorDOMParser } from "@tiptap/pm/model"
 import { EditorContent, Extension, useEditor } from "@tiptap/react"
 import StarterKit from "@tiptap/starter-kit"
+import { useTranslations } from "next-intl"
 import emojiSuggestion from "./extensions/emoij/suggestion"
 import { plainTextStarterKit } from "./extensions/plain-text-starter-kit"
 import {
@@ -94,7 +95,7 @@ export const PlainTextTiptapEditor = ({
   includePostCommentVariables = false,
   includeRawCustomFieldVariables = false,
   includeBotFieldVariables = false,
-  placeholder = "Type a message...",
+  placeholder,
   showEmojiPicker = true,
   inline = false,
   disableLineBreaks = false,
@@ -103,6 +104,7 @@ export const PlainTextTiptapEditor = ({
   inlineVariablePicker = false,
   autoFocus = false,
 }: PlainTextTiptapEditorProps) => {
+  const tActions = useTranslations("actions")
   const [isOpenEmoji, setIsOpenEmoji] = useState(false)
   const [isEditorFocused, setIsEditorFocused] = useState(false)
   const [isOpenCustomField, setIsOpenCustomField] = useState(false)
@@ -144,7 +146,7 @@ export const PlainTextTiptapEditor = ({
       ...(disableLineBreaks ? [NoLineBreaks] : []),
       configureFlowEditorEmoji(emojiSuggestion),
       Placeholder.configure({
-        placeholder,
+        placeholder: placeholder ?? tActions("messagePlaceholder"),
       }),
     ],
     parseOptions: {

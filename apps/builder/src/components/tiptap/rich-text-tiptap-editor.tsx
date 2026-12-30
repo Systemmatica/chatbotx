@@ -75,8 +75,9 @@ export const RichTextTiptapEditor = ({
   includePostCommentVariables = false,
   includeBotFieldVariables = false,
   toolbarEnd,
-  placeholder = "Type a message...",
+  placeholder,
 }: RichTextTiptapEditorProps) => {
+  const tActions = useTranslations("actions")
   const [isOpenEmoji, setIsOpenEmoji] = useState(false)
   const [isEditorFocused, setIsEditorFocused] = useState(false)
   const [isOpenCustomField, setIsOpenCustomField] = useState(false)
@@ -165,7 +166,7 @@ export const RichTextTiptapEditor = ({
         render: renderSlashCommandMenu,
       }),
       Placeholder.configure({
-        placeholder,
+        placeholder: placeholder ?? tActions("messagePlaceholder"),
       }),
     ],
     parseOptions: {

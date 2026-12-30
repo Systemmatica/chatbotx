@@ -3,6 +3,7 @@
 import Mention from "@tiptap/extension-mention"
 import Placeholder from "@tiptap/extension-placeholder"
 import { EditorContent, useEditor } from "@tiptap/react"
+import { useTranslations } from "next-intl"
 import emojiSuggestion from "./extensions/emoij/suggestion"
 import { plainTextStarterKit } from "./extensions/plain-text-starter-kit"
 import { TextFormatting } from "./extensions/text-formatting"
@@ -99,13 +100,14 @@ export const TiptapEditor = ({
   includePostCommentVariables = false,
   includeRawCustomFieldVariables = false,
   includeBotFieldVariables = false,
-  placeholder = "Type a message...",
+  placeholder,
   showEmojiPicker = true,
   enableEmoji = true,
   toolbarEnd,
   channel,
   textFormatting = false,
 }: TiptapEditorProps) => {
+  const tActions = useTranslations("actions")
   const [isOpenEmoji, setIsOpenEmoji] = useState(false)
   const [isEditorFocused, setIsEditorFocused] = useState(false)
   const [isOpenCustomField, setIsOpenCustomField] = useState(false)
@@ -160,7 +162,7 @@ export const TiptapEditor = ({
       ...(enableEmoji ? [configureFlowEditorEmoji(emojiSuggestion)] : []),
       ...(textFormatting ? [TextFormatting] : []),
       Placeholder.configure({
-        placeholder,
+        placeholder: placeholder ?? tActions("messagePlaceholder"),
       }),
     ],
     parseOptions: {
