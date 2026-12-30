@@ -39,6 +39,7 @@ import {
 import { contactScanPublicRouter } from "@/features/contact-scan/api/public"
 import { contactSyncPublicRouter } from "@/features/contact-sync/api/public"
 import { contactsPublicRouter } from "@/features/contacts/api/public"
+import { contactsForkPublicRouter } from "@/features/contacts/api/public-fork"
 import { conversationsPublicRouter } from "@/features/conversations/api/public"
 import {
   conversionDestinationsPublicRouter,
@@ -214,7 +215,11 @@ export const publicRouter = {
   connectSessions: connectSessionsPublicRouter,
   contactScans: contactScanPublicRouter,
   contactSyncs: contactSyncPublicRouter,
-  contacts: { ...contactsPublicRouter, ...contactSequencesForkPublicRouter },
+  contacts: {
+    ...contactsPublicRouter,
+    ...contactsForkPublicRouter,
+    ...contactSequencesForkPublicRouter,
+  },
   conversations: conversationsPublicRouter,
   coupons: couponsPublicRouter,
   customFields: customFieldsPublicRouter,

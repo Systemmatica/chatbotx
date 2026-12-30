@@ -1519,6 +1519,11 @@ exports[`public API spec — operation naming guard > operation list (operationI
   },
   {
     "method": "PUT",
+    "operationId": "contacts.setCustomFields",
+    "path": "/v1/contacts/{identifier}/custom-fields",
+  },
+  {
+    "method": "PUT",
     "operationId": "contacts.setSequences",
     "path": "/v1/contacts/{identifier}/sequences",
   },
